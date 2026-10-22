@@ -181,7 +181,7 @@ export function caseCmd(a: Args): number {
   if (has(a, 'holdout')) {
     // D24: outside the bake repo, where the observer never reads.
     const dir = path.join(p.dirs.holdout, id)
-    writeCase(dir, caseFiles(c, prompt, path.relative(dir, BAKE_ROOT)))
+    writeCase(dir, caseFiles(c, prompt, null))
     out(dir)
     return 0
   }
@@ -217,22 +217,26 @@ function hasCases(dir: string): boolean {
   return listDirs(dir).some((d) => fs.existsSync(path.join(dir, d, 'prompt.md')) || fs.existsSync(path.join(dir, d, 'case.yaml')))
 }
 
-// Holdout cases run against `pluginRoot` from a temporary copy, so the cases never enter a plugin tree.
+// Holdout cases (D24) never live in a plugin tree. For a run, the plugin under test is copied to a
+// temporary directory and the cases go beside it under their own eval dir; plugin eval only loads plugins
+// inside the directory it runs against. The copy is removed afterwards.
 export function runHoldout(p: Project, pluginRoot: string, outDir: string, maxCost?: number): EvalSummary[] {
-  const results: EvalSummary[] = []
-  for (const id of listDirs(p.dirs.holdout)) {
-    const src = path.join(p.dirs.holdout, id)
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-holdout-'))
-    fs.cpSync(src, tmp, { recursive: true })
-    const pm = path.join(tmp, 'prompt.md')
-    if (fs.existsSync(pm)) {
-      const text = fs.readFileSync(pm, 'utf8').replace(/^plugins: .*$/m, `plugins: [${JSON.stringify(path.relative(tmp, pluginRoot))}]`)
-      fs.writeFileSync(pm, text)
+  const ids = listDirs(p.dirs.holdout).filter((id) => fs.existsSync(path.join(p.dirs.holdout, id, 'prompt.md')) || fs.existsSync(path.join(p.dirs.holdout, id, 'case.yaml')))
+  if (!ids.length) return []
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-holdout-')))
+  const plugin = path.join(tmp, 'plugin')
+  try {
+    fs.cpSync(pluginRoot, plugin, { recursive: true, filter: (src) => !/(^|\/)(node_modules|\.git)(\/|$)/.test(path.relative(pluginRoot, src)) })
+    for (const id of ids) {
+      const dest = path.join(plugin, 'holdout-evals', id)
+      fs.cpSync(path.join(p.dirs.holdout, id), dest, { recursive: true })
+      const pm = path.join(dest, 'prompt.md')
+      if (fs.existsSync(pm)) fs.writeFileSync(pm, fs.readFileSync(pm, 'utf8').replace(/^plugins: .*\n/m, ''))
     }
-    results.push(runEval(pm, path.join(outDir, `holdout-${id}.json`), { maxCost, cwd: tmp }))
+    return [runEval(plugin, path.join(outDir, 'holdout.json'), { maxCost, cwd: tmp, extra: ['--eval-dir', 'holdout-evals'] })]
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
-  return results
 }
 
 export function evalCmd(a: Args): number {
@@ -244,7 +248,8 @@ export function evalCmd(a: Args): number {
   if (hasCases(path.join(BAKE_ROOT, 'evals'))) results.push(runEval(BAKE_ROOT, path.join(outDir, 'regression.json'), { maxCost }))
   if (has(a, 'holdout')) results.push(...runHoldout(p, BAKE_ROOT, outDir, maxCost))
   out(results.length ? results.map((r) => `${path.basename(r.target)}: score ${r.score ?? 'n/a'} (${r.passed}/${r.total}) $${r.cost.toFixed(2)}${r.partial ? ' partial' : ''}`).join('\n') : 'eval: no cases')
-  return results.every((r) => r.passed === r.total && !r.partial) ? 0 : 1
+  // A suite that loaded no case is a failure, not a pass.
+  return results.every((r) => r.total > 0 && r.passed === r.total && !r.partial) ? 0 : 1
 }
 
 // ---------- self-improvement (§4.8) ----------
@@ -370,7 +375,8 @@ export function improve(a: Args): number {
       }
       const better =
         !partial &&
-        (candidate === null || (candidate.passed === candidate.total && (candidate.score ?? 0) >= (baseline?.score ?? 0))) &&
+        (candidate === null || (candidate.total > 0 && candidate.passed === candidate.total && (candidate.score ?? 0) >= (baseline?.score ?? 0))) &&
+        candHold.every((h) => h.total > 0) &&
         (evaluation.holdout.candidate === null || (evaluation.holdout.candidate ?? 0) >= (evaluation.holdout.baseline ?? 0))
       saveCandidate(p, { ...c, status: 'evaluated', evaluation: { ...evaluation, recommend: better } })
       if (partial) {
