@@ -144,3 +144,17 @@ test('bake stage spec-review is not confused with spec', () => {
   const s = run(a, [{ kind: 'prompt', text: '/bake' }, pre('Bash', { command: 'bake stage spec-review' })])
   assert.equal(s.stage, 'spec-review')
 })
+
+test('built-in /bake map infers implement, verify and handoff from actions', () => {
+  const a = builtinAdapter('p')
+  const s = run(a, [
+    { kind: 'prompt', text: '/bake x' },
+    pre('Bash', { command: 'bake stage triage' }),
+    pre('Write', { file_path: 'a.js' }),
+  ])
+  assert.equal(s.stage, 'implement')
+  const v = run(a, [{ kind: 'prompt', text: '/bake x' }, pre('Bash', { command: 'bake verify' })])
+  assert.equal(v.stage, 'verify')
+  const h = run(a, [{ kind: 'prompt', text: '/bake x' }, pre('Bash', { command: 'cd w && bake handoff --title x' })])
+  assert.equal(h.stage, 'handoff')
+})

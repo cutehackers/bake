@@ -19,3 +19,5 @@ Report findings with file and line, most severe first. End your report with exac
 민감 변경: <없음, or what is sensitive and why>
 
 Say "Ready to merge" only when no finding needs a change.
+
+Run one command per Bash call, and read files with Read, Grep and Glob.

@@ -10,8 +10,10 @@ own docs) override anything here. Announce every stage with one Bash call, `bake
 you start it: the workflow pane and the stage record read that command. Stage ids: intake, triage,
 research, interview, spec, spec-review, slice, plan, implement, accept, verify, review, handoff.
 
-When a tool call fails because it is not allowed in an unattended run, stop: bake has handed the task
-to a person.
+In an unattended run (the prompt says "bake unattended task"), run one command per Bash call, read
+files with Read, Grep and Glob rather than cat or find, and do not create branches: you are already on
+the task's feature branch. When a tool call is refused there, stop: bake has handed the task to a
+person.
 
 ## Gates
 

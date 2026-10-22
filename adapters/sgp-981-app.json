@@ -1,50 +1,293 @@
 {
   "project": "sgp-981-app",
-  "match": { "remote": "github.com/monolith-rnd/sgp-981-app" },
+  "match": {
+    "remote": "github.com/monolith-rnd/sgp-981-app"
+  },
   "status": "approved",
   "skill": "ship",
   "stage_map": [
-    { "on": "prompt", "match": "^/(?:[\\w-]+:)?ship(?:\\s|$)", "stage": "intake", "reset": true },
-    { "on": "pre", "tool": "Skill", "field": "skill", "match": "^(?:[\\w-]+:)?ship$", "stage": "intake", "reset": true },
-    { "on": "pre", "tool": "AskUserQuestion", "field": "questions", "match": "Files|Symbols|Connects to|계획|[Pp]lan gate", "when": ["intake", "triage", "spec-review", "slice", "plan"], "stage": "plan", "wait": "start", "passes": ["triage"] },
-    { "on": "pre", "tool": "AskUserQuestion", "field": "questions", "match": "케이스|직행|설계 먼저|조사 먼저|[Cc]ase", "when": ["intake", "triage"], "stage": "triage", "wait": "start" },
-    { "on": "pre", "tool": "AskUserQuestion", "when": ["intake", "triage", "research"], "stage": "interview", "route": "design-first", "wait": "start", "passes": ["triage"] },
-    { "on": "pre", "tool": "AskUserQuestion", "when": ["spec", "spec-review"], "stage": "spec-review", "wait": "start" },
-    { "on": "pre", "tool": "AskUserQuestion", "when": ["slice"], "stage": "slice", "wait": "start" },
-    { "on": "pre", "tool": "AskUserQuestion", "wait": "start" },
-    { "on": "post", "tool": "AskUserQuestion", "wait": "end" },
-    { "on": "pre", "tool": "Agent", "field": "subagent_type", "match": "^(?:Explore|general-purpose)$", "when": ["intake", "triage", "research"], "stage": "research", "route": "research-first", "passes": ["triage"], "actor": "research" },
-    { "on": "pre", "tool": "Agent", "field": "subagent_type", "match": "^(?:[\\w-]+:)?specifier$", "stage": "spec", "route": "design-first", "passes": ["triage"], "actor": "specifier" },
-    { "on": "pre", "tool": "Agent", "field": "subagent_type", "match": "^(?:[\\w-]+:)?tasker$", "stage": "slice", "actor": "tasker" },
-    { "on": "pre", "tool": "Agent", "field": "subagent_type", "match": "^(?:[\\w-]+:)?implementer$", "stage": "implement", "route": "direct", "passes": ["triage"], "actor": "implementer" },
-    { "on": "pre", "tool": "Agent", "field": "subagent_type", "match": "^(?:[\\w-]+:)?reviewer$", "stage": "review", "actor": "reviewer" },
-    { "on": "pre", "tool": "Edit|Write|MultiEdit", "when": ["intake", "triage"], "stage": "implement", "route": "direct", "passes": ["triage"] },
-    { "on": "pre", "tool": "Bash", "field": "command", "match": "^\\s*git diff\\b", "when": ["implement"], "stage": "accept" },
-    { "on": "pre", "tool": "Bash", "field": "command", "match": "tools/verify\\.sh", "stage": "verify" },
-    { "on": "pre", "tool": "Bash", "field": "command", "match": "^\\s*(?:git push\\b|gh pr create\\b)", "stage": "handoff" },
-    { "on": "pre", "tool": "Edit|Write|MultiEdit", "when": ["spec-review", "slice", "plan", "verify"], "uncertain": true }
+    {
+      "on": "prompt",
+      "match": "^/(?:[\\w-]+:)?ship(?:\\s|$)",
+      "stage": "intake",
+      "reset": true
+    },
+    {
+      "on": "pre",
+      "tool": "Skill",
+      "field": "skill",
+      "match": "^(?:[\\w-]+:)?ship$",
+      "stage": "intake",
+      "reset": true
+    },
+    {
+      "on": "pre",
+      "tool": "AskUserQuestion",
+      "field": "questions",
+      "match": "Files|Symbols|Connects to|계획|[Pp]lan gate",
+      "when": [
+        "intake",
+        "triage",
+        "spec-review",
+        "slice",
+        "plan"
+      ],
+      "stage": "plan",
+      "wait": "start",
+      "passes": [
+        "triage"
+      ]
+    },
+    {
+      "on": "pre",
+      "tool": "AskUserQuestion",
+      "field": "questions",
+      "match": "케이스|직행|설계 먼저|조사 먼저|[Cc]ase",
+      "when": [
+        "intake",
+        "triage"
+      ],
+      "stage": "triage",
+      "wait": "start"
+    },
+    {
+      "on": "pre",
+      "tool": "AskUserQuestion",
+      "when": [
+        "intake",
+        "triage",
+        "research"
+      ],
+      "stage": "interview",
+      "route": "design-first",
+      "wait": "start",
+      "passes": [
+        "triage"
+      ]
+    },
+    {
+      "on": "pre",
+      "tool": "AskUserQuestion",
+      "when": [
+        "spec",
+        "spec-review"
+      ],
+      "stage": "spec-review",
+      "wait": "start"
+    },
+    {
+      "on": "pre",
+      "tool": "AskUserQuestion",
+      "when": [
+        "slice"
+      ],
+      "stage": "slice",
+      "wait": "start"
+    },
+    {
+      "on": "pre",
+      "tool": "AskUserQuestion",
+      "wait": "start"
+    },
+    {
+      "on": "post",
+      "tool": "AskUserQuestion",
+      "wait": "end"
+    },
+    {
+      "on": "pre",
+      "tool": "Agent",
+      "field": "subagent_type",
+      "match": "^(?:Explore|general-purpose)$",
+      "when": [
+        "intake",
+        "triage",
+        "research"
+      ],
+      "stage": "research",
+      "route": "research-first",
+      "passes": [
+        "triage"
+      ],
+      "actor": "research"
+    },
+    {
+      "on": "pre",
+      "tool": "Agent",
+      "field": "subagent_type",
+      "match": "^(?:[\\w-]+:)?specifier$",
+      "stage": "spec",
+      "route": "design-first",
+      "passes": [
+        "triage"
+      ],
+      "actor": "specifier"
+    },
+    {
+      "on": "pre",
+      "tool": "Agent",
+      "field": "subagent_type",
+      "match": "^(?:[\\w-]+:)?tasker$",
+      "stage": "slice",
+      "actor": "tasker"
+    },
+    {
+      "on": "pre",
+      "tool": "Agent",
+      "field": "subagent_type",
+      "match": "^(?:[\\w-]+:)?implementer$",
+      "stage": "implement",
+      "route": "direct",
+      "passes": [
+        "triage"
+      ],
+      "actor": "implementer"
+    },
+    {
+      "on": "pre",
+      "tool": "Agent",
+      "field": "subagent_type",
+      "match": "^(?:[\\w-]+:)?reviewer$",
+      "stage": "review",
+      "actor": "reviewer"
+    },
+    {
+      "on": "pre",
+      "tool": "Edit|Write|MultiEdit",
+      "when": [
+        "intake",
+        "triage"
+      ],
+      "stage": "implement",
+      "route": "direct",
+      "passes": [
+        "triage"
+      ]
+    },
+    {
+      "on": "pre",
+      "tool": "Bash",
+      "field": "command",
+      "match": "^\\s*git diff\\b",
+      "when": [
+        "implement"
+      ],
+      "stage": "accept"
+    },
+    {
+      "on": "pre",
+      "tool": "Bash",
+      "field": "command",
+      "match": "tools/verify\\.sh",
+      "stage": "verify"
+    },
+    {
+      "on": "pre",
+      "tool": "Bash",
+      "field": "command",
+      "match": "^\\s*(?:git push\\b|gh pr create\\b)",
+      "stage": "handoff"
+    },
+    {
+      "on": "pre",
+      "tool": "Edit|Write|MultiEdit",
+      "when": [
+        "spec-review",
+        "slice",
+        "plan",
+        "verify"
+      ],
+      "uncertain": true
+    }
   ],
   "graph": {
     "branch_after": "triage",
     "routes": [
-      { "id": "direct", "label": "Direct" },
-      { "id": "design-first", "label": "Design-first" },
-      { "id": "research-first", "label": "Research-first" }
+      {
+        "id": "direct",
+        "label": "Direct"
+      },
+      {
+        "id": "design-first",
+        "label": "Design-first"
+      },
+      {
+        "id": "research-first",
+        "label": "Research-first"
+      }
     ],
     "nodes": [
-      { "id": "intake", "label": "Intake" },
-      { "id": "triage", "label": "Triage" },
-      { "id": "research", "label": "Research", "routes": ["research-first"] },
-      { "id": "interview", "label": "Interview", "routes": ["design-first", "research-first"] },
-      { "id": "spec", "label": "Spec", "routes": ["design-first", "research-first"] },
-      { "id": "spec-review", "label": "Spec review", "routes": ["design-first", "research-first"] },
-      { "id": "slice", "label": "Task breakdown", "routes": ["design-first", "research-first"] },
-      { "id": "plan", "label": "Plan gate" },
-      { "id": "implement", "label": "Implementation" },
-      { "id": "accept", "label": "Acceptance" },
-      { "id": "verify", "label": "Verification" },
-      { "id": "review", "label": "Code review" },
-      { "id": "handoff", "label": "Handoff" }
+      {
+        "id": "intake",
+        "label": "Intake"
+      },
+      {
+        "id": "triage",
+        "label": "Triage"
+      },
+      {
+        "id": "research",
+        "label": "Research",
+        "routes": [
+          "research-first"
+        ]
+      },
+      {
+        "id": "interview",
+        "label": "Interview",
+        "routes": [
+          "design-first",
+          "research-first"
+        ]
+      },
+      {
+        "id": "spec",
+        "label": "Spec",
+        "routes": [
+          "design-first",
+          "research-first"
+        ]
+      },
+      {
+        "id": "spec-review",
+        "label": "Spec review",
+        "routes": [
+          "design-first",
+          "research-first"
+        ]
+      },
+      {
+        "id": "slice",
+        "label": "Task breakdown",
+        "routes": [
+          "design-first",
+          "research-first"
+        ]
+      },
+      {
+        "id": "plan",
+        "label": "Plan gate"
+      },
+      {
+        "id": "implement",
+        "label": "Implementation"
+      },
+      {
+        "id": "accept",
+        "label": "Acceptance"
+      },
+      {
+        "id": "verify",
+        "label": "Verification"
+      },
+      {
+        "id": "review",
+        "label": "Code review"
+      },
+      {
+        "id": "handoff",
+        "label": "Handoff"
+      }
     ]
   },
   "verify": {
@@ -54,13 +297,38 @@
   },
   "git": {
     "base": "sprint",
-    "allowed_remotes": ["origin"],
+    "allowed_remotes": [
+      "origin"
+    ],
     "sensitive_paths": [
-      ".claude/**", ".agents/**", ".github/**", "docs/decisions/**", "AGENTS.md", "CLAUDE.md",
-      "tools/verify.sh", "tools/check_push_gate.sh", "tools/adr", "tools/ci/**",
-      "**/android/**", "**/ios/**", "**/macos/**", "**/pigeons/**", "*.entitlements", "AndroidManifest.xml", "Info.plist",
-      "pubspec.yaml", "pubspec.lock", ".env*", "*.pem", "*.p12", "*.jks", "*.keystore", "*.mobileprovision", "*.key",
-      "google-services.json", "GoogleService-Info.plist"
+      ".claude/**",
+      ".agents/**",
+      ".github/**",
+      "docs/decisions/**",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "tools/verify.sh",
+      "tools/check_push_gate.sh",
+      "tools/adr",
+      "tools/ci/**",
+      "**/android/**",
+      "**/ios/**",
+      "**/macos/**",
+      "**/pigeons/**",
+      "*.entitlements",
+      "AndroidManifest.xml",
+      "Info.plist",
+      "pubspec.yaml",
+      "pubspec.lock",
+      ".env*",
+      "*.pem",
+      "*.p12",
+      "*.jks",
+      "*.keystore",
+      "*.mobileprovision",
+      "*.key",
+      "google-services.json",
+      "GoogleService-Info.plist"
     ]
   },
   "worktree": {
@@ -69,21 +337,75 @@
   },
   "headless": {
     "allowed_tools": [
-      "Read", "Grep", "Glob", "Edit", "Write", "MultiEdit", "Agent", "Skill", "TodoWrite", "SendMessage", "SubagentHandback",
-      "Bash(flutter:*)", "Bash(dart:*)", "Bash(melos:*)", "Bash(rg:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(wc:*)",
-      "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)",
-      "Bash(git push -u origin:*)", "Bash(gh pr create:*)", "Bash(gh pr view:*)",
-      "Bash(tools/verify.sh:*)", "Bash(tools/adr:*)", "Bash(python3 tools/:*)", "Bash(bash tools/:*)", "Bash(bake:*)", "Bash(node:*)"
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Write",
+      "MultiEdit",
+      "Agent",
+      "Skill",
+      "TodoWrite",
+      "SendMessage",
+      "SubagentHandback",
+      "Bash(flutter:*)",
+      "Bash(dart:*)",
+      "Bash(melos:*)",
+      "Bash(rg:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(wc:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push -u origin:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr view:*)",
+      "Bash(tools/verify.sh:*)",
+      "Bash(tools/adr:*)",
+      "Bash(python3 tools/:*)",
+      "Bash(bash tools/:*)",
+      "Bash(bake:*)",
+      "Bash(node:*)",
+      "Bash(tail:*)",
+      "Bash(grep:*)",
+      "Bash(sort:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git branch:*)"
     ]
   },
-  "limits": { "concurrent": 2, "task_minutes": 90, "daily_tasks": 6 },
+  "limits": {
+    "concurrent": 2,
+    "task_minutes": 90,
+    "daily_tasks": 6
+  },
   "project_layer": {
     "proposal_paths": [
-      "docs/CODING_STANDARDS.md", "docs/TESTING_STANDARDS.md", "docs/ARCHITECTURE.md", "docs/decisions/**",
-      "tools/arch_lints/**", "analysis_options.yaml", "AGENTS.md", "packages/*/AGENTS.md",
-      ".claude/skills/**", ".claude/agents/**"
+      "docs/CODING_STANDARDS.md",
+      "docs/TESTING_STANDARDS.md",
+      "docs/ARCHITECTURE.md",
+      "docs/decisions/**",
+      "tools/arch_lints/**",
+      "analysis_options.yaml",
+      "AGENTS.md",
+      "packages/*/AGENTS.md",
+      ".claude/skills/**",
+      ".claude/agents/**"
     ]
   },
-  "retro": { "remind_after": 5 },
-  "monitor": { "sources": [{ "kind": "ci", "branch": "sprint" }] }
+  "retro": {
+    "remind_after": 5
+  },
+  "monitor": {
+    "sources": [
+      {
+        "kind": "ci",
+        "branch": "sprint"
+      }
+    ]
+  }
 }

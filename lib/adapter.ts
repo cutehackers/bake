@@ -86,8 +86,10 @@ export function validateAdapter(value: unknown): ValidationError[] {
   } else {
     a.stage_map.forEach((r, i) => errs.push(...validateRule(r, `stage_map[${i}]`)))
   }
-  if (!a.graph || !Array.isArray(a.graph.nodes) || a.graph.nodes.length === 0) {
-    errs.push({ path: 'graph.nodes', message: 'graph.nodes must be a non-empty array' })
+  // Without a skill, /bake's built-in graph is used, so the graph may be empty.
+  const needsGraph = typeof a.skill === 'string'
+  if (!a.graph || !Array.isArray(a.graph.nodes) || (needsGraph && a.graph.nodes.length === 0)) {
+    errs.push({ path: 'graph.nodes', message: needsGraph ? 'graph.nodes must be a non-empty array when skill is set' : 'graph.nodes must be an array' })
   } else {
     a.graph.nodes.forEach((n, i) => {
       if (!isStageId(n.id)) errs.push({ path: `graph.nodes[${i}].id`, message: `unknown stage id "${n.id}"` })
@@ -196,6 +198,10 @@ export const BAKE_STAGE_MAP: StageRule[] = [
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-tasker'), stage: 'slice', actor: 'bake-tasker' },
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-implementer'), stage: 'implement', actor: 'bake-implementer' },
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
+  // Actions that prove a stage even when its announcement was skipped.
+  { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['intake', 'triage', 'plan'], stage: 'implement', passes: ['triage'] },
+  { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? verify(?:\\s|$)', stage: 'verify' },
+  { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? handoff(?:\\s|$)', stage: 'handoff' },
   { on: 'pre', tool: 'AskUserQuestion', wait: 'start' },
   { on: 'post', tool: 'AskUserQuestion', wait: 'end' },
 ]

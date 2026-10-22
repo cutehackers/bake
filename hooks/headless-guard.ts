@@ -8,7 +8,7 @@ import { runHook } from '../lib/node/hookio.ts'
 import { resolveProjectByKey, resolveProject } from '../lib/node/project.ts'
 import { appendEvent, readEvents } from '../lib/node/tasks.ts'
 import { createItem } from '../lib/node/inbox.ts'
-import { DEFAULT_ALLOWED_TOOLS, isAllowed } from '../lib/headless.ts'
+import { effectiveAllowed, isAllowed } from '../lib/headless.ts'
 import type { TaskEvent } from '../lib/status.ts'
 
 function stop(reason: string): string {
@@ -62,7 +62,7 @@ await runHook((input) => {
     return stop(`bake: ${p.adapter.skill} needs a person; handed over as an interactive task`)
   }
 
-  const allowed = p.adapter.headless?.allowed_tools ?? DEFAULT_ALLOWED_TOOLS
+  const allowed = effectiveAllowed(p.adapter.headless?.allowed_tools)
   if (!isAllowed(allowed, tool, ti)) {
     const what = tool === 'Bash' ? `Bash: ${String(ti.command ?? '').slice(0, 120)}` : tool
     const item = createItem(projectKey, { kind: 'interactive', task_id: taskId, title: `needs a tool outside headless.allowed_tools: ${what}`, body: `Continue with: bake open ${taskId}`, created_by: 'headless.guard' })

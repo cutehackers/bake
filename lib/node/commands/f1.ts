@@ -18,7 +18,7 @@ import { computeStatus } from '../../status.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
 import { currentBranch, defaultBranch, git, headSha, isClean, prState, run } from '../git.ts'
 import { createWorktree, disposeWorktree, findWorktree } from '../worktree.ts'
-import { DEFAULT_ALLOWED_TOOLS, allowedToolsArg } from '../../headless.ts'
+import { effectiveAllowed, allowedToolsArg } from '../../headless.ts'
 import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { readReview } from '../reviews.ts'
 import { notify } from '../notify.ts'
@@ -305,7 +305,7 @@ export async function runTask(a: Args): Promise<number> {
   const prev = lastSession(readEvents(p.key, id).events)
   const sessionId = reason === 'new' || !prev ? randomUUID() : prev
   const prompt = reason === 'answer' && answerId ? answerPrompt(p.key, answerId) : reason === 'dead' ? 'The previous run of this task stopped unexpectedly. Continue the task from where it stopped.' : taskPrompt(p, req)
-  const allowed = p.adapter.headless?.allowed_tools ?? DEFAULT_ALLOWED_TOOLS
+  const allowed = effectiveAllowed(p.adapter.headless?.allowed_tools)
   const claudeArgs = ['claude', '-p', prompt, '--plugin-dir', BAKE_ROOT, '--permission-mode', 'default', '--allowedTools', allowedToolsArg(allowed), '--output-format', 'json']
   if (reason === 'new' || !prev) claudeArgs.push('--session-id', sessionId)
   else claudeArgs.push('--resume', sessionId)

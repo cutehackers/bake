@@ -13,3 +13,5 @@ commit. Do not run the full verification; the main session runs it once at the c
 
 Reply with: files changed, tests added, the focused commands you ran with their results, and anything
 left undone.
+
+Run one command per Bash call, and read files with Read, Grep and Glob.

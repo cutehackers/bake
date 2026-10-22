@@ -74,7 +74,7 @@ export function inferAdapter(p: Project): Adapter {
       allowed_remotes: ['origin'],
       sensitive_paths: ['.github/**', '.claude/**', 'CLAUDE.md', 'AGENTS.md', '.env*', '*.pem', '*.p12', '*.key', '*.keystore', '*.jks'],
     },
-    headless: { allowed_tools: [...DEFAULT_ALLOWED_TOOLS, ...(first ? [`Bash(${first}:*)`] : [])] },
+    headless: { allowed_tools: [...DEFAULT_ALLOWED_TOOLS, ...(first ? [`Bash(${first}:*)`] : [])] }, // plus the read-only set (D31)
     limits: { concurrent: 2, task_minutes: 60, daily_tasks: 5 },
     project_layer: { proposal_paths: ['CLAUDE.md', 'AGENTS.md', 'docs/**', '.eslintrc*', 'eslint.config.*', 'analysis_options.yaml', '.claude/skills/**', '.claude/agents/**'] },
     retro: { remind_after: 5 },

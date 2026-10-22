@@ -35,7 +35,8 @@ test('validateAdapter reports bad fields', () => {
   assert.ok(paths.includes('status'))
   assert.ok(paths.includes('stage_map[0].on'))
   assert.ok(paths.includes('stage_map[0].stage'))
-  assert.ok(paths.includes('graph.nodes'))
+  assert.ok(!paths.includes('graph.nodes'))
+  assert.ok(validateAdapter({ project: 'x', status: 'approved', skill: 's', stage_map: [], graph: { nodes: [], routes: [] } }).some((e) => e.path === 'graph.nodes'))
 })
 
 test('effectiveAdapter keeps a skill adapter and adds the /bake map otherwise', () => {
