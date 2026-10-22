@@ -1,69 +1,68 @@
 # bake
 
-private software factory. Claude Code 플러그인으로 동작한다.
+private software factory. 내 Claude Code 작업에 붙는 플러그인으로, 세 가지를 한다.
 
-설계와 결정, 단계, 아직 정할 일은 [docs/SPEC.md](docs/SPEC.md)에 있다. ship과의 연결은
-[docs/bake-ship-map.html](docs/bake-ship-map.html)에 그렸다.
+1. **지금 어디인지 보여 준다.** 작업이 workflow의 어느 단계에 있는지, 어느 경로로 가는지, 무엇이 나를 기다리는지 pane에 그린다.
+2. **사람 없이 돌린다.** 작업을 대기열에 넣어 두면 bake가 혼자 PR까지 진행하고, 내 판단이 필요한 것만 inbox로 모은다.
+3. **고친 것을 규칙으로 만든다.** 내가 에이전트를 고친 일을 기록해 두면, 회고에서 lint·표준·프롬프트로 바꿔 다음 실행부터 반영한다.
 
-## 하는 일
-
-- **교정을 규칙으로**: `/bake-note`로 교정을 한 건씩 남기고, `/bake-retro`가 observer의 제안을 하나씩
-  승인받아 내 층(bake의 스킬·에이전트·hook)에 반영하거나, 프로젝트 규칙이면 그 프로젝트에 draft PR을 연다.
-- **진행 위치**: hook과 workflow mod가 도구 이벤트로 단계를 판별하고 pane의 다이어그램에 현재 위치,
-  고른 경로, 기다리는 gate를 그린다. `/bake-floor`는 모든 작업과 inbox를 보여 준다.
-- **사람 없이 돌리기**: `bake add`로 작업을 넣으면 launchd가 깨운 `bake tick`이 작업마다 worktree 하나로
-  `claude -p`를 띄운다. `-p`에는 `AskUserQuestion`이 없어서 무인 세션은 `bake ask`로 묻고 끝나며, 답하면 같은
-  세션이 이어진다. 막힌 일은 inbox로 모이고, 커밋·push·PR은 검증과 기계 방어선을 통과할 때만 자동으로 한다.
-  무인 세션은 자기 gate에 답하거나 bake 변경을 승인하지 못한다(D10).
-- **개선 증명**: 회귀·holdout 사례(`claude plugin eval`), 지표, self-improvement 후보, gate 줄이기.
-- **운영 신호**: CI 실패와 monitor 명령이 작업을 넣고, 출시 뒤 재발하면 교정으로 남는다.
+팀 저장소의 스킬과 설정은 고치지 않고, 데이터는 `~/.bake`에만 쓴다. 설계와 결정은 [docs/SPEC.md](docs/SPEC.md), ship과의 연결은
+[docs/bake-ship-map.html](docs/bake-ship-map.html)에 있다.
 
 ## 켜기
-
-터미널(이 세션에만):
 
 ```bash
 ~/workspace/bake/bin/bake
 ```
 
-Desktop(프로젝트마다 한 번, 그 프로젝트의 `.claude/settings.local.json`이 gitignore돼 있어야 한다):
+터미널에서 이 세션에만 bake를 켜서 Claude Code를 연다.
 
 ```bash
 ~/workspace/bake/bin/bake install ~/workspace/<project>
 ```
 
-bake를 고친 뒤 설치본을 갱신:
-
-```bash
-~/workspace/bake/bin/bake sync
-```
-
-무인 실행용 launchd 에이전트(프로젝트마다):
+Desktop에서 쓸 프로젝트마다 한 번 설치한다. 그 프로젝트의 `.claude/settings.local.json`이 gitignore돼 있어야 한다.
 
 ```bash
 ~/workspace/bake/bin/bake agent install
 ```
 
-## 자주 쓰는 명령
+무인 실행을 쓸 프로젝트에서 한 번 실행한다. launchd가 대기열을 지켜본다.
 
-| 명령 | 하는 일 |
-|---|---|
-| `bake add "<제목>" --prompt "<할 일>"` | 작업을 대기열에 넣는다 |
-| `bake inbox --long` | 답할 gate, 막힌 작업, 병합 대기 PR, 승격 제안 |
-| `bake answer <item> --option 1` | gate에 답한다(같은 세션이 이어서 진행) |
-| `bake open <task>` | 대화형으로 넘어간 작업을 이어서 연다 |
-| `bake retry <task>` | 실행기가 뜨지 못해 실패한 작업을 다시 시작한다 |
-| `bake tasks`, `bake doctor` | 작업 상태, bake가 이 저장소에서 보는 것 |
-| `bake metrics`, `bake gates stats` | 지표와 gate 통계 |
-| `bake help` | 모든 명령 |
+bake를 고친 뒤에는 `bin/bake sync`로 설치본을 갱신한다.
 
-데이터는 `$BAKE_HOME`(기본 `~/.bake`)에만 쓰고, 회사 코드는 어디에도 복사하지 않는다(D32).
+## 기능
+
+| 기능 | 쓰는 법 | 하는 일 |
+|---|---|---|
+| 진행 pane | 자동(`/bake-pane`으로 다시 열기) | 현재 단계, 고른 경로, 답을 기다리는 gate를 다이어그램으로 보여 준다. 프로젝트의 workflow(예: ship)를 그대로 따라간다 |
+| 기본 workflow | `/bake` | workflow 스킬이 없는 저장소에서 요청을 받아 spec, 작업 나누기, 구현, 검증, 리뷰, PR까지 진행한다 |
+| 교정 기록 | `/bake-note` | 방금 고친 것을 한 건으로 남긴다. 비밀값은 가리고, 코드는 참조로만 남긴다 |
+| 회고와 승격 | `/bake-retro` | 쌓인 교정에서 개선 제안을 받아 하나씩 승인한다. 내 층(bake)은 바로 반영하고, 프로젝트 규칙은 그 저장소에 draft PR로 낸다 |
+| 무인 실행 | `bake add "<제목>" --prompt "<할 일>"` | 작업마다 worktree를 하나 만들어 sandbox 안에서 돌린다. 검증과 비밀값 검사를 통과해야 push하고 PR을 연다. 동시에 2개까지 돌린다 |
+| inbox | `bake inbox --long`, `bake answer <item>` | 답할 gate, 막힌 작업, 병합 대기 PR, 승격 제안을 한곳에 모은다. 답하면 멈춘 세션이 이어서 진행한다. 막히면 macOS 알림이 온다 |
+| factory floor | `/bake-floor`, `bake tasks` | 모든 프로젝트의 작업 위치와 inbox를 한 화면에 보여 준다 |
+| 대화형으로 넘기기 | `bake open <task>` | 무인으로 못 하는 일(허용 밖 도구, 사람에게 묻기)을 만난 작업을 대화형 세션으로 이어서 연다 |
+| 개선 증명 | `bake eval`, `bake metrics`, `bake improve` | 승격한 변경마다 회귀 사례로 확인하고, 지표로 bake 자체의 개선 후보와 줄일 gate를 찾는다 |
+| 운영 신호 | `bake collect`, `bake monitor` | CI 실패, revert, 출시 뒤 재발을 교정이나 작업으로 바꾼다 |
+
+모든 명령은 `bin/bake help`로 볼 수 있다. 이 PC에서 bake가 무엇을 보고 있는지는 `bin/bake doctor`로 확인한다.
+
+## 프로젝트에 맞추기
+
+프로젝트마다 다른 값(workflow 단계, 검증 명령, 기준 브랜치, 무인 실행 허용 도구)은 `adapters/<project>.json` 하나에 둔다.
+adapter가 없으면 `/bake`가 저장소를 보고 초안을 만들어 승인을 받는다. 그전에도 교정 기록과 pane은 동작한다.
 
 ## 개발
 
 ```bash
 npm install
+```
+
+```bash
 npm run check
 ```
 
-`check`는 타입 검사, node 테스트, mod 테스트(`claude plugin test`), core 검사(A7)를 돌린다.
+`check`는 타입 검사, node 테스트, mod 테스트(`claude plugin test`), core 검사(core에 프로젝트 이름이 없는지)를 돌린다.
+작업 규칙은 [CLAUDE.md](CLAUDE.md), 완료 조건 검증 기록은 [docs/acceptance.md](docs/acceptance.md), 지난 기록은
+[docs/history/](docs/history/)에 있다.

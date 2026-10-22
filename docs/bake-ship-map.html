@@ -62,7 +62,6 @@ th { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: v
 tr:last-child td { border-bottom: 0; }
 code, .mono { font-family: var(--font-mono); font-size: .9em; }
 td code { white-space: nowrap; }
-.phase { display: inline-block; font-family: var(--font-mono); font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; white-space: nowrap; }
 .gain { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .gain div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 6px; min-width: 0; }
 .gain b { font-size: 15px; }
@@ -77,7 +76,7 @@ svg .mono { font-family: var(--font-mono); }
   <header>
     <div class="eyebrow">bake · docs/SPEC.md companion</div>
     <h1>bake는 ship을 어떻게 감싸는가</h1>
-    <p class="lede">bake는 ship을 고치지 않습니다. Claude Code가 내보내는 도구 이벤트만 보고 단계를 알아내고, 사람이 고친 것을 기록해 다음 실행을 바꿉니다. 아래 세 그림은 연결 지점, ship 내부 흐름, 다시 그리는 경로를 차례로 보여 주고, 표는 단계별 자동화를 정리합니다. 이벤트 이름과 필드는 2026-10-22 F0 spike(Claude Code 2.1.307)에서 확인한 값입니다. 다이어그램 라벨은 영어로 적었습니다.</p>
+    <p class="lede">bake는 ship을 고치지 않습니다. Claude Code가 내보내는 도구 이벤트만 보고 단계를 알아내고, 사람이 고친 것을 기록해 다음 실행을 바꿉니다. 아래 세 그림은 연결 지점, ship 내부 흐름, 다시 그리는 경로를 차례로 보여 주고, 표는 단계별 자동화를 정리합니다. 이벤트 이름과 필드는 Claude Code 2.1.307에서 실제로 확인한 값입니다. 다이어그램 라벨은 영어로 적었습니다.</p>
   </header>
 
   <section>
@@ -87,7 +86,6 @@ svg .mono { font-family: var(--font-mono); }
       <span><i class="sw" style="border-color:var(--bake);background:var(--bake-soft)"></i>bake (개인 층)</span>
       <span><i class="sw" style="border-color:var(--ship);background:var(--ship-soft)"></i>ship / 팀 저장소</span>
       <span><i class="sw" style="border-color:var(--script);background:var(--script-soft)"></i>런타임 이벤트</span>
-      <span><i class="sw" style="border-color:var(--muted);border-style:dashed"></i>점선: 나중 단계(F1–F4)</span>
     </div>
     <div class="fig"><svg id="overview" viewBox="0 0 1120 650" role="img" aria-label="bake, Claude Code runtime, and the sgp-981-app team repository with ship, connected only by runtime events"></svg></div>
   </section>
@@ -118,15 +116,15 @@ svg .mono { font-family: var(--font-mono); }
       <table>
         <thead><tr><th>ship에서 일어나는 일</th><th>bake가 받는 이벤트</th><th>bake가 자동화하는 것</th><th>얻는 것</th></tr></thead>
         <tbody>
-          <tr><td>사용자가 <code>/ship</code> 입력, 케이스 판정</td><td><code>UserPromptSubmit</code>(<code>prompt: "/ship"</code>), mod <code>prompt.submit</code>(<code>command.name</code>). 사용자가 친 슬래시 명령은 <code>Skill</code> 이벤트를 만들지 않고, 모델이 스킬을 부를 때만 <code>PreToolUse(Skill)</code>이 옴</td><td><code>stage.prompt</code>가 intake 진입을 기록하고 adapter의 ship 그래프를 pane에 띄움 <span class="phase">F0</span></td><td>지금 어느 경로의 어디인지 대화를 읽지 않고 봄</td></tr>
-          <tr><td>specifier가 spec 작성</td><td><code>PreToolUse(Agent)</code>, mod <code>tool.call</code>의 <code>subagent_type</code></td><td>단계를 <code>spec</code>으로 옮김 <span class="phase">F0</span></td><td>남은 단계와 분기가 한눈에 보임</td></tr>
-          <tr><td>Spec·Slice·Plan gate 질문</td><td><code>PreToolUse(AskUserQuestion)</code>. 답한 순간 <code>PostToolUse</code>, mod에서는 <code>await next(e)</code>가 돌아옴</td><td><code>spec-review</code>·<code>slice</code>·<code>plan</code>에 "WAITING ON YOU" 표시, 답하면 지움 <span class="phase">F0</span>. 무인 실행의 ship이 물으면 "대화형으로 넘김" 항목, <code>/bake</code> gate는 inbox 질문으로 넘기고 답이 오면 이어서 재개 <span class="phase">F1</span></td><td>내가 막고 있는 지점이 바로 보임. 여러 작업의 gate를 묶어서 답함</td></tr>
-          <tr><td>implementer wave, 서브에이전트 종료</td><td><code>SubagentStop</code>(<code>agent_type</code>). 매 턴 오는 <code>agent_type</code> 빈 기록은 프롬프트 제안 에이전트</td><td><code>agent_type</code>이 있는 것만 <code>runs.jsonl</code>에 한 줄 <span class="phase">F0</span></td><td>어떤 에이전트가 몇 번 돌았는지 지표의 원재료가 쌓임</td></tr>
-          <tr><td><code>tools/verify.sh</code> 실패, 수락하지 않은 diff</td><td>메인 세션의 <code>PreToolUse(Bash)</code>(서브에이전트 안 호출은 <code>agent_id</code>로 거름), 대화 중 교정</td><td>단계를 <code>verify</code>로 옮김, <code>/bake-note</code>로 교정 기록 한 건 <span class="phase">F0</span>. 기계 신호는 failure collector가 수집 <span class="phase">F2</span></td><td>"왜 다시 했는지"가 사라지지 않고 남음</td></tr>
-          <tr><td>reviewer 판정, 내가 지적을 기각하거나 보탬</td><td><code>PreToolUse(Agent)</code>, <code>/bake-note</code></td><td>reviewer 오탐·미탐을 교정으로 기록 <span class="phase">F0</span>, observer가 패턴으로 묶음 <span class="phase">F2</span></td><td>같은 오탐이 다음 리뷰에서 반복되지 않음</td></tr>
-          <tr><td><code>gh pr create</code>, 이후 CI 실패나 revert</td><td><code>PreToolUse(Bash)</code>, git log, <code>gh run list</code></td><td><code>handoff</code> 표시 <span class="phase">F0</span>. <code>/bake</code> 경로는 검증 뒤 push gate, push, PR까지 자동이고 PR은 <code>bake-reviewer</code> 통과 기록이 있어야 열림 <span class="phase">F1</span>. 빠져나간 결함을 교정으로 기록 <span class="phase">F2</span></td><td>사람의 판단이 PR 병합 한 곳으로 모임. 놓친 것은 다음 실행의 규칙이 됨</td></tr>
-          <tr><td>작업 요청(대화, Jira, 메모)</td><td><code>bake add</code>가 <code>queue/</code>에 쓴 파일, launchd가 깨움</td><td><code>bake tick</code>이 상한 안에서 <code>run-task</code>로 작업마다 worktree 하나씩 무인 실행, factory floor 보기에 모든 작업 위치와 inbox 표시 <span class="phase">F1</span></td><td>내가 자리를 비워도 작업이 진행되고, 막힌 작업만 알림으로 옴</td></tr>
-          <tr><td>회고 (<code>/bake-retro</code>)</td><td>열린 교정 기록, 지표</td><td>승격 위치 제안, 내 층 반영, 프로젝트 규칙은 승인 뒤 draft PR <span class="phase">F2</span>. 회귀·holdout 사례로 검증하는 self-improvement와 gate 줄이기 <span class="phase">F3</span></td><td>교정이 lint·표준·프롬프트로 굳고, 팀과 Codex도 함께 배움</td></tr>
+          <tr><td>사용자가 <code>/ship</code> 입력, 케이스 판정</td><td><code>UserPromptSubmit</code>(<code>prompt: "/ship"</code>), mod <code>prompt.submit</code>(<code>command.name</code>). 사용자가 친 슬래시 명령은 <code>Skill</code> 이벤트를 만들지 않고, 모델이 스킬을 부를 때만 <code>PreToolUse(Skill)</code>이 옴</td><td><code>stage.prompt</code>가 intake 진입을 기록하고 adapter의 ship 그래프를 pane에 띄움</td><td>지금 어느 경로의 어디인지 대화를 읽지 않고 봄</td></tr>
+          <tr><td>specifier가 spec 작성</td><td><code>PreToolUse(Agent)</code>, mod <code>tool.call</code>의 <code>subagent_type</code></td><td>단계를 <code>spec</code>으로 옮김</td><td>남은 단계와 분기가 한눈에 보임</td></tr>
+          <tr><td>Spec·Slice·Plan gate 질문</td><td><code>PreToolUse(AskUserQuestion)</code>. 답한 순간 <code>PostToolUse</code>, mod에서는 <code>await next(e)</code>가 돌아옴</td><td><code>spec-review</code>·<code>slice</code>·<code>plan</code>에 "WAITING ON YOU" 표시, 답하면 지움. 무인 실행의 ship이 물으면 "대화형으로 넘김" 항목, <code>/bake</code> gate는 inbox 질문으로 넘기고 답이 오면 이어서 재개</td><td>내가 막고 있는 지점이 바로 보임. 여러 작업의 gate를 묶어서 답함</td></tr>
+          <tr><td>implementer wave, 서브에이전트 종료</td><td><code>SubagentStop</code>(<code>agent_type</code>). 매 턴 오는 <code>agent_type</code> 빈 기록은 프롬프트 제안 에이전트</td><td><code>agent_type</code>이 있는 것만 <code>runs.jsonl</code>에 한 줄</td><td>어떤 에이전트가 몇 번 돌았는지 지표의 원재료가 쌓임</td></tr>
+          <tr><td><code>tools/verify.sh</code> 실패, 수락하지 않은 diff</td><td>메인 세션의 <code>PreToolUse(Bash)</code>(서브에이전트 안 호출은 <code>agent_id</code>로 거름), 대화 중 교정</td><td>단계를 <code>verify</code>로 옮김, <code>/bake-note</code>로 교정 기록 한 건. 기계 신호는 failure collector가 수집</td><td>"왜 다시 했는지"가 사라지지 않고 남음</td></tr>
+          <tr><td>reviewer 판정, 내가 지적을 기각하거나 보탬</td><td><code>PreToolUse(Agent)</code>, <code>/bake-note</code></td><td>reviewer 오탐·미탐을 교정으로 기록, observer가 패턴으로 묶음</td><td>같은 오탐이 다음 리뷰에서 반복되지 않음</td></tr>
+          <tr><td><code>gh pr create</code>, 이후 CI 실패나 revert</td><td><code>PreToolUse(Bash)</code>, git log, <code>gh run list</code></td><td><code>handoff</code> 표시. <code>/bake</code> 경로는 검증 뒤 push gate, push, PR까지 자동이고 PR은 <code>bake-reviewer</code> 통과 기록이 있어야 열림. 빠져나간 결함을 교정으로 기록</td><td>사람의 판단이 PR 병합 한 곳으로 모임. 놓친 것은 다음 실행의 규칙이 됨</td></tr>
+          <tr><td>작업 요청(대화, Jira, 메모)</td><td><code>bake add</code>가 <code>queue/</code>에 쓴 파일, launchd가 깨움</td><td><code>bake tick</code>이 상한 안에서 <code>run-task</code>로 작업마다 worktree 하나씩 무인 실행, factory floor 보기에 모든 작업 위치와 inbox 표시</td><td>내가 자리를 비워도 작업이 진행되고, 막힌 작업만 알림으로 옴</td></tr>
+          <tr><td>회고 (<code>/bake-retro</code>)</td><td>열린 교정 기록, 지표</td><td>승격 위치 제안, 내 층 반영, 프로젝트 규칙은 승인 뒤 draft PR. 회귀·holdout 사례로 검증하는 self-improvement와 gate 줄이기</td><td>교정이 lint·표준·프롬프트로 굳고, 팀과 Codex도 함께 배움</td></tr>
         </tbody>
       </table>
     </div>
@@ -135,11 +133,11 @@ svg .mono { font-family: var(--font-mono); }
   <section>
     <h2>5. 지금과 bake 이후</h2>
     <div class="gain">
-      <div><b>진행 위치</b><span class="before">지금: 대화를 거슬러 읽어 어느 단계인지 추측</span><span class="after">bake: pane의 다이어그램에 현재 단계, 고른 경로, 기다리는 gate가 표시됨</span></div>
-      <div><b>교정의 수명</b><span class="before">지금: 개인 메모리나 대화에만 남음. 예: enum <code>Kind</code> 규칙은 팀 표준과 반대로 남아 있음</span><span class="after">bake: 교정 기록 → observer → lint·표준 제안으로 승격</span></div>
-      <div><b>하네스 개선</b><span class="before">지금: 9차 평가처럼 사람이 직접 돌리고 비교</span><span class="after">bake: 교정이 쌓이면 회고를 알리고, 변경마다 회귀 사례로 확인</span></div>
-      <div><b>사람의 시간</b><span class="before">지금: gate마다 즉시 응답해야 작업이 진행됨</span><span class="after">bake(F1): 커밋·push·PR은 자동이고, 사람은 gate 질문과 PR 병합만 inbox에서 묶어 처리함. 그 사이 다른 작업이 진행됨</span></div>
-      <div><b>다른 프로젝트</b><span class="before">지금: ship은 sgp-981-app의 도구와 규칙에 묶여 있음</span><span class="after">bake: adapter 파일 하나로 붙고, 실행 스킬이 없으면 <code>/bake</code>가 같은 stage id와 pane으로 돎</span></div>
+      <div><b>진행 위치</b><span class="before">bake 없이: 대화를 거슬러 읽어 어느 단계인지 추측</span><span class="after">bake: pane의 다이어그램에 현재 단계, 고른 경로, 기다리는 gate가 표시됨</span></div>
+      <div><b>교정의 수명</b><span class="before">bake 없이: 개인 메모리나 대화에만 남음. 예: enum <code>Kind</code> 규칙이 팀 표준과 반대로 남아 있었음(bake로 표준과 arch lint에 반영함)</span><span class="after">bake: 교정 기록 → observer → lint·표준 제안으로 승격</span></div>
+      <div><b>하네스 개선</b><span class="before">bake 없이: 9차 평가처럼 사람이 직접 돌리고 비교</span><span class="after">bake: 교정이 쌓이면 회고를 알리고, 변경마다 회귀 사례로 확인</span></div>
+      <div><b>사람의 시간</b><span class="before">bake 없이: gate마다 즉시 응답해야 작업이 진행됨</span><span class="after">bake: 커밋·push·PR은 자동이고, 사람은 gate 질문과 PR 병합만 inbox에서 묶어 처리함. 그 사이 다른 작업이 진행됨</span></div>
+      <div><b>다른 프로젝트</b><span class="before">bake 없이: ship은 sgp-981-app의 도구와 규칙에 묶여 있음</span><span class="after">bake: adapter 파일 하나로 붙고, 실행 스킬이 없으면 <code>/bake</code>가 같은 stage id와 pane으로 돎</span></div>
     </div>
     <p class="note">팀 저장소에 나가는 것은 결과물(브랜치, PR)과 승인한 규칙 변경 draft PR뿐이고, ship과 팀 hook은 그대로 동작합니다. bake를 켜지 않은 세션은 지금과 똑같습니다. 단계는 도구 이벤트로 추정한 값이라, 서브에이전트 없이 메인 세션이 직접 구현하는 직행 경로에서는 전환을 놓칠 수 있습니다.</p>
   </section>
@@ -202,12 +200,12 @@ svg .mono { font-family: var(--font-mono); }
     ["bake launcher", "claude --plugin-dir", false],
     ["stage tracker", "hooks + lib/stage.ts", false],
     ["workflow mod pane", "redraw on stage change", false],
-    ["correction ledger", "/bake-note  |  collector F2", false],
+    ["correction ledger", "/bake-note  |  failure collector", false],
     ["adapter  |  /bake fallback", "adapters/<project>.json", false],
-    ["queue + inbox", "batched gates, floor view  F1", true],
-    ["tick + run-task", "launchd, push gate  F1", true],
-    ["observer", "/bake-retro, promotion  F2", true],
-    ["regression + holdout", "claude plugin eval  F3", true]
+    ["queue + inbox", "batched gates, floor view", false],
+    ["tick + run-task", "launchd, push gate", false],
+    ["observer", "/bake-retro, promotion", false],
+    ["regression + holdout", "claude plugin eval", false]
   ];
   bk.forEach(function (b, i) { box(o, 40, 132 + i * 48, 268, 40, b[0], b[1], "bake", b[2]); });
   box(o, 20, 590, 300, 44, "$BAKE_HOME/<project>/", "corrections/  runs.jsonl  state/", "bake");
@@ -233,7 +231,7 @@ svg .mono { font-family: var(--font-mono); }
   sp.forEach(function (s, i) { box(o, 672, 148 + i * 48, 396, 40, s[0], s[1], "ship"); });
   box(o, 656, 408, 428, 64, "team hooks (unchanged)", "guard-git  guard-bash-edits  record-review", "script");
   note(o, 666, 464, "check-superseded-citations  format-dart  regen-slang", 11, "var(--muted)");
-  box(o, 656, 484, 428, 44, "branch  ->  PR  ->  qa.yml", "ship pushes itself; /bake handoff is automatic (F1)", "ci");
+  box(o, 656, 484, 428, 44, "branch  ->  PR  ->  qa.yml", "ship pushes itself; /bake handoff is automatic", "ci");
 
   arrow(o, "290,60 290,130", "ao", "opens a session", 282, 78, false, "end");
   arrow(o, "308,152 378,152", "ao", "starts", 316, 145);
@@ -307,7 +305,7 @@ svg .mono { font-family: var(--font-mono); }
   note(s, 690, 416, "loop: fix -> verify again", 10.5, "var(--muted)");
   note(s, 16, 456, "bake sees (event -> stage)", 12, "var(--bake)");
   box(s, 16, 548, 1104 - 16, 70, "bake on top of every column", " ", "plain");
-  note(s, 30, 590, "every gate -> WAITING ON YOU on its stage    every SubagentStop with agent_type -> runs.jsonl    any correction -> /bake-note -> ledger -> observer (F2)", 11.5, "var(--ink)");
+  note(s, 30, 590, "every gate -> WAITING ON YOU on its stage    every SubagentStop with agent_type -> runs.jsonl    any correction -> /bake-note -> ledger -> observer", 11.5, "var(--ink)");
   note(s, 30, 609, "calls inside a subagent carry agentId / agent_id -> not used for the stage    a typed /ship makes no Skill event -> stage.prompt records intake", 11.5, "var(--muted)");
 
   var r = document.getElementById("redraw");

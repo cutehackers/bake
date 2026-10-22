@@ -3,10 +3,14 @@
 private software factory. Claude Code 플러그인이다. 설계의 단일 출처는 [docs/SPEC.md](docs/SPEC.md)다.
 SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 
-## 지금 상태
+## 개선 단계
 
-- 단계: F0–F4 구현(2026-10-22). 명령 목록은 `node bin/bake.ts help`.
-- §9의 F0 확인 항목 spike 결과: [docs/spikes/f0-verification.md](docs/spikes/f0-verification.md).
+SPEC의 기능은 모두 구현했고 완료 조건 A1–A19를 충족했다([docs/acceptance.md](docs/acceptance.md)). 이제 하는 일은 개선이다.
+
+- 동작을 바꾸는 변경은 SPEC부터 고친다. 새 결정은 §5에 D 번호로 덧붙이고, 확인한 사실은 §9에 반영한다.
+- 고친 동작에는 테스트를 먼저 붙인다. 완료 조건 A1–A19를 깨는 변경은 하지 않는다.
+- 실제 `claude`로만 확인할 수 있는 변경(무인 실행, launchd, pane)은 scratch 저장소에서 돌려 보고, 결과를 acceptance 기록에 남긴다.
+- 지난 기록(F0 spike 등)은 [docs/history/](docs/history/)에 둔다. 지금 동작의 기준은 SPEC이다.
 
 ## 지켜야 할 경계
 
@@ -21,7 +25,7 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 - **프로젝트 규칙은 프로젝트에.** 프로젝트에 매인 규칙은 bake에 두지 않고, 승인 뒤 그 프로젝트에 draft PR로 낸다(D3, D33).
 - **사용자 설정을 건드리지 않는다.** `~/.claude/settings.json`에 쓰지 않는다. 터미널은 `claude --plugin-dir`, Desktop은
   프로젝트별 local scope 설치(`.claude/settings.local.json`, gitignore된 프로젝트만)로 켠다(D6).
-- **커밋.** bake 구현 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다(D36). push하지 않는다(remote 없음).
+- **커밋.** bake 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다(D36). push하지 않는다(remote 없음).
   하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 사람이 승인한다(D10). 이 저장소에는 D19를 적용하지 않는다.
 
 ## 용어와 이름
@@ -40,7 +44,7 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
   `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/f0.ts`–`f4.ts`.
 - 이벤트 → 단계 규칙은 `lib/stage.ts` 하나에만 둔다. hook과 mod가 같은 모듈을 쓴다(D18).
 - hook은 실패해도 작업을 막지 않는다. `$BAKE_HOME`을 못 쓰거나 예외가 나면 조용히 exit 0(§8, A4).
-  예외: F1의 `headless.guard`는 막는 것이 목적이다.
+  예외: `headless.guard`는 막는 것이 목적이다(오류가 나면 막는다).
 - 파일마다 쓰는 쪽은 하나(D20). 로그(`*.jsonl`)는 한 줄씩 덧붙이기만, 상태 파일은 임시 파일에 쓰고 rename한다.
 - 교정 기록과 inbox 항목은 쓰기 전에 비밀값 패턴을 가리고 코드 블록을 참조로 바꾼다.
 - 단계는 추정값이다. 모르면 마지막 단계에 `?`를 붙이고, 지어내지 않는다.
@@ -48,13 +52,13 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 ## 문서 쓰는 법
 
 - 문서와 커밋 메시지는 한국어, 다이어그램 라벨과 식별자는 영어.
-- SPEC의 주장 표시(`[확인]`, `[결정]`, `[리뷰]`, `[가정]`, `[외부]`)를 지킨다. spike로 확인한 사실은 `[확인]`과
+- SPEC의 주장 표시(`[확인]`, `[결정]`, `[리뷰]`, `[가정]`, `[외부]`)를 지킨다. 실행으로 확인한 사실은 `[확인]`과
   확인 방법(명령, 버전)을 같이 적고, §9에서 해당 항목을 지우거나 결과로 바꾼다.
 
 ## 확인 방법
 
-- 플러그인을 켜고 열기: `claude --plugin-dir ~/workspace/bake` (F0에 `bin/bake`가 생기면 그것을 쓴다).
-- A7 검사 스크립트가 생기면 core 변경마다 돌린다.
+- 플러그인을 켜고 열기: `bin/bake`(터미널), `bin/bake install <project>`(Desktop). 명령 목록은 `bin/bake help`.
+- core 변경마다 `bin/bake check-core`(A7)로 프로젝트 이름이 섞이지 않았는지 본다(`npm run check`에 들어 있다).
 - `npm run check`: 타입 검사, `test/*.spec.ts`(node:test), `mod/tests/*.test.ts`(`claude plugin test`), core 검사.
   모두 통과해야 커밋한다(D36). mod 타입 검사는 `npm run typecheck:mod`(대화형 세션이 만든 타입이 있을 때).
 - node 테스트는 `*.spec.ts`로 이름 짓는다. `*.test.ts`는 `claude plugin test`가 mod 테스트로 읽는다.

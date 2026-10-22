@@ -1,6 +1,6 @@
 # bake — private software factory
 
-상태: 확정(2026-10-22), 독립 리뷰 7회 반영(마지막 판정 Ready). 구현 전 인터뷰(2026-10-22) 결정 D32–D36과 D3·D5·D6 수정 반영. 구현하며 정한 D37–D41 반영. 열린 결정은 없다. 구현하면서 확인할 사실은 §9에 있다.
+상태: 구현 완료(2026-10-22). F0–F4를 모두 구현했고 완료 조건 A1–A19를 충족했다(검증 기록 [acceptance.md](acceptance.md)). 지금은 개선 단계다: 동작을 바꾸려면 이 문서를 먼저 고치고, 새 결정은 §5에 D 번호로 덧붙인다. 열린 결정은 없다. 남은 위험은 §9에 있다.
 
 주장 표시: `[확인]` 파일을 열어 읽음, `[결정]` 이 대화에서 사용자가 정함, `[리뷰]` 리뷰 지적을 반영해 정함
 (사용자가 다시 볼 수 있다), `[가정]` 확인하지 못함, `[외부]` 이 저장소 밖의 사실(출처를 적음).
@@ -372,9 +372,9 @@ D17은 D6에 합쳤다.
 observer가 승인 없이 프롬프트를 고치기(D10), transcript JSONL을 지표의 근거로 삼기(§9),
 tmux로 gate에 대신 답하기(D26), 1초 타이머로 다시 그리기(D16).
 
-## 6. Phases (개발 단계)
+## 6. Phases (구현 묶음)
 
-F0–F4는 bake를 만드는 순서다. 아래 구성 요소 표의 "단계" 열이 이 이름을 쓴다.
+F0–F4는 bake를 만든 순서이고, 모두 구현했다(2026-10-22). 아래 구성 요소 표의 "단계" 열은 이 묶음을 가리킨다.
 
 | 단계 | 목표 | 만드는 것 |
 |---|---|---|
@@ -384,7 +384,7 @@ F0–F4는 bake를 만드는 순서다. 아래 구성 요소 표의 "단계" 열
 | F3 | 개선 증명 | 회귀 사례(`claude plugin eval`), holdout 사례(D24), 지표, self-improvement(D23), gate 줄이기(D29) |
 | F4 | 운영 신호 받기 | monitor collector(Crashlytics, CI 실패), 출시 후 재발 확인 |
 
-첫 이정표(D12, §11)는 F0 전체와 F2 최소판이다.
+첫 이정표(D12, §11)는 F0 전체와 F2 최소판이었고, 달성했다.
 
 ### Hook names (hook 이름)
 
@@ -532,7 +532,7 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - 사용자가 직접 입력한 슬래시 명령은 `PreToolUse`의 `Skill` 이벤트를 만들지 않는다. `UserPromptSubmit`의 `prompt`(입력 그대로)와
   mod `prompt.submit`의 `command.name`(플러그인 접두사가 붙은 이름)으로만 보인다. 그래서 사용자가 친 `/ship`의 진입 근거는
   `stage.prompt`다. 모델이 스킬을 스스로 부를 때만 `Skill` 이벤트가 오고, 그때 두 기록을 `lib/stage.ts`가 하나로 합친다
-  [확인 spike S1, `docs/spikes/f0-verification.md`, 2.1.307].
+  [확인 spike S1, [history/2026-10-22-f0-spike.md](history/2026-10-22-f0-spike.md), 2.1.307].
 - mod는 터미널 CLI 2.1.287, Desktop 2.1.286 이상에서만 동작한다 [외부: mods overview]. 이 PC의 Claude Code는
   그보다 높다 [확인 `claude --version`]. Claude Code를 내리면 pane이 사라진다.
 - mod의 `tool.call` 이벤트는 도구 입력을 펼쳐 담는다. `Agent`는 `subagent_type`, `Bash`는 `command`, `Skill`은 `skill`이 있다.
@@ -547,8 +547,8 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
   애매한 편집(gate 뒤의 편집 등)은 마지막으로 알던 단계에 `?`를 붙인다. `/bake`는 `bake stage` 알림과 행동 둘 다로 정한다(D39).
 - launchd 사용자 에이전트는 설치할 때의 `PATH`를 plist에 담는다. 그 환경의 `claude`는 인증을 그대로 써서 무인 작업을 PR까지
   돌렸다 [확인 실제 launchd 실행].
-- macOS 알림은 `osascript`로 보낸다. 보낸 알림은 모두 `$BAKE_HOME/notifications.jsonl`에 남는다. 알림 권한 창 없이 화면에
-  뜨는지는 눈으로 확인하지 않았다.
+- macOS 알림은 `osascript`로 보낸다. 보낸 알림은 모두 `$BAKE_HOME/notifications.jsonl`에 남는다. 알림 권한 창 없이 banner, 잠금 화면,
+  Notification Center로 표시됐다 [확인 macOS 시스템 로그 `usernoted`].
 - `WatchPaths`를 `queue/`에 걸면 새 파일이 생길 때 `tick`이 뜬다(`bake add` 뒤 약 10초 안에 `started`), `.wake`를 건드리면
   기다리던 작업이 2초 안에 시작했다 [확인 실제 launchd 실행]. launchd가 실행 중인 job을 다시 띄우지 않는다는 점과 짧은 시간의
   여러 변경이 누락되지 않는다는 점은 따로 확인하지 않았다. 틀려도 `tick.lock`, 끝나기 직전의 재검사, 15분 안전망이 있다.
@@ -567,12 +567,13 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - local scope로 설치한 bake를 Desktop Code 탭 세션이 싣는다: hook이 상태를 쓰고 mod가 이벤트를 받았다 [확인 `bake install` 뒤
   Desktop 세션]. `bake sync` 뒤 새 세션은 새 버전을 싣는다. 이미 열린 세션은 `/reload-plugins`나 재시작이 필요하다.
   창에 붙지 않은 세션(누가 보고 있지 않은 세션)에는 그릴 곳이 없어 pane이 열리지 않는다(`$.ui.open`이 "no surface"를
-  돌려준다). Desktop에서 Svg를 그리는 경로는 mod 테스트(`surface: 'desktop'`)로 확인했고, 사람이 보는 창에서 실제로 그려지는 것은
-  아직 눈으로 확인하지 않았다.
+  돌려준다). Desktop 창에 띄운 세션에서는 pane이 Svg로 그려졌다 [확인 render log `surface: desktop`, `kind: svg`, mod 테스트].
 - 회사 코드를 두지 않는다는 원칙(D32)은 `/bake-note`가 코드 블록을 참조로 바꾸는 데 기댄다. 모델이 산문에 코드를 섞어 적으면
   걸러지지 않을 수 있다. 확인 단계(D35)에서 사람이 본다.
 
 ## 10. Acceptance criteria (완료 조건)
+
+모두 충족했다(2026-10-22, [acceptance.md](acceptance.md)). 개선 변경은 이 조건을 깨지 않아야 한다.
 
 첫 이정표(F0 + F2 최소판):
 
@@ -603,15 +604,11 @@ F3:
 - A18. 승격된 내 층 변경마다 회귀 사례가 있고, `claude plugin eval`로 통과한다. observer 에이전트 정의의 읽기 허용 범위에 `holdout/`이 없고, observer 실행 중 `PreToolUse` 읽기 기록에 `holdout/` 경로가 한 번도 나오지 않는다(D24).
 - A19. gate 자동 승인 전환 제안에 D29의 하한 gate는 한 번도 나오지 않는다.
 
-## 11. Done when (첫 이정표)
+## 11. Done when (첫 이정표, 달성)
 
-D12에 따라 실제 교정 한 건(enum `Kind`, severity `major`)으로 A1–A8을 확인한다.
-
-F2 최소판에 들어가는 것은 observer, `/bake-retro`(교정 직접 지목 포함), 두 갈래 승격이다.
-failure collector, `retro.remind`, `/bake` 설계 먼저·조사 먼저 경로는 F2 나머지로 미룬다. [리뷰]
-
-프로젝트 층 제안(sgp-981-app `docs/CODING_STANDARDS.md` §Naming 수정과 arch lint 추가)은 승인 뒤 draft PR까지 열고,
-ready for review와 병합은 사용자가 정한다(D33).
+D12의 첫 이정표는 2026-10-22에 달성했다. 실제 교정 한 건(enum `Kind`, severity `major`)을 `/bake-note`로 기록하고
+`/bake-retro`로 승격해, 프로젝트 층 변경이 sgp-981-app `docs/CODING_STANDARDS.md` §Naming 수정과 arch lint로 `sprint`에
+들어갔다. 그때 F2 나머지로 미룬 failure collector, `retro.remind`, `/bake` 설계 먼저·조사 먼저 경로도 같은 날 구현했다.
 
 ## 12. Open decisions (아직 정할 일)
 
