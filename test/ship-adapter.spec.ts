@@ -69,11 +69,13 @@ test('A6: design-first ship run moves through the pane in order', () => {
   const last = states[states.length - 1]
   assert.equal(last.route, 'design-first')
   const m = paneModel(ship.graph, states[5], 'ship')
-  const byId = Object.fromEntries(m.nodes.map((n) => [n.id, n.status]))
+  const byId = Object.fromEntries(m.phases.flatMap((p) => p.steps).map((n) => [n.id, n.status]))
   assert.equal(byId.triage, 'done')
   assert.equal(byId.interview, 'skipped')
-  assert.equal(byId.research, 'off-route')
+  assert.equal(byId.research, undefined, 'a stage off the chosen route is not drawn')
+  assert.ok(m.offRoute.includes('Research'))
   assert.equal(byId['spec-review'], 'waiting')
+  assert.equal(m.card.kind, 'you')
 })
 
 test('direct route: main session edits after intake', () => {

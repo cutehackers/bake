@@ -212,32 +212,48 @@ Pipeline:
                                                                               terminal: Box/Text
 ```
 
-Example render (ship, design-first route, spec-review gate open; labels come from the adapter graph):
+pane은 사람이 세 가지를 바로 알 수 있게 그린다: 지금 무슨 일이 일어나는지, 전체 중 어디인지, 언제 내가 나서야 하는지
+[결정 2026-10-22: pane 개선].
+
+- **지금 카드**: 맨 위에 지금 단계와 그 단계가 하는 일을 한 문장으로 쓴다(누가 하는지 포함). gate에서 답을 기다리면 같은 자리가
+  `YOUR TURN` 카드가 되어 할 일을 쓴다(예: "Answer the question in the chat"). 색만으로 구분하지 않고 글자와 기호를 함께 쓴다.
+- **진행**: 고른 경로 이름과 `step 5 of 12`. 단계 수는 그 경로가 지나는 단계만 센다.
+- **묶음별 단계 목록**: 단계를 다섯 묶음으로 나눈다. Understand(intake, triage), Design(research, interview, spec, spec-review,
+  slice), Build(plan, implement, accept), Check(verify, review), Deliver(handoff). 지금 묶음만 단계까지 펼치고, 끝난 묶음과 남은
+  묶음은 한 줄로 접어 그 안의 단계 이름을 흐리게 적는다(한 번에 보이는 줄을 줄인다). 단계와 묶음은 `✓` 끝남, `●` 지금, `⏸` 나를
+  기다림, `○` 아직, `–` 이번에는 필요 없어 건너뜀으로 표시한다. 사람이 나서는 단계(interview, spec-review, slice, plan, handoff의
+  PR merge)와 그 단계가 든 남은 묶음에는 `you`를 미리 붙인다. 묶음 이름과 단계마다 하는 일은 core가 stage id로 정하고, 단계 라벨은
+  adapter `graph`의 것을 쓴다.
+- **고른 경로가 지나지 않는 단계는 그리지 않는다.** 목록 아래 한 줄로 "Not on this route: Research"처럼 적는다. 경로를 고르기 전에는
+  모든 경로가 지나는 단계만 그리고, triage 아래에 고를 수 있는 경로 이름을 적는다.
+- 단계가 추정이면(§9) 지금 단계 라벨에 `?`를 붙인다. 아직 workflow가 시작되지 않았으면 시작하는 방법(`/bake` 또는 adapter의 스킬)을 쓴다.
+- 근거: 세로 목록, 상태마다 모양과 글자, 6줄 안팎, 고르지 않은 경로 숨김, gate는 할 일을 쓰는 별도 상태, 강조는 내 차례에만, 진행은
+  개수로 [외부: Carbon progress indicator, Atlassian progress tracker, WCAG 1.4.1, NN/g visibility of system status, GitLab manual
+  jobs, Buildkite block step, GOV.UK complete multiple tasks, clig.dev].
+
+Example render (design-first route, spec-review gate open; terminal lines, Desktop draws the same as an Svg):
 
 ```
-  bake | team-app | route: design-first
-                     Intake            done
-                       |
-                     Triage            done
-         +-------------+--------------+
-         |             |              |
-      Direct    [Design-first]  Research-first
-                       |
-                   Interview           skipped
-                       |
-                     Spec              done   (specifier)
-                       |
-               >>> Spec review <<<     WAITING ON YOU
-                       |
-                 Task breakdown
-                       |
-                 Implementation
-                       |
-                  Verification
-                       |
-                  Code review
-                       |
-                    Handoff
+  bake · team-app · ship
+  Design-first · step 5 of 12
+
+  ⏸ YOUR TURN · Spec review
+    Read the spec, then answer the question in the chat.
+
+  ✓ UNDERSTAND
+      Intake, Triage → Design-first
+  ● DESIGN
+    – Interview               skipped
+    ✓ Spec
+    ⏸ Spec review             you
+    ○ Task breakdown          you
+  ○ BUILD                     you
+      Plan, Implementation, Acceptance
+  ○ CHECK
+      Verification, Code review
+  ○ DELIVER                   you
+      Handoff
+  Not on this route: Research
 ```
 
 ### 4.7 Default workflow: bake skill
