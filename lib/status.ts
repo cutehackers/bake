@@ -1,0 +1,155 @@
+// Task status (SPEC §8.1). The table's row order is the rule: the first matching row decides.
+// Pure: `bake tick` gathers the inputs and acts on the returned action.
+
+export type TaskStatus =
+  | 'merged'
+  | 'launching'
+  | 'manual'
+  | 'interactive'
+  | 'resumable'
+  | 'waiting'
+  | 'running'
+  | 'dead'
+  | 'done'
+  | 'failed'
+  | 'pending'
+
+export type TaskEvent =
+  | { type: 'started'; at: number; session_id: string; answer_id?: string; reason?: 'new' | 'answer' | 'dead' }
+  | { type: 'exited'; at: number; code: number; tokens?: number }
+  | { type: 'asked'; at: number; item_id: string }
+  | { type: 'needs_interactive'; at: number; item_id: string; tool?: string }
+  | { type: 'opened'; at: number }
+  | { type: 'pushed'; at: number; branch: string }
+  | { type: 'pr'; at: number; url: string }
+  | { type: 'blocked'; at: number; item_id: string; reason: string }
+  | { type: 'verify'; at: number; code: number; tests: number }
+  | { type: 'note'; at: number; text: string }
+
+export interface StatusFile {
+  status: TaskStatus
+  launched_at?: number
+  launch_attempts?: number
+  updated_at?: number
+}
+
+export interface StatusInput {
+  now: number
+  statusFile: StatusFile | null
+  events: TaskEvent[]
+  // A non-blocking try of run.lock failed, so someone holds it.
+  lockHeld: boolean
+  // Item ids that have an answer file in answers/.
+  answers: Set<string>
+  pr: 'open' | 'merged' | 'closed' | 'none'
+  // queue/<task-id>.json exists.
+  queued: boolean
+  taskMinutes: number
+}
+
+export type TaskAction =
+  | { kind: 'archive' }
+  | { kind: 'wait' }
+  | { kind: 'relaunch'; attempts: number }
+  | { kind: 'fail'; reason: string }
+  | { kind: 'none' }
+  | { kind: 'ensure-interactive-item'; item_id: string }
+  | { kind: 'resume'; answer_id: string }
+  | { kind: 'over-time'; minutes: number }
+  | { kind: 'resume-dead' }
+  | { kind: 'await-merge' }
+  | { kind: 'launch' }
+
+export interface StatusResult {
+  status: TaskStatus
+  action: TaskAction
+}
+
+export const LAUNCH_TIMEOUT_MS = 2 * 60_000
+
+function lastIndex<T>(list: T[], pred: (x: T) => boolean): number {
+  for (let i = list.length - 1; i >= 0; i--) if (pred(list[i])) return i
+  return -1
+}
+
+export function computeStatus(input: StatusInput): StatusResult {
+  const { events, now } = input
+
+  if (input.pr === 'merged') return { status: 'merged', action: { kind: 'archive' } }
+
+  const sf = input.statusFile
+  if (sf?.status === 'launching') {
+    const launchedAt = sf.launched_at ?? 0
+    const startedAfter = events.some((e) => e.type === 'started' && e.at >= launchedAt)
+    if (!startedAfter) {
+      const attempts = sf.launch_attempts ?? 1
+      if (now - launchedAt < LAUNCH_TIMEOUT_MS) return { status: 'launching', action: { kind: 'wait' } }
+      if (attempts < 2) return { status: 'launching', action: { kind: 'relaunch', attempts: attempts + 1 } }
+      return { status: 'failed', action: { kind: 'fail', reason: 'runner did not start twice (no started event within 2 minutes)' } }
+    }
+  }
+
+  if (events.some((e) => e.type === 'opened')) return { status: 'manual', action: { kind: 'none' } }
+
+  const ls = lastIndex(events, (e) => e.type === 'started')
+  const after = ls >= 0 ? events.slice(ls + 1) : []
+
+  const interactive = after.find((e) => e.type === 'needs_interactive')
+  if (interactive && interactive.type === 'needs_interactive') {
+    return { status: 'interactive', action: { kind: 'ensure-interactive-item', item_id: interactive.item_id } }
+  }
+
+  const asked = [...after].reverse().find((e) => e.type === 'asked')
+  if (asked && asked.type === 'asked') {
+    const used = new Set(events.flatMap((e) => (e.type === 'started' && e.answer_id ? [e.answer_id] : [])))
+    if (input.answers.has(asked.item_id) && !used.has(asked.item_id)) {
+      return { status: 'resumable', action: { kind: 'resume', answer_id: asked.item_id } }
+    }
+    return { status: 'waiting', action: { kind: 'wait' } }
+  }
+
+  if (ls >= 0) {
+    const exited = after.find((e) => e.type === 'exited')
+    if (!exited) {
+      if (input.lockHeld) {
+        const started = events[ls]
+        const minutes = (now - started.at) / 60_000
+        if (minutes > input.taskMinutes) return { status: 'running', action: { kind: 'over-time', minutes: Math.floor(minutes) } }
+        return { status: 'running', action: { kind: 'none' } }
+      }
+      const s = events[ls]
+      if (s.type === 'started' && s.reason === 'dead') {
+        return { status: 'failed', action: { kind: 'fail', reason: 'task died twice (no exited event, lock free)' } }
+      }
+      return { status: 'dead', action: { kind: 'resume-dead' } }
+    }
+    if (exited.type === 'exited' && exited.code === 0) {
+      if (input.pr === 'open') return { status: 'done', action: { kind: 'await-merge' } }
+      return { status: 'failed', action: { kind: 'fail', reason: 'exited 0 without an open pull request' } }
+    }
+    if (exited.type === 'exited') {
+      return { status: 'failed', action: { kind: 'fail', reason: `exited with code ${exited.code}` } }
+    }
+  }
+
+  if (input.queued) return { status: 'pending', action: { kind: 'launch' } }
+  return { status: 'failed', action: { kind: 'fail', reason: 'no queue request and no events' } }
+}
+
+// Parses an events.jsonl text. Lines that do not parse are skipped; a broken last line is reported (§8).
+export function parseEvents(text: string): { events: TaskEvent[]; brokenLast: boolean } {
+  const lines = text.split('\n')
+  if (lines[lines.length - 1] === '') lines.pop()
+  const events: TaskEvent[] = []
+  let brokenLast = false
+  lines.forEach((line, i) => {
+    try {
+      const v = JSON.parse(line) as TaskEvent
+      if (v && typeof v === 'object' && typeof v.type === 'string') events.push(v)
+      else if (i === lines.length - 1) brokenLast = true
+    } catch {
+      if (i === lines.length - 1) brokenLast = true
+    }
+  })
+  return { events, brokenLast }
+}
