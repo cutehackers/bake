@@ -26,6 +26,8 @@ let floor: FloorModel = { tasks: [], items: [] }
 let floorSig = ''
 let stopFloor: (() => void) | null = null
 let home = ''
+// Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
+let renderLog: string[] | null = null
 
 async function sh($: any, argv: string[]): Promise<string | null> {
   try {
@@ -91,6 +93,13 @@ async function loadProject($: any): Promise<void> {
   const envHome = await safe(() => $.env.get('BAKE_HOME'), undefined)
   const userHome = await safe(() => $.env.get('HOME'), '')
   home = envHome ? String(envHome) : String(userHome ?? '') + '/.bake'
+  renderLog = (await safe(() => $.fs.exists(home + '/.debug-render'), false)) ? [] : null
+}
+
+async function logRender($: any, entry: Record<string, unknown>): Promise<void> {
+  if (!renderLog) return
+  renderLog.push(JSON.stringify({ at: Date.now(), ...entry }))
+  await safe(() => $.fs.write(home + '/render.log', renderLog!.slice(-200).join('\n') + '\n'), undefined)
 }
 
 async function apply($: any, ev: BakeEvent): Promise<void> {
@@ -256,13 +265,16 @@ export function register(on: any): void {
     const { Box, Text, Svg } = $.ui.resolve(e)
     const graphical = e.surface === 'desktop' || e.surface === 'vscode'
     const width = Math.max(260, Math.min(520, ((e.props?.bodyColumns as number) ?? 40) * 8))
+    const drawSvg = graphical && Boolean(Svg)
     if (view === 'floor') {
-      if (graphical && Svg) return Svg({ source: renderFloorSvg(floor, width), alt: renderFloorLines(floor).map((l) => l.text).join('\n') })
+      await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', tasks: floor.tasks.length, items: floor.items.length })
+      if (drawSvg) return Svg({ source: renderFloorSvg(floor, width), alt: renderFloorLines(floor).map((l) => l.text).join('\n') })
       return linesTree(Box, Text, renderFloorLines(floor))
     }
     if (!adapter) return Text({ children: ['bake: no project yet'] })
     const model = paneModel(adapter.graph, state, skillName)
-    if (graphical && Svg) return Svg({ source: renderSvg(model, width), alt: renderLines(model).map((l) => l.text).join('\n') })
+    await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: state.project, stage: state.stage, waiting: state.waiting, route: state.route })
+    if (drawSvg) return Svg({ source: renderSvg(model, width), alt: renderLines(model).map((l) => l.text).join('\n') })
     return linesTree(Box, Text, renderLines(model))
   })
 }

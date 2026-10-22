@@ -27,7 +27,7 @@ function xml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-export function plistXml(project: string, env: { path: string; home: string; bakeHome: string; node: string }): string {
+export function plistXml(project: string, env: { path: string; home: string; bakeHome: string; node: string; extra?: Record<string, string> }): string {
   const dirs = projectDirs(project, env.bakeHome)
   const args = [env.node, path.join(BAKE_ROOT, 'bin', 'bake.ts'), 'tick', '--project', project]
   const watch = [dirs.queue, dirs.answers, path.join(env.bakeHome, '.wake')]
@@ -51,6 +51,7 @@ ${watch.map((w) => `    <string>${xml(w)}</string>`).join('\n')}
     <key>PATH</key><string>${xml(env.path)}</string>
     <key>HOME</key><string>${xml(env.home)}</string>
     <key>BAKE_HOME</key><string>${xml(env.bakeHome)}</string>
+${Object.entries(env.extra ?? {}).map(([k, v]) => `    <key>${xml(k)}</key><string>${xml(v)}</string>`).join('\n')}
   </dict>
   <key>StandardOutPath</key><string>${xml(log)}</string>
   <key>StandardErrorPath</key><string>${xml(log)}</string>
@@ -78,7 +79,10 @@ export function installAgent(project: string): string {
   if (!fs.existsSync(wake)) fs.writeFileSync(wake, '')
   const file = plistPath(project)
   ensureDir(path.dirname(file))
-  fs.writeFileSync(file, plistXml(project, { path: process.env.PATH ?? '/usr/bin:/bin', home: os.homedir(), bakeHome: bakeHome(), node: process.execPath }))
+  // Settings that change where bake looks travel with the agent.
+  const extra: Record<string, string> = {}
+  for (const k of ['BAKE_ADAPTERS_DIR', 'BAKE_CONCURRENT', 'BAKE_NO_NOTIFY']) if (process.env[k]) extra[k] = process.env[k]!
+  fs.writeFileSync(file, plistXml(project, { path: process.env.PATH ?? '/usr/bin:/bin', home: os.homedir(), bakeHome: bakeHome(), node: process.execPath, extra }))
   if (process.env.BAKE_NO_LAUNCHCTL !== '1') {
     run('launchctl', ['bootout', `${domain()}/${agentLabel(project)}`], { timeoutMs: 10_000 })
     const r = run('launchctl', ['bootstrap', domain(), file], { timeoutMs: 10_000 })

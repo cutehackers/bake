@@ -1,6 +1,6 @@
 # bake — private software factory
 
-상태: 확정(2026-10-22), 독립 리뷰 7회 반영(마지막 판정 Ready). 구현 전 인터뷰(2026-10-22) 결정 D32–D36과 D3·D5·D6 수정 반영. 열린 결정은 없다. 구현하면서 확인할 사실은 §9에 있다.
+상태: 확정(2026-10-22), 독립 리뷰 7회 반영(마지막 판정 Ready). 구현 전 인터뷰(2026-10-22) 결정 D32–D36과 D3·D5·D6 수정 반영. 구현하며 정한 D37–D40 반영. 열린 결정은 없다. 구현하면서 확인할 사실은 §9에 있다.
 
 주장 표시: `[확인]` 파일을 열어 읽음, `[결정]` 이 대화에서 사용자가 정함, `[리뷰]` 리뷰 지적을 반영해 정함
 (사용자가 다시 볼 수 있다), `[가정]` 확인하지 못함, `[외부]` 이 저장소 밖의 사실(출처를 적음).
@@ -114,36 +114,54 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
 ```
   /HOME/workspace/bake/              plugin code (git, local only)
     .claude-plugin/plugin.json
+    .claude-plugin/marketplace.json  local marketplace for Desktop installs (D6)
     skills/  agents/  hooks/
     adapters/<project>.json          how bake drives one project (schema: 4.9)
-    lib/stage.ts                     event -> stage rules (used by hooks and mod)
-    mod/                             workflow pane (Claude Code mod module)
-    bin/bake                         launcher, install, sync, tick, run-task, answer, open
-    evals/                           regression cases
+    lib/*.ts                         pure modules, imported by hooks, bin and the mod:
+                                     stage.ts (event -> stage), adapter, render, status (§8.1),
+                                     pushgate, mask, correction, retro, gates, metrics, headless
+    lib/node/                        file, git, lock, inbox and task helpers (node only, never the mod)
+    mod/                             workflow pane (Claude Code mod module) and its tests
+    bin/bake, bin/bake.ts            launcher and every command (help: bake help)
+    bin/flock.pl                     flock(2) helper: macOS has no flock(1), node has no flock (D37)
+    evals/                           regression cases (claude plugin eval)
+    test/                            node:test suites
     docs/SPEC.md
 
-  $BAKE_HOME/                        data (never committed)
-    .wake                            empty file run-task touches on exit;
+  $BAKE_HOME/                        data (never committed, never project code: D32)
+    .wake                            file run-task touches on exit;
                                      every project's agent watches it
     launch.lock                      held by tick while counting and launching
+    installs.json                    projects with a Desktop install (bake install)
+    notifications.jsonl              every notification sent (D27)
 
   $BAKE_HOME/<project>/
+    project.json                     path of the main worktree, for tick under launchd
     corrections/YYYY-MM-DD-<slug>.md
     runs.jsonl                       run records (hook run.record)
+    stage-log.jsonl                  every stage change (hook stage.*), for the '?' rate
+    gates.jsonl                      every answered gate question with its wait time (D29)
+    reads.jsonl                      observer read paths (hook read.log, A18)
     reviews/<sha>                    bake-reviewer verdicts (hook review.record)
+    verify/<sha>.json                bake verify result: exit code and tests that ran (D25)
     state/<session-id>.json          current stage per session (hook stage.detect)
     queue/<task-id>.json             task request (bake add)       [watched]
     answers/<item-id>.json           my answer (bake answer)       [watched]
     tasks/<task-id>/status.json      task status (tick only)
     tasks/<task-id>/events.jsonl     task events (append only)
     tasks/<task-id>/run.lock         held by run-task and its claude child
+    tasks/<task-id>/worktree.json    where the task's worktree is (beside the repo, not here)
+    tasks/<task-id>/usage.jsonl      turns, cost and token counts of each run (numbers only)
     inbox/<item-id>.json             item (written once by its creator)
     tick.lock                        guards a manual "bake tick"
     archive/YYYY-MM/<task-id>/       finished tasks with their items and answers
-    proposals/                       project-layer proposals: correction ids, draft PR link,
-                                     status only, no file content (F2, D33)
+    proposals/                       proposal records: correction ids, draft PR link or bake
+                                     commit, status only, no file content (F2, D33)
+    retro/                           the last retro packet and observer output (F2)
+    collector.json, monitor.json     what the failure collector and monitor have seen (F2, F4)
     specs/                           /bake specs and tasks by default (F1)
     holdout/                         eval-only cases, hidden from observer (F3)
+    improve/                         self-improvement candidates, evaluations, releases (F3)
 ```
 
 ### 4.5 Generic core and adapters
@@ -281,13 +299,18 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `stage_map` | 도구 이벤트 → stage id 대응 규칙 | F0 |
 | `graph` | 노드(stage id와 표시 라벨), 연결, 분기 이름 | F0 |
 | `verify.command`, `verify.approved` | 최종 검증 명령과 승인 여부(D25) | F1 |
+| `verify.test_count` | 검증 출력에서 실행된 테스트 수를 읽는 정규식(첫 캡처 그룹). 없으면 core의 일반 패턴(flutter, node, jest, pytest, cargo 등) | F1 |
+| `git.base` | 기능 브랜치의 기준 브랜치. 없으면 `origin/HEAD` 또는 main·master | F1 |
 | `git.allowed_remotes` | push할 수 있는 remote(D19) | F1 |
 | `git.sensitive_paths` | push gate가 막는 경로 패턴(D19) | F1 |
 | `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령(sgp-981-app은 `tools/worktree.sh`) | F1 |
-| `headless.allowed_tools` | 무인 실행에서 허용할 도구 목록(D31) | F1 |
+| `headless.allowed_tools` | 무인 실행에서 허용할 도구 목록(D31). core의 읽기 전용 명령 집합과 meta 도구(D38)가 늘 더해진다 | F1 |
 | `limits.concurrent`, `limits.task_minutes`, `limits.daily_tasks` | 동시 실행 상한(D28) | F1 |
 | `specs_dir` | `/bake` spec 위치. 없으면 `$BAKE_HOME/<project>/specs/` | F1 |
 | `project_layer.proposal_paths` | 프로젝트 층 제안(draft PR)이 고칠 수 있는 파일(표준, lint, ADR). 이 밖의 파일을 고치는 제안은 내지 않는다(D33) | F2 |
+| `retro.remind_after` | `retro.remind`가 알리는 열린 교정 수. 없으면 5 | F2 |
+| `gates.auto_approve` | 자동 승인으로 바꾼 gate 종류. `bake gates accept`로만 바뀐다(D29) | F3 |
+| `monitor.sources` | 운영 신호 출처: `{kind: "ci", branch?}` 또는 `{kind: "command", name, command}`(JSON 배열을 출력하는 명령) | F4 |
 
 ## 5. Decisions (결정 사항)
 
@@ -329,6 +352,10 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D34 | 구현 언어 | hook, `lib/`, mod, `bin/`은 TypeScript로 쓴다. 타입 표기만 지워지는 문법만 쓴다(TS `enum`, `namespace`, parameter property 금지). 빌드 없이 `node`가 `.ts`를 바로 실행하고 mod도 `.ts`를 읽는다. 검사는 `tsc --noEmit`(개발 의존성 `typescript` 하나), 테스트는 `node:test`와 `claude plugin test`. `lib/`의 단계 규칙은 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다 [결정 2026-10-22: TypeScript 선호, 에이전트가 이해하고 유지보수하기 쉬운 쪽] | 타입이 있으면 에이전트와 사람이 이벤트 필드를 덜 틀린다. `node` v26이 `.ts`와 `.ts` 확장자 import를 바로 실행한다 [확인 scratch 실행]. 빌드 단계가 없어 hook 실행 경로가 단순하다 |
 | D35 | `/bake-note` 흐름 | 대화에서 `target`, `stage`, `produced`, `corrected_to`, `severity`, 참조를 채운 초안을 보여 주고 한 번 확인받은 뒤 쓴다. `reason`은 사람이 한 말 그대로 둔다 [결정 2026-10-22] | 교정 기록은 skill loop의 원재료라 틀린 기록이 승격까지 간다. 확인 한 번이면 비용이 작다 |
 | D36 | bake 구현 커밋 | 사람이 시킨 bake 구현 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다. push는 하지 않는다(remote 없음). 하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 여전히 D10을 따른다 [결정 2026-10-22: 자동 커밋 허용] | 구현 중 커밋마다 묻는 것은 병목이다. 커밋은 되돌릴 수 있다 |
+| D37 | 잠금 구현 | `flock(2)`는 macOS에 기본으로 있는 perl로 잡는다(`bin/flock.pl`). macOS에는 `flock(1)`이 없고 node에는 flock API가 없다. `run-task`는 `run.lock`을 직접 열고, 그 fd를 helper에 넘긴다. helper는 fd를 잠그고 `LOCKED`를 알린 뒤 `GO <worktree>`를 받으면 그 디렉터리로 옮겨 `claude`로 exec한다. 그래서 잠금은 `run-task`의 fd와 `claude`의 fd가 모두 닫혀야 풀린다(§8.1). `tick`의 확인은 `flock.pl try`(non-blocking), `tick.lock`과 `launch.lock`은 `flock.pl hold`다 [결정 2026-10-22: 구현] [확인 `test/lock.spec.ts`: exec한 자식만 남아도, 실행기만 남아도 잠금 유지] | SPEC이 요구한 잠금 수명을 그대로 지킨다. perl은 macOS 기본 구성이라 새 의존성이 아니다 |
+| D38 | 무인 실행의 기본 허용 | `headless.allowed_tools`에 core의 읽기 전용 명령 집합(읽기만 하는 git 하위 명령, `cat`·`head`·`tail`·`grep` 같은 출력 필터, `cd`)과 meta 도구(`ToolSearch`, `TodoWrite`)를 늘 더한다. 명령은 따옴표, heredoc, 명령 치환을 알고 나눠, 나뉜 명령 하나하나가 허용돼야 한다(`$(...)` 안의 명령도 따로 검사한다). `git -C <dir>`와 앞의 `VAR=값`은 비교 전에 뗀다. `AskUserQuestion`은 여전히 `headless.guard`가 막는다 [결정 2026-10-22: 구현] [확인 실제 무인 `/bake` 실행: `node --test 2>&1 \| tail`, 여러 줄 커밋 메시지, reviewer의 `git -C ... diff`, `-p`에서 지연 로딩되는 `AskUserQuestion`의 `ToolSearch`가 막혀 작업이 대화형으로 넘어갔다] | 읽기 전용 명령은 기계 방어선을 약하게 하지 않는다. 막혀야 할 것(쓰기, 네트워크, push)은 그대로 막힌다 |
+| D39 | `/bake` 단계 알림 | `/bake` 스킬은 단계를 시작할 때 `bake stage <id>`, 경로를 정하면 `bake route <id>`를 Bash로 부른다. hook과 mod는 이 명령으로 단계를 판별한다. 알림을 건너뛰어도 행동으로 단계를 정한다: triage 뒤의 첫 편집은 implement, `bake verify`는 verify, `bake handoff`는 handoff [결정 2026-10-22: 구현] [확인 실제 무인 실행에서 모델이 implement 알림을 건너뛴 사례] | 도구를 고치지 않고 정확한 단계를 얻는다(D15). 알림만 믿으면 모델이 건너뛸 때 단계가 멈춘다 |
+| D40 | 검증·리뷰 기록 | `bake verify`는 adapter의 `verify.command`를 돌리고, `verify.test_count`(없으면 core 패턴)로 실행된 테스트 수를 세어 `verify/<HEAD sha>.json`에 쓴다. D25의 "이번 실행에서 테스트를 1개 이상"은 HEAD에 대한 이 기록으로 판단한다. `review.record`는 `SubagentStop`의 `last_assistant_message`와 `PreToolUse(SubagentHandback)`의 `message` 둘 다에서 `판정:` 줄을 읽는다 [결정 2026-10-22: 구현] [확인 spike 발견 4: 판정이 `SubagentHandback`에만 있었다] | 커밋 뒤에 다시 검증하지 않으면 기록이 HEAD와 맞지 않는다. 판정이 한쪽에만 와도 PR이 열린다 |
 
 D17은 D6에 합쳤다.
 

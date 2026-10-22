@@ -5,8 +5,8 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 
 ## 지금 상태
 
-- 단계: F0 전(코드 없음). 첫 이정표는 F0 전체 + F2 최소판(SPEC D12, §11, A1–A8).
-- §9의 F0 확인 항목은 spike로 검증했다(2026-10-22). 결과와 F0 작업 목록: [docs/spikes/f0-verification.md](docs/spikes/f0-verification.md).
+- 단계: F0–F4 구현(2026-10-22). 명령 목록은 `node bin/bake.ts help`.
+- §9의 F0 확인 항목 spike 결과: [docs/spikes/f0-verification.md](docs/spikes/f0-verification.md).
 
 ## 지켜야 할 경계
 
@@ -36,7 +36,8 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 - 언어: hook, `lib/`, mod, `bin/`은 TypeScript(D34). 빌드 없이 `node` v26이 `.ts`를 바로 실행한다.
   타입 표기만 지워지는 문법만 쓴다(TS `enum`, `namespace`, parameter property 금지). import는 `.ts` 확장자까지 쓴다.
   런타임 의존성은 두지 않고, 개발 의존성은 `typescript` 하나다. adapter는 JSON.
-- `lib/`은 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다. 파일 읽기·쓰기는 hook과 `bin/`에서 한다.
+- `lib/*.ts`는 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다. 파일·git·잠금은
+  `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/f0.ts`–`f4.ts`.
 - 이벤트 → 단계 규칙은 `lib/stage.ts` 하나에만 둔다. hook과 mod가 같은 모듈을 쓴다(D18).
 - hook은 실패해도 작업을 막지 않는다. `$BAKE_HOME`을 못 쓰거나 예외가 나면 조용히 exit 0(§8, A4).
   예외: F1의 `headless.guard`는 막는 것이 목적이다.
@@ -54,4 +55,6 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 
 - 플러그인을 켜고 열기: `claude --plugin-dir ~/workspace/bake` (F0에 `bin/bake`가 생기면 그것을 쓴다).
 - A7 검사 스크립트가 생기면 core 변경마다 돌린다.
-- 타입 검사 `npx tsc --noEmit`, 단위 테스트 `node --test`, mod 테스트 `claude plugin test`. 셋 다 통과해야 커밋한다(D36).
+- `npm run check`: 타입 검사, `test/*.spec.ts`(node:test), `mod/tests/*.test.ts`(`claude plugin test`), core 검사.
+  모두 통과해야 커밋한다(D36). mod 타입 검사는 `npm run typecheck:mod`(대화형 세션이 만든 타입이 있을 때).
+- node 테스트는 `*.spec.ts`로 이름 짓는다. `*.test.ts`는 `claude plugin test`가 mod 테스트로 읽는다.
