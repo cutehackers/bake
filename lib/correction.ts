@@ -94,9 +94,14 @@ export function buildCorrection(input: DraftInput, now: Date): BuildResult {
   return { correction, secrets, codeBlocks, errors }
 }
 
+// Plain YAML scalar when safe, JSON-quoted otherwise.
 function yamlScalar(v: string): string {
-  if (v === '' || /[:#\n"'\[\]{},&*!|>%@`]|^\s|\s$|^(?:true|false|null|~|-?\d)/.test(v)) return JSON.stringify(v)
-  return v
+  const unsafe =
+    v === '' ||
+    /\n|: | #|^\s|\s$/.test(v) ||
+    /^[-?:,\[\]{}#&*!|>'"%@`]/.test(v) ||
+    /^(?:true|false|yes|no|null|~|-?\d+(?:\.\d+)?)$/i.test(v)
+  return unsafe ? JSON.stringify(v) : v
 }
 
 const HEADER_KEYS = [
