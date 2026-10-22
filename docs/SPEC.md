@@ -306,7 +306,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D14 | 범용성 | core는 프로젝트를 모른다. 프로젝트마다 다른 것은 `adapters/<project>.json` 하나에만 둔다(필드는 §4.9). adapter가 없으면 `/bake`의 내장 그래프를 쓰고, 교정 기록과 skill loop는 그대로 동작한다. sgp-981-app adapter의 F0 필드(`project`, `match.remote`, `status`, `skill`, `stage_map`, `graph`)는 F0에 만든다 [결정: 범용 요구] [리뷰: F0 adapter] | 다른 프로젝트에 붙일 때 파일 하나만 쓰면 된다. hook이 읽어야 하므로 JSON이다. 단계 판별과 pane은 대응표와 그래프가 있어야 동작하므로 그 필드는 F0에 필요하다 |
 | D15 | 단계 판별 | 팀 스킬을 고치지 않는다. hook이 도구 이벤트(어떤 스킬·서브에이전트·명령이 불렸는지)와 사용자 프롬프트의 슬래시 명령을 보고 adapter `stage_map`으로 단계를 추정한다 | 스킬이 단계를 직접 알리게 하려면 ship을 고쳐야 한다(D2 위반) |
 | D16 | 단계 표시 | 한 줄짜리 상태 줄이 아니라 **workflow 다이어그램 위에 현재 위치를 표시**한다. 다이어그램은 bake 플러그인이 함께 싣는 **Claude Code mod의 pane**에 그린다. 자기 세션 보기는 타이머 없이, 자기 세션 이벤트(`session.start`, `tool.call`, `turn.complete`)를 받았을 때만 단계를 다시 계산하고 **단계가 바뀌었을 때만** `$.ui.invalidate`로 다시 그린다. factory floor 보기(D27)만 예외다 [결정: 다이어그램 방식, 이벤트 기반 갱신. 사용자 제안: mod] [외부: code.claude.com/docs/en/plugins/mods] | 대화 옆에 바로 보이고 따로 띄울 프로그램이나 서버가 없다. mod는 플러그인의 일부라 D6의 `--plugin-dir` 하나로 함께 켜진다. 자기 세션 안에서 돌아서 어느 세션을 그릴지 헷갈리지 않는다 |
-| D18 | 단계 판별 위치 | 이벤트를 단계로 바꾸는 규칙은 JS 모듈 하나(`lib/stage.js`)에만 둔다. hook(`node`로 실행)은 이 모듈로 판별해 상태 파일에 쓰고, mod는 같은 모듈로 자기 세션 이벤트를 판별해 그린다. 자기 세션 보기에서 mod는 상태 파일을 읽지 않는다 | mod는 `claude -p`, Agent SDK, 클라우드 세션에서 돌지 않는다 [외부: mods overview]. 그래서 hook이 있어야 무인 실행에서도 단계 기록이 남는다. 자기 세션 보기가 상태 파일을 읽지 않으므로 hook과 mod의 실행 순서에 기대지 않는다. `node`는 이 PC에 있다 [확인 `node --version` v26.10.0] |
+| D18 | 단계 판별 위치 | 이벤트를 단계로 바꾸는 규칙은 JS 모듈 하나(`lib/stage.js`)에만 둔다. hook(`node`로 실행)은 이 모듈로 판별해 상태 파일에 쓰고, mod는 같은 모듈로 자기 세션 이벤트를 판별해 그린다. 자기 세션 보기에서 mod는 상태 파일을 읽지 않는다 | mod hook은 `claude -p`, Agent SDK, 클라우드 세션에서도 돌지만, 그리지는 못한다 [외부: mods overview "Where mods run"] [확인 spike, `claude -p`에서 `isInteractive: false`로 mod 이벤트 수신, 2.1.307]. 그래서 무인 실행에서 mod가 할 수 있는 일은 상태 기록뿐이고, 그 일은 hook에 둔다. 상태 파일을 쓰는 쪽을 하나로 두고(D20), 임시 파일에 쓴 뒤 이름을 바꿔 교체하는 규칙(§8)을 지키기 위해서다. mod의 `$.fs.write`는 원자적이지 않다 [외부: mods reference]. mod는 무인 실행에서도 돌지만 상태 파일을 쓰지 않는다. 자기 세션 보기가 상태 파일을 읽지 않으므로 hook과 mod의 실행 순서에 기대지 않는다. `node`는 이 PC에 있다 [확인 `node --version` v26.10.0] |
 | D19 | 커밋·push·PR | 기본값은 자동이다. 검증을 통과하면 기능 브랜치에 커밋하고 push한 뒤 PR을 연다 [결정: 사람이 병목이 되지 않게]. 기계 방어선: (1) 기본 브랜치와 보호 브랜치에는 커밋하지 않고, 병합하지 않고, force push하지 않는다. (2) push 전에 범위 안 모든 커밋을 검사하는 push gate를 돌린다. 비밀값 패턴은 bake core가, 민감 경로는 adapter `git.sensitive_paths`가 정한다. 걸리면 그 작업만 inbox로 보내고 나머지는 계속 간다. (3) PR은 `reviews/<HEAD sha>`에 `bake-reviewer` 통과 기록이 있어야 연다. 기록은 `review.record` hook만 쓴다. hook은 `SubagentStop` 입력의 `last_assistant_message`에서 `판정:` 줄을 읽는다 [외부: hooks 문서] (sgp-981-app `record-review.sh`와 같은 방식 [확인 `.claude/hooks/record-review.sh`]). (4) push할 remote는 `git.allowed_remotes`에 있어야 한다. (5) 검증이 약하면 push하지 않는다(D25). 프로젝트 스킬(ship)이 자기 규칙으로 커밋·push하면 그 규칙을 따른다 | 사람의 판단을 단계마다가 아니라 PR 병합 한 곳으로 모은다. sgp-981-app이 `ADR-20261021-007`로 같은 모델을 쓰고 있다. 그 push gate의 비밀값 **패턴**은 프로젝트와 무관해서 가져온다. 제외 경로와 테스트 경로 규칙은 프로젝트에 맞춰져 있어 가져오지 않는다 [확인 `tools/check_push_gate.sh` `secret_findings`]. 검증만으로는 비밀값 유출, 엉뚱한 remote, 범위 이탈을 막지 못한다 |
 | D20 | queue와 inbox | F1에 둔다 [결정]. 항목 하나가 파일 하나다(`queue/<task-id>.json`, `inbox/<item-id>.json`). 파일마다 쓰는 쪽은 하나다: 작업 요청(`queue/<task-id>.json`)은 `bake add`가 한 번 쓰고, 작업 상태(`tasks/<task-id>/status.json`)는 `tick`만 쓰고, 작업 이벤트 기록(`tasks/<task-id>/events.jsonl`)에는 실행기, hook, `bake open`이 한 줄씩 덧붙이기만 하고, inbox 항목은 만든 쪽이 새 파일로 한 번 쓰고, 답은 `bake answer`가 `answers/<item-id>.json`이라는 새 파일로 쓴다 [리뷰]. inbox 항목은 막는 것(gate 질문, push gate 경고, 실패해서 멈춘 작업, 대화형으로 넘길 작업)과 막지 않는 것(병합 대기 PR, 승격 제안, 팀 제안서)으로 나눈다. 막힌 작업은 그 작업만 멈추고 다른 작업은 계속 간다. 병합 대기 PR 항목에는 검증 결과, 리뷰 판정, diff 크기, push gate 결과를 함께 담는다 | 자동 push 뒤 병목은 PR 병합으로 옮겨 간다. 항목마다 파일을 따로 쓰면 동시에 도는 작업끼리 같은 파일을 고치지 않는다 |
 | D21 | F0에서 그릴 화면 | Desktop(`Svg`)을 먼저 그리고, 터미널(`Box`/`Text`)은 F1에 더한다 [결정] | 평소 Desktop에서 일한다. 두 화면은 같은 단계 정보를 쓰므로 터미널은 나중에 더하기 쉽다 |
@@ -474,14 +474,18 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - `-p`와 `--agent`를 함께 쓰는 동작은 문서에 명시되지 않았다. 틀리면 F3 사례 실행기가 무너진다.
 - `claude -p --resume <session>`으로 멈춘 무인 세션에 gate 답을 넘겨 이어 가는 동작을 확인하지 못했다.
   틀리면 D26의 `/bake` 무인 gate는 "대화형으로 넘김"으로 처리해야 한다.
-- 사용자가 직접 입력한 `/ship`이 `PreToolUse`의 `Skill` 이벤트를 만드는지 확인하지 못했다. 그래서
-  `stage.prompt`(`UserPromptSubmit`)를 함께 둔다. 두 hook이 같은 진입을 두 번 기록하면 `lib/stage.js`가 하나로 합친다.
+- 사용자가 직접 입력한 슬래시 명령은 `PreToolUse`의 `Skill` 이벤트를 만들지 않는다. `UserPromptSubmit`의 `prompt`(입력 그대로)와
+  mod `prompt.submit`의 `command.name`(플러그인 접두사가 붙은 이름)으로만 보인다. 그래서 사용자가 친 `/ship`의 진입 근거는
+  `stage.prompt`다. 모델이 스킬을 스스로 부를 때만 `Skill` 이벤트가 오고, 그때 두 기록을 `lib/stage.js`가 하나로 합친다
+  [확인 spike S1, `docs/spikes/f0-verification.md`, 2.1.307].
 - mod는 터미널 CLI 2.1.287, Desktop 2.1.286 이상에서만 동작한다 [외부: mods overview]. 이 PC의 Claude Code는
   그보다 높다 [확인 `claude --version`]. Claude Code를 내리면 pane이 사라진다.
-- mod의 `tool.call` 이벤트에 서브에이전트 종류(`subagent_type`)와 Bash 명령 문자열이 들어 있는지 확인하지 못했다.
-  없으면 자기 세션 보기도 이벤트 때 상태 파일을 읽는 방식으로 바꿔야 하고, hook과의 실행 순서를 확인해야 한다.
-- 서브에이전트 안에서 일어난 도구 호출이 메인 세션 mod에 이벤트로 오는지 확인하지 못했다. 오지 않아도
-  ship의 단계 전환은 메인 세션의 `Agent` 호출로 일어나므로 판별에는 지장이 없다.
+- mod의 `tool.call` 이벤트는 도구 입력을 펼쳐 담는다. `Agent`는 `subagent_type`, `Bash`는 `command`, `Skill`은 `skill`이 있다.
+  `AskUserQuestion`은 그 훅의 `await next(e)`가 답한 순간에 돌아오므로 대기 표시를 지우는 근거가 된다. 그래서 자기 세션 보기는
+  상태 파일을 읽지 않는다(D18 그대로) [확인 spike S2, 2.1.307].
+- 서브에이전트 안에서 일어난 도구 호출도 메인 세션 mod에 온다. mod 이벤트에는 `agentId`, hook 입력에는 `agent_id`와 `agent_type`이
+  붙어 메인 세션 호출과 구분된다. `lib/stage.js`는 이 호출을 단계 판별에서 뺀다. 빼지 않으면 implementer 안의 `verify.sh`를
+  verify로 오판한다 [확인 spike S3, 2.1.307].
 - mod의 `Svg`는 터미널에서 그려지지 않는다. 터미널과 Desktop을 따로 그리는 코드 두 벌이 필요하다.
 - mod는 샌드박스 없이 내 권한으로 돈다 [외부: mods overview]. bake 코드만 쓰므로 받아들인다.
 - 단계는 추정값이다. ship의 직행 경로처럼 메인 세션이 서브에이전트 없이 구현하면 implement로 넘어간 순간을
