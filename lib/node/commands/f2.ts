@@ -263,10 +263,9 @@ export function retro(a: Args): number {
     const pr = findProposal(a, p)
     if (pr.layer !== 'project') throw new CliError('propose-start is for project-layer proposals')
     if (!p.mainWorktree) throw new CliError('project repository unknown')
-    const branch = flag(a, 'branch') ?? `bake/proposal-${pr.id}`
-    const wt = createWorktree(p.adapter, p.mainWorktree, `proposal-${pr.id}`, branch)
-    writeJsonAtomic(path.join(p.dirs.proposals, `${pr.id}.json`), { id: pr.id, layer: 'project', correction_ids: pr.correction_ids, target: pr.target_path, branch, worktree: wt, status: 'editing', at: new Date().toISOString() })
-    out(wt)
+    const wt = createWorktree(p.adapter, p.mainWorktree, `proposal-${pr.id}`, flag(a, 'branch') ?? `bake/proposal-${pr.id}`)
+    writeJsonAtomic(path.join(p.dirs.proposals, `${pr.id}.json`), { id: pr.id, layer: 'project', correction_ids: pr.correction_ids, target: pr.target_path, branch: wt.branch, worktree: wt.path, status: 'editing', at: new Date().toISOString() })
+    out(wt.path)
     return 0
   }
   if (sub === 'propose-finish') {

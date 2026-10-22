@@ -78,7 +78,8 @@ export interface Adapter {
   graph: Graph
   verify?: { command: string; approved: boolean; test_count?: string }
   git?: { allowed_remotes: string[]; sensitive_paths: string[]; base?: string }
-  worktree?: { create: string; dispose: string }
+  // `branch`: the branch `create` makes, when the command names it itself (e.g. a team wrapper).
+  worktree?: { create: string; dispose: string; branch?: string }
   headless?: { allowed_tools: string[] }
   limits?: { concurrent?: number; task_minutes?: number; daily_tasks?: number }
   specs_dir?: string

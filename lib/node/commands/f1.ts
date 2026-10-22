@@ -17,7 +17,7 @@ import type { InboxItem } from '../inbox.ts'
 import { computeStatus } from '../../status.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
 import { currentBranch, defaultBranch, git, headSha, isClean, prState, run } from '../git.ts'
-import { createWorktree, disposeWorktree, findWorktree } from '../worktree.ts'
+import { createWorktree, disposeWorktree, findWorktree, taskBranch } from '../worktree.ts'
 import { effectiveAllowed, allowedToolsArg } from '../../headless.ts'
 import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { readReview } from '../reviews.ts'
@@ -98,24 +98,42 @@ function spawnRunner(p: Project, id: string, opts: { answer?: string; reason: 'n
   fs.closeSync(log)
 }
 
+let lastHold = ''
+
 // Returns true when it launched. Holds the machine-wide launch.lock while it counts and launches (D28).
+// When a limit holds the task back, `lastHold` says which.
 async function launch(p: Project, id: string, opts: { answer?: string; reason: 'new' | 'answer' | 'dead'; attempts?: number }, now: number): Promise<boolean> {
+  lastHold = ''
   const r = await withLock(launchLock(), 30, () => {
     const limit = Math.min(GLOBAL_CONCURRENT(), p.adapter.limits?.concurrent ?? GLOBAL_CONCURRENT())
-    if (countActive(now) >= limit) return false
-    if (opts.reason === 'new' && startedToday(p.key, now) >= (p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY)) return false
+    if (countActive(now) >= limit) {
+      lastHold = `concurrent limit ${limit}`
+      return false
+    }
+    const daily = p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY
+    if (opts.reason === 'new' && startedToday(p.key, now) >= daily) {
+      lastHold = `daily limit ${daily}`
+      return false
+    }
     writeStatus(p.key, id, { status: 'launching', launched_at: now, launch_attempts: opts.attempts ?? 1 })
     spawnRunner(p, id, opts)
     return true
   })
+  if (r === null) lastHold = 'launch.lock busy'
   return r === true
 }
 
-function prOf(p: Project, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' {
-  if (!req || !p.mainWorktree) return 'none'
+// The task's real branch: worktree.json (an adapter template may rename it), else the request's.
+export function branchOf(p: Project, id: string, req: TaskRequest | null): string | null {
+  return readJson<{ branch: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.branch ?? req?.branch ?? null
+}
+
+function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' {
+  const branch = branchOf(p, id, req)
+  if (!branch || !p.mainWorktree) return 'none'
   const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
   if (!touched) return 'none'
-  return prState(p.mainWorktree, req.branch).state
+  return prState(p.mainWorktree, branch).state
 }
 
 function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): void {
@@ -128,9 +146,9 @@ function hasBlockingItem(p: Project, taskId: string): boolean {
 }
 
 function archiveTask(p: Project, id: string, req: TaskRequest | null): void {
-  const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))
-  if (wt?.path && p.mainWorktree && req) {
-    if (!disposeWorktree(p.adapter, p.mainWorktree, wt.path, req.branch)) {
+  const wt = readJson<{ path: string; branch: string }>(path.join(taskDir(p.key, id), 'worktree.json'))
+  if (wt?.path && p.mainWorktree) {
+    if (!disposeWorktree(p.adapter, p.mainWorktree, wt.path, wt.branch ?? req?.branch ?? '')) {
       appendEvent(p.key, id, { type: 'note', at: Date.now(), text: `worktree ${wt.path} was not removed (dirty or locked)` })
     }
   }
@@ -166,7 +184,7 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
     events,
     lockHeld,
     answers: answeredIds(p.key),
-    pr: prOf(p, req, events),
+    pr: prOf(p, id, req, events),
     queued: isQueued(p.key, id),
     taskMinutes: p.adapter.limits?.task_minutes ?? DEFAULT_TASK_MINUTES,
   })
@@ -206,7 +224,8 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
   }
   if (status !== 'launching') writeStatus(p.key, id, { status })
   else status = readStatus(p.key, id)?.status ?? status
-  return { task: id, status, action: act.kind }
+  const held = ['launch', 'resume', 'resume-dead'].includes(act.kind) && lastHold ? ` held: ${lastHold}` : ''
+  return { task: id, status, action: act.kind + held }
 }
 
 function pendingSignature(p: Project): string {
@@ -252,7 +271,7 @@ export async function tick(a: Args): Promise<number> {
 // ---------- run-task ----------
 
 function taskPrompt(p: Project, req: TaskRequest): string {
-  const note = `\n\n(bake unattended task ${req.id} on branch ${req.branch}. No one is watching this session and AskUserQuestion is not available. When you need a person, run \`bake ask --question "<question>" --option "<recommended> (Recommended)" --option "<other>"\` and end your turn; the answer arrives as the next message.)`
+  const note = `\n\n(bake unattended task ${req.id} on branch ${taskBranch(p.adapter, req.id, req.branch)}. No one is watching this session and AskUserQuestion is not available. When you need a person, run \`bake ask --question "<question>" --option "<recommended> (Recommended)" --option "<other>"\` and end your turn; the answer arrives as the next message.)`
   if (p.adapter.skill) {
     return `/${p.adapter.skill} ${req.prompt}${note}\n(Unattended runs only take the direct route; if the case is not direct, or the skill would ask the person anything, run bake ask and end your turn.)`
   }
@@ -337,8 +356,9 @@ export async function runTask(a: Args): Promise<number> {
   appendEvent(p.key, id, { type: 'started', at: now, session_id: sessionId, answer_id: answerId, reason })
   let cwd: string
   try {
-    cwd = createWorktree(p.adapter, p.mainWorktree, id, req.branch)
-    writeJsonAtomic(path.join(dir, 'worktree.json'), { path: cwd, branch: req.branch })
+    const wt = createWorktree(p.adapter, p.mainWorktree, id, req.branch)
+    cwd = wt.path
+    writeJsonAtomic(path.join(dir, 'worktree.json'), wt)
   } catch (e) {
     child.stdin?.end()
     child.kill()
@@ -439,7 +459,8 @@ export function openTask(a: Args): number {
   const p = projectFor(a)
   const { events } = readEvents(p.key, id)
   const session = lastSession(events)
-  const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.path ?? (readRequest(p.key, id) ? findWorktree(p.mainWorktree ?? '.', readRequest(p.key, id)!.branch) : null)
+  const branch = branchOf(p, id, readRequest(p.key, id))
+  const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.path ?? (branch ? findWorktree(p.mainWorktree ?? '.', branch) : null)
   appendEvent(p.key, id, { type: 'opened', at: Date.now() })
   if (has(a, 'no-launch')) {
     out(`opened ${id}: session ${session ?? 'none'} in ${wt ?? p.mainWorktree}`)

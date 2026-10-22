@@ -111,6 +111,7 @@ export function validateAdapter(value: unknown): ValidationError[] {
   if (a.worktree !== undefined) {
     if (typeof a.worktree.create !== 'string') errs.push({ path: 'worktree.create', message: 'must be a string' })
     if (typeof a.worktree.dispose !== 'string') errs.push({ path: 'worktree.dispose', message: 'must be a string' })
+    if (a.worktree.branch !== undefined && !/\{(slug|task)\}/.test(a.worktree.branch)) errs.push({ path: 'worktree.branch', message: 'must contain {slug} or {task}' })
   }
   if (a.headless !== undefined && !Array.isArray(a.headless.allowed_tools)) {
     errs.push({ path: 'headless.allowed_tools', message: 'must be an array' })

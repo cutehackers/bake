@@ -332,7 +332,8 @@
     ]
   },
   "worktree": {
-    "create": "bash tools/worktree.sh new {branch} sprint",
+    "create": "zsh -ic 'wt new {slug}'",
+    "branch": "feat/jh/{slug}",
     "dispose": "git worktree remove {path}"
   },
   "headless": {

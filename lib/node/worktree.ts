@@ -29,13 +29,25 @@ export function findWorktree(repo: string, branch: string): string | null {
   return null
 }
 
-export function createWorktree(adapter: Adapter, repo: string, taskId: string, branch: string): string {
+export interface Worktree {
+  path: string
+  branch: string
+}
+
+// The branch a task gets: the adapter's template when its create command names the branch itself.
+export function taskBranch(adapter: Adapter, taskId: string, fallback: string): string {
+  const t = adapter.worktree?.branch
+  return t ? fill(t, { slug: slugOf(taskId), task: taskId }) : fallback
+}
+
+export function createWorktree(adapter: Adapter, repo: string, taskId: string, requested: string): Worktree {
+  const branch = taskBranch(adapter, taskId, requested)
   const existing = findWorktree(repo, branch)
-  if (existing) return existing
+  if (existing) return { path: existing, branch }
   const base = adapter.git?.base ?? defaultBranch(repo) ?? 'HEAD'
   const wtPath = defaultWorktreePath(repo, taskId)
   if (adapter.worktree?.create) {
-    const cmd = fill(adapter.worktree.create, { branch, slug: slugOf(branch), path: wtPath, base, task: taskId })
+    const cmd = fill(adapter.worktree.create, { branch, slug: slugOf(taskId), path: wtPath, base, task: taskId })
     const r = run('/bin/sh', ['-c', cmd], { cwd: repo, timeoutMs: 10 * 60_000 })
     if (r.code !== 0) throw new Error(`worktree.create failed (${r.code}): ${r.stderr.trim().slice(0, 400)}`)
   } else {
@@ -45,7 +57,7 @@ export function createWorktree(adapter: Adapter, repo: string, taskId: string, b
   }
   const found = findWorktree(repo, branch)
   if (!found) throw new Error(`worktree for ${branch} not found after create`)
-  return found
+  return { path: found, branch }
 }
 
 // Only after the PR merged (§8). A dirty worktree is left in place.

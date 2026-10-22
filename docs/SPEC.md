@@ -303,7 +303,8 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `git.base` | 기능 브랜치의 기준 브랜치. 없으면 `origin/HEAD` 또는 main·master | F1 |
 | `git.allowed_remotes` | push할 수 있는 remote(D19) | F1 |
 | `git.sensitive_paths` | push gate가 막는 경로 패턴(D19) | F1 |
-| `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령(sgp-981-app은 `tools/worktree.sh`) | F1 |
+| `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령. `{branch}`, `{slug}`, `{path}`, `{task}`를 채운다(sgp-981-app은 `wt new {slug}`). 없으면 저장소 옆 `<repo>.bake-worktrees/<task>`에 `git worktree add` | F1 |
+| `worktree.branch` | `worktree.create`가 브랜치 이름을 스스로 정할 때 그 이름의 틀(예: `feat/jh/{slug}`). bake는 실제 브랜치를 `tasks/<task-id>/worktree.json`에 남긴다 | F1 |
 | `headless.allowed_tools` | 무인 실행에서 허용할 도구 목록(D31). core의 읽기 전용 명령 집합과 meta 도구(D38)가 늘 더해진다 | F1 |
 | `limits.concurrent`, `limits.task_minutes`, `limits.daily_tasks` | 동시 실행 상한(D28) | F1 |
 | `specs_dir` | `/bake` spec 위치. 없으면 `$BAKE_HOME/<project>/specs/` | F1 |
