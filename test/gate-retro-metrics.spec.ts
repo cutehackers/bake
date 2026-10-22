@@ -55,7 +55,7 @@ const ctx = (over: Partial<RetroContext> = {}): RetroContext => ({
   corrections: [corr('c1'), corr('c2'), corr('b1', 'blocker'), corr('m1', 'minor'), corr('done', 'major', 'promoted')],
   nominated: new Set(),
   projectProposalPaths: ['docs/CODING_STANDARDS.md', 'tools/arch_lints/**'],
-  forbiddenNames: ['sgp-981-app', 'ship'],
+  forbiddenNames: ['team-app', 'ship'],
   ...over,
 })
 
@@ -77,7 +77,7 @@ test('proposal checks: open ids, project paths, personal paths without project n
       prop({ id: 'prompt', rung: 'prompt', layer: 'personal', target_path: 'agents/bake-implementer.md', change: 'prefer Type suffix' }),
       prop({ id: 'lint', rung: 'check' }),
       prop({ id: 'outside', target_path: 'lib/main.dart' }),
-      prop({ id: 'named', layer: 'personal', target_path: 'skills/bake/SKILL.md', change: 'in sgp-981-app use Type' }),
+      prop({ id: 'named', layer: 'personal', target_path: 'skills/bake/SKILL.md', change: 'in team-app use Type' }),
       prop({ id: 'stale', correction_ids: ['done', 'c1'] }),
     ],
     ctx(),
@@ -85,7 +85,7 @@ test('proposal checks: open ids, project paths, personal paths without project n
   assert.deepEqual(r.accepted.map((p) => p.id), ['lint', 'prompt'])
   const reasons = Object.fromEntries(r.rejected.map((x) => [x.id, x.reason]))
   assert.match(reasons.outside, /outside project_layer/)
-  assert.match(reasons.named, /names "sgp-981-app"/)
+  assert.match(reasons.named, /names "team-app"/)
   assert.match(reasons.stale, /not open/)
 })
 

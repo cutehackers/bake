@@ -7,12 +7,12 @@ import { paneModel } from '../lib/render.ts'
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
-const ship = JSON.parse(fs.readFileSync(new URL('../adapters/sgp-981-app.json', import.meta.url), 'utf8')) as Adapter
+const ship = JSON.parse(fs.readFileSync(new URL('./fixtures/adapters/team-app.json', import.meta.url), 'utf8')) as Adapter
 const pre = (tool: string, input: Record<string, unknown>, agentId?: string): BakeEvent => ({ kind: 'tool', phase: 'pre', tool, input, agentId })
 const post = (tool: string, input: Record<string, unknown>): BakeEvent => ({ kind: 'tool', phase: 'post', tool, input })
 
 function replay(events: BakeEvent[]): StageState[] {
-  let s = emptyState('s', 'sgp-981-app', 0)
+  let s = emptyState('s', 'team-app', 0)
   const out: StageState[] = []
   let t = 1
   for (const e of events) {

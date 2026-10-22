@@ -82,11 +82,6 @@ function adapterFileOf(p: Project): string {
   return p.selectedFile
 }
 
-function commitBake(file: string, message: string): string {
-  run('git', ['add', path.relative(BAKE_ROOT, file)], { cwd: BAKE_ROOT })
-  run('git', ['commit', '-q', '-m', message, '--', path.relative(BAKE_ROOT, file)], { cwd: BAKE_ROOT })
-  return headSha(BAKE_ROOT) ?? ''
-}
 
 export function escapedRate(p: Project, since: number, until: number): number {
   const m = gatherMetrics(p, since, until)
@@ -133,13 +128,13 @@ export function gatesCmd(a: Args): number {
     if (sub === 'accept') list.add(kind)
     else list.delete(kind)
     cur.gates = { auto_approve: [...list] }
-    fs.writeFileSync(file, JSON.stringify(cur, null, 2) + '\n')
+    // The adapter is the person's data (D43); gates-enabled.json keeps when each gate became automatic.
+    writeJsonAtomic(file, cur)
     const enabled = readJson<Record<string, number>>(path.join(p.dirs.root, 'gates-enabled.json')) ?? {}
     if (sub === 'accept') enabled[kind] = Date.now()
     else delete enabled[kind]
     writeJsonAtomic(path.join(p.dirs.root, 'gates-enabled.json'), enabled)
-    const sha = commitBake(file, `gates(${p.key}): ${sub === 'accept' ? 'auto-approve' : 'ask again for'} ${kind} (D29)`)
-    out(`${sub === 'accept' ? 'auto-approving' : 'asking again for'} ${kind} (${sha.slice(0, 12)})`)
+    out(`${sub === 'accept' ? 'auto-approving' : 'asking again for'} ${kind} in ${file}`)
     return 0
   }
   throw new CliError('bake gates stats | check <kind> [--boundary] | propose | accept <kind> | revert <kind>')

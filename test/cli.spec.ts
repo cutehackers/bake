@@ -22,6 +22,9 @@ function world(remote = 'https://github.com/me/tool.git') {
   fs.writeFileSync(path.join(repo, 'README.md'), 'x\n')
   g('add', '.')
   g('commit', '-qm', 'init')
+  // Adapters live in $BAKE_HOME/adapters (D43).
+  fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
+  fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'adapters', 'team-app.json'), path.join(home, 'adapters', 'team-app.json'))
   const log = path.join(dir, 'fake.log')
   const env = { BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_CLAUDE_BIN: FAKE, FAKE_LOG: log, BAKE_NO_LAUNCHCTL: '1', BAKE_LAUNCH_AGENTS_DIR: path.join(dir, 'agents') }
   const bake = (args: string[], extra: Record<string, string> = {}, cwd = repo) =>
@@ -47,17 +50,17 @@ async function until(fn: () => boolean, ms = 15_000) {
 }
 
 test('A1 shape: bake note writes one §7 file with secrets masked and code replaced', () => {
-  const w = world('git@github.com:monolith-rnd/sgp-981-app.git')
+  const w = world('git@github.com:acme/team-app.git')
   const draft = JSON.stringify({ target: 'implementer', stage: 'implement', severity: 'major', refs: ['lib/a.dart:3-9@abc1234'], produced: 'named it FooKind\n```dart\nenum FooKind {}\n```', corrected_to: 'use the Type suffix', reason: 'enum 접미사는 Type, Kind 금지 ghp_' + 'a'.repeat(36), slug: 'enum kind' })
   const dry = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'note', '--dry-run', '--json', '-'], { cwd: w.repo, input: draft, encoding: 'utf8', env: { ...process.env, ...w.env } })
   assert.equal(dry.status, 0, dry.stderr)
   assert.match(dry.stdout, /masked secrets: GitHub token/)
-  assert.equal(fs.existsSync(path.join(w.home, 'sgp-981-app', 'corrections')), false)
+  assert.equal(fs.existsSync(path.join(w.home, 'team-app', 'corrections')), false)
   const r = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'note', '--json', '-'], { cwd: w.repo, input: draft, encoding: 'utf8', env: { ...process.env, ...w.env } })
   assert.equal(r.status, 0, r.stderr)
-  const files = fs.readdirSync(path.join(w.home, 'sgp-981-app', 'corrections'))
+  const files = fs.readdirSync(path.join(w.home, 'team-app', 'corrections'))
   assert.equal(files.length, 1)
-  const text = fs.readFileSync(path.join(w.home, 'sgp-981-app', 'corrections', files[0]), 'utf8')
+  const text = fs.readFileSync(path.join(w.home, 'team-app', 'corrections', files[0]), 'utf8')
   assert.match(text, /^---\nid: \d{4}-\d{2}-\d{2}-enum-kind\n/)
   assert.ok(!text.includes('enum FooKind {}'))
   assert.ok(!text.includes('ghp_aaaa'))

@@ -1,7 +1,7 @@
 {
-  "project": "sgp-981-app",
+  "project": "team-app",
   "match": {
-    "remote": "github.com/monolith-rnd/sgp-981-app"
+    "remote": "github.com/acme/team-app"
   },
   "status": "approved",
   "skill": "ship",
@@ -338,7 +338,7 @@
   },
   "worktree": {
     "create": "zsh -ic 'wt new {slug}'",
-    "branch": "feat/jh/{slug}",
+    "branch": "feat/me/{slug}",
     "dispose": "git worktree remove {path}"
   },
   "headless": {

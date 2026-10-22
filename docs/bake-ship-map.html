@@ -87,7 +87,7 @@ svg .mono { font-family: var(--font-mono); }
       <span><i class="sw" style="border-color:var(--ship);background:var(--ship-soft)"></i>ship / 팀 저장소</span>
       <span><i class="sw" style="border-color:var(--script);background:var(--script-soft)"></i>런타임 이벤트</span>
     </div>
-    <div class="fig"><svg id="overview" viewBox="0 0 1120 650" role="img" aria-label="bake, Claude Code runtime, and the sgp-981-app team repository with ship, connected only by runtime events"></svg></div>
+    <div class="fig"><svg id="overview" viewBox="0 0 1120 650" role="img" aria-label="bake, Claude Code runtime, and the team repository with ship, connected only by runtime events"></svg></div>
   </section>
 
   <section>
@@ -137,7 +137,7 @@ svg .mono { font-family: var(--font-mono); }
       <div><b>교정의 수명</b><span class="before">bake 없이: 개인 메모리나 대화에만 남음. 예: enum <code>Kind</code> 규칙이 팀 표준과 반대로 남아 있었음(bake로 표준과 arch lint에 반영함)</span><span class="after">bake: 교정 기록 → observer → lint·표준 제안으로 승격</span></div>
       <div><b>하네스 개선</b><span class="before">bake 없이: 9차 평가처럼 사람이 직접 돌리고 비교</span><span class="after">bake: 교정이 쌓이면 회고를 알리고, 변경마다 회귀 사례로 확인</span></div>
       <div><b>사람의 시간</b><span class="before">bake 없이: gate마다 즉시 응답해야 작업이 진행됨</span><span class="after">bake: 커밋·push·PR은 자동이고, 사람은 gate 질문과 PR 병합만 inbox에서 묶어 처리함. 그 사이 다른 작업이 진행됨</span></div>
-      <div><b>다른 프로젝트</b><span class="before">bake 없이: ship은 sgp-981-app의 도구와 규칙에 묶여 있음</span><span class="after">bake: adapter 파일 하나로 붙고, 실행 스킬이 없으면 <code>/bake</code>가 같은 stage id와 pane으로 돎</span></div>
+      <div><b>다른 프로젝트</b><span class="before">bake 없이: ship은 팀 프로젝트의 도구와 규칙에 묶여 있음</span><span class="after">bake: adapter 파일 하나로 붙고, 실행 스킬이 없으면 <code>/bake</code>가 같은 stage id와 pane으로 돎</span></div>
     </div>
     <p class="note">팀 저장소에 나가는 것은 결과물(브랜치, PR)과 승인한 규칙 변경 draft PR뿐이고, ship과 팀 hook은 그대로 동작합니다. bake를 켜지 않은 세션은 지금과 똑같습니다. 단계는 도구 이벤트로 추정한 값이라, 서브에이전트 없이 메인 세션이 직접 구현하는 직행 경로에서는 전환을 놓칠 수 있습니다.</p>
   </section>
@@ -201,7 +201,7 @@ svg .mono { font-family: var(--font-mono); }
     ["stage tracker", "hooks + lib/stage.ts", false],
     ["workflow mod pane", "redraw on stage change", false],
     ["correction ledger", "/bake-note  |  failure collector", false],
-    ["adapter  |  /bake fallback", "adapters/<project>.json", false],
+    ["adapter  |  /bake fallback", "~/.bake/adapters/<project>.json", false],
     ["queue + inbox", "batched gates, floor view", false],
     ["tick + run-task", "launchd, push gate", false],
     ["observer", "/bake-retro, promotion", false],
@@ -219,7 +219,7 @@ svg .mono { font-family: var(--font-mono); }
   note(o, 396, 486, "coupling between", 11);
   note(o, 396, 502, "bake and ship", 11);
 
-  group(o, 640, 86, 460, 482, "sgp-981-app  (team repo)", "ship");
+  group(o, 640, 86, 460, 482, "team repo", "ship");
   group(o, 656, 116, 428, 280, "ship skill", "ship");
   var sp = [
     ["1  Intake", "adr context, SDK check, case"],

@@ -12,11 +12,11 @@
 
 | 조건 | 상태 | 근거 |
 |---|---|---|
-| A1 `/bake-note` → §7 파일 하나, 비밀값 가림 | 충족 | `cli.spec` A1. 실제 교정 `~/.bake/sgp-981-app/corrections/2026-10-22-enum-kind.md`. 같은 저장소의 worktree도 같은 키(`hooks.spec`, D30) |
+| A1 `/bake-note` → §7 파일 하나, 비밀값 가림 | 충족 | `cli.spec` A1. 실제 교정 `~/.bake/<project>/corrections/` 아래 enum `Kind` 교정. 같은 저장소의 worktree도 같은 키(`hooks.spec`, D30) |
 | A2 서브에이전트 종료 → `runs.jsonl` 한 줄 | 충족 | `hooks.spec`. 실제 실행의 `runs.jsonl`. Claude Code 옆 에이전트(빈 `agent_type`)는 건너뜀 |
-| A3 bake 없이 연 세션은 흔적 없음 | 충족 | hook은 플러그인이 켜진 세션에서만 돈다. Desktop 설치는 gitignore된 `settings.local.json`만 쓴다. 실제 retro 세션 뒤 sgp-981-app `git status`가 비어 있었다 |
+| A3 bake 없이 연 세션은 흔적 없음 | 충족 | hook은 플러그인이 켜진 세션에서만 돈다. Desktop 설치는 gitignore된 `settings.local.json`만 쓴다. 실제 retro 세션 뒤 팀 프로젝트 `git status`가 비어 있었다 |
 | A4 `$BAKE_HOME` 쓰기 불가·node 없음 → 막지 않음 | 충족 | `hooks.spec`. 무인 guard만 일부러 fail closed |
-| A5 `/bake-retro` 지목 → 제안, 내 층만 반영, 프로젝트 층은 draft PR | 충족 | `retro.spec`. 실제 retro(sgp-981-app): observer(`bake-observer`, 도구 `SendMessage`만)가 제안 2건을 냈고 validate를 통과했다. p2(§Naming 수정)를 승인하자 `wt new`로 `.worktrees/feat-jh-proposal-p2`가 생기고 `docs/CODING_STANDARDS.md`만 바뀌었다. bake 저장소에는 아무것도 들어가지 않았다. 사용자 승인 뒤 `bake retro propose-finish`가 push gate를 거쳐 push하고 draft PR(monolith-rnd/sgp-981-app#68, base `sprint`, 파일 1개)을 열었고, 교정을 `promoted`로 표시했다 |
+| A5 `/bake-retro` 지목 → 제안, 내 층만 반영, 프로젝트 층은 draft PR | 충족 | `retro.spec`. 실제 retro(팀 프로젝트): observer(`bake-observer`, 도구 `SendMessage`만)가 제안 2건을 냈고 validate를 통과했다. p2(§Naming 수정)를 승인하자 `wt new`로 `.worktrees/feat-jh-proposal-p2`가 생기고 `docs/CODING_STANDARDS.md`만 바뀌었다. bake 저장소에는 아무것도 들어가지 않았다. 사용자 승인 뒤 `bake retro propose-finish`가 push gate를 거쳐 push하고 draft PR(팀 프로젝트#68, base `sprint`, 파일 1개)을 열었고, 교정을 `promoted`로 표시했다 |
 | A6 ship 단계가 pane에서 순서대로 | 충족 | 실제 ship 설계 먼저 실행(`wt new` worktree `feat-jh-bake-a6-enum-type-lint`, bake로 연 대화형 세션): pane이 specifier → `⏸ Spec review WAITING ON YOU` → 답 뒤 `✓ Spec review done`, `▶ Task breakdown now (tasker)` → implementer → `tools/verify.sh` → `▶ Code review now (reviewer)` 순서로 옮겨 갔고 경로 `[Design-first]`를 표시했다(터미널 표면). Desktop: 세션을 Desktop 창 split view에 띄우자 실제 표면이 pane을 Svg로 그렸다(`$BAKE_HOME/render.log`: `surface: desktop`, `kind: svg`, `route: design-first`, 16:32:04). 창에 붙지 않았을 때는 `no-surface`로 그리지 않았다. `ship-adapter.spec`, mod 테스트(Desktop·터미널) |
 | A7 core에 프로젝트 이름 없음, adapter 없이도 `/bake-note` | 충족 | `bake check-core`(evals/와 기준 브랜치 이름 포함), `retro.spec`, `cli.spec` |
 | A8 지목 안 된 1건 non-blocker에 제안 없음 | 충족 | `retro.spec`, `gate-retro-metrics.spec` |
@@ -42,7 +42,7 @@
 
 ## 후속(팀 저장소)
 
-- A5 draft PR monolith-rnd/sgp-981-app#68은 `sprint`에 squash merge됐다(`c1cfec92`).
+- A5 draft PR(팀 저장소)은 `sprint`에 squash merge됐다(`c1cfec92`).
 - A6 실행이 만든 arch lint 커밋은 #68 위에 쌓은 #69로 올렸는데, #69가 base `feat/jh/proposal-p2`로 merge되어 `sprint`에 닿지 않았다.
   사용자 지시로 `sprint`에 직접 cherry-pick해 push했다(`ac301041`, 트리는 merge된 #69와 같음). `tools/verify.sh`, `dart test`,
   `check_arch_lints.sh --all` 통과.

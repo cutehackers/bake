@@ -77,7 +77,7 @@ test('pushes: never forced, deleting, bulk, or to the base or a protected branch
   const ctx = { protected: ['sprint', 'main', 'release/*'], inside: () => true }
   const ok = (c: string) => assert.equal(isAllowed(A, 'Bash', { command: c }, ctx), true, c)
   const no = (c: string) => assert.equal(isAllowed(A, 'Bash', { command: c }, ctx), false, c)
-  ok('git push -u origin feat/jh/x:feat/jh/x')
+  ok('git push -u origin feat/me/x:feat/me/x')
   no('git push -u origin HEAD:sprint')
   no('git push -u origin feat:main')
   no('git push -u origin --force feat:feat')

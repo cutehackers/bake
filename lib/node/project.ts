@@ -4,13 +4,14 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../adapter.ts'
 import type { Adapter } from '../types.ts'
-import { BAKE_ROOT, projectDirs } from './home.ts'
+import { bakeHome, projectDirs } from './home.ts'
 import type { ProjectDirs } from './home.ts'
 import { listFiles, readJson } from './fsx.ts'
 import { mainWorktree, remoteUrl, topLevel } from './git.ts'
 
+// Adapters are the person's data, not plugin code: the plugin folder is replaced on every update (D43).
 export function adaptersDir(): string {
-  return process.env.BAKE_ADAPTERS_DIR ? path.resolve(process.env.BAKE_ADAPTERS_DIR) : path.join(BAKE_ROOT, 'adapters')
+  return process.env.BAKE_ADAPTERS_DIR ? path.resolve(process.env.BAKE_ADAPTERS_DIR) : path.join(bakeHome(), 'adapters')
 }
 
 export interface LoadedAdapter {

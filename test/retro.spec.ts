@@ -35,8 +35,9 @@ function clone() {
   g(repo, 'add', '.')
   g(repo, 'commit', '-qm', 'init')
   g(repo, 'push', '-q', 'origin', 'main')
+  fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
   fs.writeFileSync(
-    path.join(bake, 'adapters', 'app.json'),
+    path.join(home, 'adapters', 'app.json'),
     JSON.stringify({ project: 'app', match: { remote: bare }, status: 'approved', stage_map: [], graph: { nodes: [{ id: 'intake', label: 'Intake' }], routes: [] }, git: { base: 'main', allowed_remotes: ['origin'], sensitive_paths: [] }, project_layer: { proposal_paths: ['docs/STANDARDS.md'] } }, null, 2),
   )
   g(bake, 'add', '.')
@@ -136,7 +137,9 @@ test('gates: accept writes auto_approve and commits; floor kinds refused; check 
   assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'auto')
   assert.equal(c.run(['gates', 'check', 'spec-review', '--boundary']).stdout.trim(), 'ask')
   assert.notEqual(c.run(['gates', 'accept', 'push-gate']).status, 0)
-  assert.match(c.g(c.bake, 'log', '-1', '--format=%s').stdout, /auto-approve slice/)
+  // The adapter is data in $BAKE_HOME (D43): changed there, nothing committed to the bake repo.
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(c.home, 'adapters', 'app.json'), 'utf8')).gates.auto_approve, ['slice'])
+  assert.doesNotMatch(c.g(c.bake, 'log', '-1', '--format=%s').stdout, /auto-approve/)
   c.run(['gates', 'revert', 'slice'])
   assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'ask')
 })

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
-function sandbox(remote = 'git@github.com:monolith-rnd/sgp-981-app.git') {
+function sandbox(remote = 'git@github.com:acme/team-app.git') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-hooks-'))
   const home = path.join(dir, 'home')
   const repo = path.join(dir, 'repo')
@@ -20,6 +20,9 @@ function sandbox(remote = 'git@github.com:monolith-rnd/sgp-981-app.git') {
   fs.writeFileSync(path.join(repo, 'a.txt'), 'a')
   g('add', '.')
   g('commit', '-qm', 'init')
+  // Adapters live in $BAKE_HOME/adapters (D43).
+  fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
+  fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'adapters', 'team-app.json'), path.join(home, 'adapters', 'team-app.json'))
   return { dir, home, repo, git: g }
 }
 
@@ -37,7 +40,7 @@ test('stage.prompt + stage.detect write state for the adapter project, and gates
   const env = { BAKE_HOME: s.home }
   const base = { session_id: 'S1', cwd: s.repo }
   assert.equal(hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/ship 결제' }, env).code, 0)
-  const stateFile = path.join(s.home, 'sgp-981-app', 'state', 'S1.json')
+  const stateFile = path.join(s.home, 'team-app', 'state', 'S1.json')
   assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).stage, 'intake')
   hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'specifier' }, tool_use_id: 't1' }, env)
   hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Spec?', options: [{ label: 'Approve (Recommended)' }, { label: 'No' }] }] }, tool_use_id: 'q1' }, env)
@@ -47,7 +50,7 @@ test('stage.prompt + stage.detect write state for the adapter project, and gates
   hook('stage-detect', { ...base, hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Spec?', options: [{ label: 'Approve (Recommended)' }, { label: 'No' }] }], answers: { 'Spec?': 'Approve (Recommended)' } }, tool_use_id: 'q1' }, env)
   st = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
   assert.equal(st.waiting, false)
-  const gates = fs.readFileSync(path.join(s.home, 'sgp-981-app', 'gates.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  const gates = fs.readFileSync(path.join(s.home, 'team-app', 'gates.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   assert.equal(gates.length, 1)
   assert.equal(gates[0].kind, 'spec-review')
   assert.equal(gates[0].answer, 'Approve (Recommended)')
@@ -58,7 +61,7 @@ test('stage.prompt + stage.detect write state for the adapter project, and gates
   const wt = path.join(s.dir, 'wt')
   s.git('worktree', 'add', '-q', wt, '-b', 'feat')
   hook('stage-prompt', { session_id: 'S2', cwd: wt, hook_event_name: 'UserPromptSubmit', prompt: '/ship' }, env)
-  assert.ok(fs.existsSync(path.join(s.home, 'sgp-981-app', 'state', 'S2.json')))
+  assert.ok(fs.existsSync(path.join(s.home, 'team-app', 'state', 'S2.json')))
 })
 
 test('a project with no adapter uses the repo name key and the /bake map', () => {
@@ -72,7 +75,7 @@ test('run.record: one line with agent_type; empty agent_type skipped (A2)', () =
   const env = { BAKE_HOME: s.home }
   hook('run-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: '', agent_id: 'x' }, env)
   hook('run-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: 'implementer', agent_id: 'a1' }, env)
-  const lines = fs.readFileSync(path.join(s.home, 'sgp-981-app', 'runs.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  const lines = fs.readFileSync(path.join(s.home, 'team-app', 'runs.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   assert.equal(lines.length, 1)
   assert.equal(lines[0].agent_type, 'implementer')
   assert.equal(lines[0].branch !== undefined, true)
@@ -96,17 +99,17 @@ test('review.record: verdict from SubagentHandback on a clean tree; dirty tree r
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: s.repo, encoding: 'utf8' }).stdout.trim()
   const handback = { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_type: 'bake:bake-reviewer', agent_id: 'r1', tool_input: { message: '요약\n판정: Ready to merge\n민감 변경: 없음' } }
   hook('review-record', handback, env)
-  const rec = JSON.parse(fs.readFileSync(path.join(s.home, 'sgp-981-app', 'reviews', sha), 'utf8'))
+  const rec = JSON.parse(fs.readFileSync(path.join(s.home, 'team-app', 'reviews', sha), 'utf8'))
   assert.equal(rec.ready, true)
   fs.writeFileSync(path.join(s.repo, 'a.txt'), 'dirty')
   hook('review-record', { ...handback, hook_event_name: 'SubagentStop', last_assistant_message: '판정: Ready to merge' }, env)
-  assert.equal(fs.existsSync(path.join(s.home, 'sgp-981-app', 'reviews', sha)), false)
-  const deny = hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `echo x > ${s.home}/sgp-981-app/reviews/${sha}` } }, env)
+  assert.equal(fs.existsSync(path.join(s.home, 'team-app', 'reviews', sha)), false)
+  const deny = hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `echo x > ${s.home}/team-app/reviews/${sha}` } }, env)
   assert.match(deny.out, /"permissionDecision":"deny"/)
   // Another agent's handback is ignored.
   fs.writeFileSync(path.join(s.repo, 'a.txt'), 'a')
   hook('review-record', { ...handback, agent_type: 'reviewer' }, env)
-  assert.equal(fs.existsSync(path.join(s.home, 'sgp-981-app', 'reviews', sha)), false)
+  assert.equal(fs.existsSync(path.join(s.home, 'team-app', 'reviews', sha)), false)
 })
 
 function taskEnv(s: ReturnType<typeof sandbox>, project: string) {
@@ -141,7 +144,7 @@ test('headless.guard: /bake gate -> inbox gate + asked + stop; then every call d
 
 test('headless.guard: project skill question and tools outside the list -> interactive (D26, D31)', () => {
   const s = sandbox()
-  const { env, events } = taskEnv(s, 'sgp-981-app')
+  const { env, events } = taskEnv(s, 'team-app')
   const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse' }
   assert.equal(hook('headless-guard', { ...base, tool_name: 'Bash', tool_input: { command: 'git status --short && flutter test' } }, env).out, '')
   const bad = hook('headless-guard', { ...base, tool_name: 'Bash', tool_input: { command: 'git status && curl http://x' } }, env)
@@ -160,10 +163,10 @@ test('read.log: observer reads are logged; holdout denied (A18)', () => {
   const s = sandbox()
   const env = { BAKE_HOME: s.home }
   const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', agent_type: 'bake:observer' }
-  assert.equal(hook('read-log', { ...base, tool_name: 'Read', tool_input: { file_path: `${s.home}/sgp-981-app/corrections/a.md` } }, env).out, '')
-  const d = hook('read-log', { ...base, tool_name: 'Read', tool_input: { file_path: `${s.home}/sgp-981-app/holdout/case/prompt.md` } }, env)
+  assert.equal(hook('read-log', { ...base, tool_name: 'Read', tool_input: { file_path: `${s.home}/team-app/corrections/a.md` } }, env).out, '')
+  const d = hook('read-log', { ...base, tool_name: 'Read', tool_input: { file_path: `${s.home}/team-app/holdout/case/prompt.md` } }, env)
   assert.match(d.out, /deny/)
-  const reads = fs.readFileSync(path.join(s.home, 'sgp-981-app', 'reads.jsonl'), 'utf8').trim().split('\n')
+  const reads = fs.readFileSync(path.join(s.home, 'team-app', 'reads.jsonl'), 'utf8').trim().split('\n')
   assert.equal(reads.length, 2)
   assert.equal(hook('read-log', { ...base, agent_type: 'implementer', tool_name: 'Read', tool_input: { file_path: 'holdout/x' } }, env).out, '')
 })
@@ -171,7 +174,7 @@ test('read.log: observer reads are logged; holdout denied (A18)', () => {
 test('retro.remind: once a day after enough open corrections', () => {
   const s = sandbox()
   const env = { BAKE_HOME: s.home }
-  const dir = path.join(s.home, 'sgp-981-app', 'corrections')
+  const dir = path.join(s.home, 'team-app', 'corrections')
   fs.mkdirSync(dir, { recursive: true })
   for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(dir, `2026-10-2${i}-c${i}.md`), `---\nid: c${i}\nstatus: open\nseverity: minor\nrefs: []\n---\nproduced: a\ncorrected_to: b\nreason: c\n`)
   const r = hook('retro-remind', { session_id: 'S', cwd: s.repo, hook_event_name: 'Stop' }, env)
@@ -181,7 +184,7 @@ test('retro.remind: once a day after enough open corrections', () => {
 
 test('guard fails closed: unwritable BAKE_HOME or garbage input stops the session (review 6)', () => {
   const s = sandbox()
-  const env = { BAKE_HEADLESS: '1', BAKE_TASK_ID: 'T', BAKE_PROJECT: 'sgp-981-app' }
+  const env = { BAKE_HEADLESS: '1', BAKE_TASK_ID: 'T', BAKE_PROJECT: 'team-app' }
   const r1 = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {} }, { ...env, BAKE_HOME: '/dev/null/x' })
   assert.equal(JSON.parse(r1.out).continue, false)
   const r2 = spawnSync('node', [path.join(ROOT, 'hooks', 'headless-guard.ts')], { input: 'garbage', encoding: 'utf8', env: { ...process.env, ...env, BAKE_HOME: s.home } })
@@ -201,7 +204,7 @@ test('guard: an unattended run cannot write bake data or code (D10)', () => {
 test('data write guard covers verify records and answers in any session', () => {
   const s = sandbox()
   for (const d of ['verify/abc.json', 'answers/x.json', 'inbox/y.json']) {
-    const r = hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: `${s.home}/sgp-981-app/${d}` } }, { BAKE_HOME: s.home })
+    const r = hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: `${s.home}/team-app/${d}` } }, { BAKE_HOME: s.home })
     assert.match(r.out, /deny/, d)
   }
 })
@@ -214,7 +217,7 @@ test('review.record: three Changes-required rounds on a branch -> one blocking i
     s.git('commit', '-qam', `r${i}`)
     hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: 'bake:bake-reviewer', last_assistant_message: '판정: Changes required\n민감 변경: 없음' }, env)
   }
-  const items = fs.readdirSync(path.join(s.home, 'sgp-981-app', 'inbox'))
+  const items = fs.readdirSync(path.join(s.home, 'team-app', 'inbox'))
   assert.equal(items.length, 1)
   assert.match(items[0], /^rework-/)
 })

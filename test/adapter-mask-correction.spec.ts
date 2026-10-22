@@ -5,22 +5,22 @@ import { maskSecrets, stripCode, sanitize, CODE_OMITTED } from '../lib/mask.ts'
 import { buildCorrection, parseCorrection, serializeCorrection, slugify } from '../lib/correction.ts'
 
 test('normalizeRemote handles ssh and https', () => {
-  assert.equal(normalizeRemote('git@github.com:monolith-rnd/sgp-981-app.git'), 'github.com/monolith-rnd/sgp-981-app')
-  assert.equal(normalizeRemote('https://github.com/monolith-rnd/sgp-981-app'), 'github.com/monolith-rnd/sgp-981-app')
+  assert.equal(normalizeRemote('git@github.com:acme/team-app.git'), 'github.com/acme/team-app')
+  assert.equal(normalizeRemote('https://github.com/acme/team-app'), 'github.com/acme/team-app')
   assert.equal(normalizeRemote('ssh://git@host:2222/a/b.git'), 'host:2222/a/b')
 })
 
 test('remoteMatches with glob', () => {
-  assert.ok(remoteMatches('github.com/monolith-rnd/sgp-981-app', 'git@github.com:monolith-rnd/sgp-981-app.git'))
-  assert.ok(remoteMatches('*/sgp-981-app', 'https://github.com/x/sgp-981-app.git'))
-  assert.ok(!remoteMatches('*/other', 'git@github.com:x/sgp-981-app.git'))
+  assert.ok(remoteMatches('github.com/acme/team-app', 'git@github.com:acme/team-app.git'))
+  assert.ok(remoteMatches('*/team-app', 'https://github.com/x/team-app.git'))
+  assert.ok(!remoteMatches('*/other', 'git@github.com:x/team-app.git'))
 })
 
 test('project key: adapter, then remote repo name, then main worktree folder (D30)', () => {
-  const a = { ...builtinAdapter('sgp-981-app'), match: { remote: '*/sgp-981-app' } }
-  const ctx = { remote: 'git@github.com:x/sgp-981-app.git', mainWorktree: '/w/sgp-981-app' }
+  const a = { ...builtinAdapter('team-app'), match: { remote: '*/team-app' } }
+  const ctx = { remote: 'git@github.com:x/team-app.git', mainWorktree: '/w/team-app' }
   assert.equal(selectAdapter([a], ctx), a)
-  assert.equal(projectKey(a, ctx), 'sgp-981-app')
+  assert.equal(projectKey(a, ctx), 'team-app')
   assert.equal(projectKey(null, { remote: 'git@github.com:x/other-repo.git', mainWorktree: '/w/x' }), 'other-repo')
   assert.equal(projectKey(null, { remote: null, mainWorktree: '/w/my proj/' }), 'my-proj')
   // A feature worktree resolves to the same key because mainWorktree is the common dir's parent.
@@ -87,7 +87,7 @@ test('buildCorrection validates, sanitizes, and round-trips', () => {
   const now = new Date('2026-10-21T09:00:00Z')
   const r = buildCorrection(
     {
-      project: 'sgp-981-app',
+      project: 'team-app',
       stage: 'implement',
       target: 'implementer',
       basis: 'docs/CODING_STANDARDS.md §Naming at abc1234',
@@ -128,4 +128,23 @@ test('multi-line body round-trips', () => {
 test('adapters may not carry path-scoped Edit/Write rules for unattended runs (D41)', () => {
   const a = { ...builtinAdapter('p'), headless: { allowed_tools: ['Read', 'Edit(src/**)'] } }
   assert.ok(validateAdapter(a).some((e) => e.path === 'headless.allowed_tools[1]'))
+})
+
+test('D43: adapters live in $BAKE_HOME/adapters, never in the plugin folder; BAKE_ADAPTERS_DIR overrides', async () => {
+  const { adaptersDir } = await import('../lib/node/project.ts')
+  const { BAKE_ROOT } = await import('../lib/node/home.ts')
+  const saved = { home: process.env.BAKE_HOME, dir: process.env.BAKE_ADAPTERS_DIR }
+  try {
+    delete process.env.BAKE_ADAPTERS_DIR
+    process.env.BAKE_HOME = '/tmp/bake-d43-home'
+    assert.equal(adaptersDir(), '/tmp/bake-d43-home/adapters')
+    assert.ok(!adaptersDir().startsWith(BAKE_ROOT))
+    process.env.BAKE_ADAPTERS_DIR = '/tmp/bake-d43-adapters'
+    assert.equal(adaptersDir(), '/tmp/bake-d43-adapters')
+  } finally {
+    if (saved.home === undefined) delete process.env.BAKE_HOME
+    else process.env.BAKE_HOME = saved.home
+    if (saved.dir === undefined) delete process.env.BAKE_ADAPTERS_DIR
+    else process.env.BAKE_ADAPTERS_DIR = saved.dir
+  }
 })

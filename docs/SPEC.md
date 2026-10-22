@@ -10,20 +10,20 @@
 
 ### 문제
 
-sgp-981-app의 `ship` 스킬은 Warp가 말하는 software factory의 직선 구간을 거의 그대로 갖췄다.
+팀 프로젝트의 `ship` 스킬은 Warp가 말하는 software factory의 직선 구간을 거의 그대로 갖췄다.
 입력, 분류, spec, 작업 분할, 구현, 검증, 리뷰, 인계까지다. 그런데 이 공장에는 세 가지 문제가 있다.
 
 1. **교정이 다음 실행에 남지 않는다.** 사람이 에이전트를 고쳐도 그 교정은 대화나 개인 메모리에만 남는다.
 2. **사람이 병목이다.** 혼자 일하는데 gate마다 즉시 답해야 작업이 진행되고, 지금 어느 단계인지는 대화를 거슬러 읽어야 안다.
-3. **팀 스킬에 묶여 있다.** ship은 sgp-981-app의 도구와 규칙에 맞춰져 있어 다른 프로젝트에서는 쓸 수 없고,
+3. **팀 스킬에 묶여 있다.** ship은 팀 프로젝트의 도구와 규칙에 맞춰져 있어 다른 프로젝트에서는 쓸 수 없고,
    개인이 workflow를 실험하려면 팀 스킬을 고쳐야 한다.
 
 증거:
 
 - [확인] 사용자 메모리(`enum-suffix-type-not-kind.md`)는 "enum 접미사는 `Type`, `Kind` 금지"다.
-  그런데 sgp-981-app `docs/CODING_STANDARDS.md` §Naming은 `Kind`/`Reason`/`Type`을 모두 허용한다.
+  그런데 팀 프로젝트 `docs/CODING_STANDARDS.md` §Naming은 `Kind`/`Reason`/`Type`을 모두 허용한다.
   교정이 개인 메모리에만 있어서 팀 표준, lint, Codex, 다른 세션은 배우지 못했다.
-- [확인] sgp-981-app `docs/design/specs/2026-10-19-agent-harness-eval-ko.md`는 하네스를 9차까지 평가하고 고쳤다.
+- [확인] 팀 프로젝트의 하네스 평가 spec은 하네스를 9차까지 평가하고 고쳤다.
   사람이 손으로 돌린 skill loop다. 그 도구는 `/HOME/workspace/harness-eval/`에 git 없이 남아 있다.
 
 ### 의도
@@ -55,7 +55,7 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
 |---|---|---|
 | Warp, Zach Lloyd "Software Engineering Is Becoming Factory Engineering" [외부: ai.engineer 발표 페이지] | 사람은 의도·위험·제품 판단에만. 분류 → spec → 구현 → 리뷰 → 검증 → 모니터링 → 다시 입력. observer가 사람의 교정으로 skill을 고침 | 전체 흐름, skill loop, 사람 시간·토큰 시간 지표 |
 | StrongDM Software Factory [외부: simonwillison.net 2026-02-07] | 구현 에이전트가 보지 못하는 holdout scenario, 확률적 satisfaction | 작성자와 채점자 분리(회귀 사례, holdout) |
-| ship (sgp-981-app) [확인 `.claude/skills/ship/SKILL.md`] | 사례별 경로, gate, wave, 디스크에 남는 상태, ADR | 실행 단위로 그대로 위임 |
+| ship (팀 프로젝트) [확인 `.claude/skills/ship/SKILL.md`] | 사례별 경로, gate, wave, 디스크에 남는 상태, ADR | 실행 단위로 그대로 위임 |
 
 ## 4. Architecture (구조)
 
@@ -116,7 +116,6 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     .claude-plugin/plugin.json       plugin manifest; version is what users update to (D42)
     .claude-plugin/marketplace.json  marketplace `bake` with this one plugin (D42)
     skills/  agents/  hooks/
-    adapters/<project>.json          how bake drives one project (schema: 4.9)
     lib/*.ts                         pure modules, imported by hooks, bin and the mod:
                                      stage.ts (event -> stage), adapter, render, status (§8.1),
                                      pushgate, mask, correction, retro, gates, metrics, headless
@@ -129,6 +128,7 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     docs/SPEC.md
 
   $BAKE_HOME/                        data (never committed, never project code: D32)
+    adapters/<project>.json          how bake drives one project (schema: 4.9, D43)
     .wake                            file run-task touches on exit;
                                      every project's agent watches it
     launch.lock                      held by tick while counting and launching
@@ -182,8 +182,8 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
             +--------------------------+--------------------------+
             |                          |                          |
   +---------+----------+    +----------+---------+    +-----------+--------+
-  | adapters/sgp-981-  |    | adapters/<other>   |    | no adapter         |
-  | app.json           |    | .json              |    | (fallback)         |
+  | adapters/team-app  |    | adapters/<other>   |    | no adapter         |
+  | .json              |    | .json              |    | (fallback)         |
   | skill: ship        |    | skill: <its own>   |    | skill: /bake       |
   | stage_map, graph   |    | stage_map, graph   |    | built-in graph     |
   | verify, git, limits|    | verify, git, limits|    | ledger still works |
@@ -215,7 +215,7 @@ Pipeline:
 Example render (ship, design-first route, spec-review gate open; labels come from the adapter graph):
 
 ```
-  bake | sgp-981-app | route: design-first
+  bake | team-app | route: design-first
                      Intake            done
                        |
                      Triage            done
@@ -310,7 +310,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `git.protected` | 커밋·push하지 않을 브랜치 패턴. 없으면 main·master·develop·production·release/*. `git.base`는 늘 포함 | F1 |
 | `git.allowed_remotes` | push할 수 있는 remote(D19) | F1 |
 | `git.sensitive_paths` | push gate가 막는 경로 패턴(D19) | F1 |
-| `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령. `{branch}`, `{slug}`, `{path}`, `{task}`를 채운다(sgp-981-app은 `wt new {slug}`). 없으면 저장소 옆 `<repo>.bake-worktrees/<task>`에 `git worktree add` | F1 |
+| `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령. `{branch}`, `{slug}`, `{path}`, `{task}`를 채운다(예: `wt new {slug}`). 없으면 저장소 옆 `<repo>.bake-worktrees/<task>`에 `git worktree add` | F1 |
 | `worktree.branch` | `worktree.create`가 브랜치 이름을 스스로 정할 때 그 이름의 틀(예: `feat/jh/{slug}`). bake는 실제 브랜치를 `tasks/<task-id>/worktree.json`에 남긴다 | F1 |
 | `headless.allowed_tools` | 무인 실행에서 허용할 도구 목록(D31). core의 읽기 전용 명령 집합과 meta 도구(D38)가 늘 더해진다. Edit·Write는 worktree와 specs 폴더로 좁혀진다(D41) | F1 |
 | `headless.allowed_domains` | 무인 실행의 sandbox 안 명령이 닿을 수 있는 호스트(D41). 없으면 없음 | F1 |
@@ -338,20 +338,20 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D11 | 이름 짓기 | 교정을 기록하는 스킬은 `/bake-note`, 회고는 `/bake-retro`, 기본 workflow는 `/bake`다. hook은 `<area>.<action>`으로 부른다 | 한 개념에 한 용어 |
 | D12 | 첫 이정표 | 실제 교정 한 건(enum `Kind`)을 기록부터 승격까지 끝까지 돌린다. F0 전체와 F2 최소판(§11)이다 [결정] | 루프를 작게라도 한 번 닫아야 설계가 맞는지 안다 |
 | D13 | `harness-eval` 도구 | 가져오지 않고 그대로 둔다. bake는 필요한 기능을 새로 만든다 [결정] | `harness-eval`은 끝난 평가의 기록으로 남긴다 |
-| D14 | 범용성 | core는 프로젝트를 모른다. 프로젝트마다 다른 것은 `adapters/<project>.json` 하나에만 둔다(필드는 §4.9). adapter가 없으면 `/bake`의 내장 그래프를 쓰고, 교정 기록과 skill loop는 그대로 동작한다. sgp-981-app adapter의 F0 필드(`project`, `match.remote`, `status`, `skill`, `stage_map`, `graph`)는 F0에 만든다 [결정: 범용 요구] [리뷰: F0 adapter] | 다른 프로젝트에 붙일 때 파일 하나만 쓰면 된다. hook이 읽어야 하므로 JSON이다. 단계 판별과 pane은 대응표와 그래프가 있어야 동작하므로 그 필드는 F0에 필요하다 |
+| D14 | 범용성 | core는 프로젝트를 모른다. 프로젝트마다 다른 것은 adapter 파일 하나에만 둔다(필드는 §4.9, 위치는 D43). adapter가 없으면 `/bake`의 내장 그래프를 쓰고, 교정 기록과 skill loop는 그대로 동작한다. 팀 프로젝트 adapter의 F0 필드(`project`, `match.remote`, `status`, `skill`, `stage_map`, `graph`)는 F0에 만든다 [결정: 범용 요구] [리뷰: F0 adapter] | 다른 프로젝트에 붙일 때 파일 하나만 쓰면 된다. hook이 읽어야 하므로 JSON이다. 단계 판별과 pane은 대응표와 그래프가 있어야 동작하므로 그 필드는 F0에 필요하다 |
 | D15 | 단계 판별 | 팀 스킬을 고치지 않는다. hook이 도구 이벤트(어떤 스킬·서브에이전트·명령이 불렸는지)와 사용자 프롬프트의 슬래시 명령을 보고 adapter `stage_map`으로 단계를 추정한다 | 스킬이 단계를 직접 알리게 하려면 ship을 고쳐야 한다(D2 위반) |
 | D16 | 단계 표시 | 한 줄짜리 상태 줄이 아니라 **workflow 다이어그램 위에 현재 위치를 표시**한다. 다이어그램은 bake 플러그인이 함께 싣는 **Claude Code mod의 pane**에 그린다. 자기 세션 보기는 타이머 없이, 자기 세션 이벤트(`session.start`, `tool.call`, `turn.complete`)를 받았을 때만 단계를 다시 계산하고 **단계가 바뀌었을 때만** `$.ui.invalidate`로 다시 그린다. factory floor 보기(D27)만 예외다 [결정: 다이어그램 방식, 이벤트 기반 갱신. 사용자 제안: mod] [외부: code.claude.com/docs/en/plugins/mods] | 대화 옆에 바로 보이고 따로 띄울 프로그램이나 서버가 없다. mod는 플러그인의 일부라 D6의 `--plugin-dir` 하나로 함께 켜진다. 자기 세션 안에서 돌아서 어느 세션을 그릴지 헷갈리지 않는다 |
 | D18 | 단계 판별 위치 | 이벤트를 단계로 바꾸는 규칙은 TS 모듈 하나(`lib/stage.ts`)에만 둔다. hook(`node`로 실행)은 이 모듈로 판별해 상태 파일에 쓰고, mod는 같은 모듈로 자기 세션 이벤트를 판별해 그린다. 자기 세션 보기에서 mod는 상태 파일을 읽지 않는다 | mod hook은 `claude -p`, Agent SDK, 클라우드 세션에서도 돌지만, 그리지는 못한다 [외부: mods overview "Where mods run"] [확인 spike, `claude -p`에서 `isInteractive: false`로 mod 이벤트 수신, 2.1.307]. 그래서 무인 실행에서 mod가 할 수 있는 일은 상태 기록뿐이고, 그 일은 hook에 둔다. 상태 파일을 쓰는 쪽을 하나로 두고(D20), 임시 파일에 쓴 뒤 이름을 바꿔 교체하는 규칙(§8)을 지키기 위해서다. mod의 `$.fs.write`는 원자적이지 않다 [외부: mods reference]. mod는 무인 실행에서도 돌지만 상태 파일을 쓰지 않는다. 자기 세션 보기가 상태 파일을 읽지 않으므로 hook과 mod의 실행 순서에 기대지 않는다. `node`는 이 PC에 있다 [확인 `node --version` v26.10.0] |
-| D19 | 커밋·push·PR | 기본값은 자동이다. 검증을 통과하면 기능 브랜치에 커밋하고 push한 뒤 PR을 연다 [결정: 사람이 병목이 되지 않게]. 기계 방어선: (1) 기본 브랜치와 보호 브랜치(adapter `git.base`와 `git.protected`, 없으면 core 기본값 main·master·develop·production·release/*)에는 커밋하지 않고, 병합하지 않고, force push하지 않는다. 무인 실행의 push는 `headless.guard`가 모양까지 검사한다: force, `+` refspec, 삭제, 일괄 push, 기준·보호 브랜치로의 push는 막는다(D38). (2) push 전에 범위 안 모든 커밋을 검사하는 push gate를 돌린다. 비밀값 패턴은 bake core가, 민감 경로는 adapter `git.sensitive_paths`가 정한다. 걸리면 그 작업만 inbox로 보내고 나머지는 계속 간다. (3) PR은 `reviews/<HEAD sha>`에 `bake-reviewer` 통과 기록이 있어야 연다. 기록은 `review.record` hook만 쓴다. hook은 `SubagentStop` 입력의 `last_assistant_message`에서 `판정:` 줄을 읽는다 [외부: hooks 문서] (sgp-981-app `record-review.sh`와 같은 방식 [확인 `.claude/hooks/record-review.sh`]). (4) push할 remote는 `git.allowed_remotes`에 있어야 한다. (5) 검증이 약하면 push하지 않는다(D25). 프로젝트 스킬(ship)이 자기 규칙으로 커밋·push하면 그 규칙을 따른다 | 사람의 판단을 단계마다가 아니라 PR 병합 한 곳으로 모은다. sgp-981-app이 `ADR-20261021-007`로 같은 모델을 쓰고 있다. 그 push gate의 비밀값 **패턴**은 프로젝트와 무관해서 가져온다. 제외 경로와 테스트 경로 규칙은 프로젝트에 맞춰져 있어 가져오지 않는다 [확인 `tools/check_push_gate.sh` `secret_findings`]. 검증만으로는 비밀값 유출, 엉뚱한 remote, 범위 이탈을 막지 못한다 |
+| D19 | 커밋·push·PR | 기본값은 자동이다. 검증을 통과하면 기능 브랜치에 커밋하고 push한 뒤 PR을 연다 [결정: 사람이 병목이 되지 않게]. 기계 방어선: (1) 기본 브랜치와 보호 브랜치(adapter `git.base`와 `git.protected`, 없으면 core 기본값 main·master·develop·production·release/*)에는 커밋하지 않고, 병합하지 않고, force push하지 않는다. 무인 실행의 push는 `headless.guard`가 모양까지 검사한다: force, `+` refspec, 삭제, 일괄 push, 기준·보호 브랜치로의 push는 막는다(D38). (2) push 전에 범위 안 모든 커밋을 검사하는 push gate를 돌린다. 비밀값 패턴은 bake core가, 민감 경로는 adapter `git.sensitive_paths`가 정한다. 걸리면 그 작업만 inbox로 보내고 나머지는 계속 간다. (3) PR은 `reviews/<HEAD sha>`에 `bake-reviewer` 통과 기록이 있어야 연다. 기록은 `review.record` hook만 쓴다. hook은 `SubagentStop` 입력의 `last_assistant_message`에서 `판정:` 줄을 읽는다 [외부: hooks 문서] (팀 프로젝트 `record-review.sh`와 같은 방식 [확인 `.claude/hooks/record-review.sh`]). (4) push할 remote는 `git.allowed_remotes`에 있어야 한다. (5) 검증이 약하면 push하지 않는다(D25). 프로젝트 스킬(ship)이 자기 규칙으로 커밋·push하면 그 규칙을 따른다 | 사람의 판단을 단계마다가 아니라 PR 병합 한 곳으로 모은다. 팀 프로젝트가 `ADR-20261021-007`로 같은 모델을 쓰고 있다. 그 push gate의 비밀값 **패턴**은 프로젝트와 무관해서 가져온다. 제외 경로와 테스트 경로 규칙은 프로젝트에 맞춰져 있어 가져오지 않는다 [확인 `tools/check_push_gate.sh` `secret_findings`]. 검증만으로는 비밀값 유출, 엉뚱한 remote, 범위 이탈을 막지 못한다 |
 | D20 | queue와 inbox | F1에 둔다 [결정]. 항목 하나가 파일 하나다(`queue/<task-id>.json`, `inbox/<item-id>.json`). 파일마다 쓰는 쪽은 하나다: 작업 요청(`queue/<task-id>.json`)은 `bake add`가 한 번 쓰고, 작업 상태(`tasks/<task-id>/status.json`)는 `tick`만 쓰고, 작업 이벤트 기록(`tasks/<task-id>/events.jsonl`)에는 실행기, hook, `bake open`, `bake ask`, `bake retry`, `bake handoff`가 한 줄씩 덧붙이기만 하고, inbox 항목은 만든 쪽이 새 파일로 한 번 쓰고, 답은 `bake answer`가 `answers/<item-id>.json`이라는 새 파일로 쓴다 [리뷰]. inbox 항목은 막는 것(gate 질문, push gate 경고, 실패해서 멈춘 작업, 대화형으로 넘길 작업)과 막지 않는 것(병합 대기 PR, 승격 제안, 팀 제안서)으로 나눈다. 막힌 작업은 그 작업만 멈추고 다른 작업은 계속 간다. 병합 대기 PR 항목에는 검증 결과, 리뷰 판정, diff 크기, push gate 결과를 함께 담는다 | 자동 push 뒤 병목은 PR 병합으로 옮겨 간다. 항목마다 파일을 따로 쓰면 동시에 도는 작업끼리 같은 파일을 고치지 않는다 |
 | D21 | F0에서 그릴 화면 | Desktop(`Svg`)을 먼저 그리고, 터미널(`Box`/`Text`)은 F1에 더한다 [결정] | 평소 Desktop에서 일한다. 두 화면은 같은 단계 정보를 쓰므로 터미널은 나중에 더하기 쉽다 |
 | D22 | `/bake` 스킬 범위 | F1에 직행 경로만, F2에 설계 먼저와 조사 먼저 경로를 만든다 [결정] | 첫 이정표는 ship 위에서 돈다. 직행만으로도 adapter가 없는 프로젝트에서 교정 기록과 pane이 동작하는지 확인된다 |
 | D23 | self-improvement 시점 | F3에서 회귀 사례·지표와 함께 붙인다 [결정] | 지표와 holdout 사례 없이 스스로 고치면 개선인지 확인할 수 없다 |
 | D24 | holdout 사례 위치 | `$BAKE_HOME/<project>/holdout/`에 두고, observer 에이전트 정의의 읽기 허용 범위에서 뺀다. 평가 실행기만 읽는다 [결정]. 구현: observer의 도구는 `SendMessage` 하나라 파일을 읽지 못하고, 필요한 교정은 `bake retro prepare`가 프롬프트로 넘긴다. `read.log`가 그래도 읽기를 남기고 holdout 경로를 막는다 [확인 `TodoWrite`만 둔 정의는 도구 0개로 실행이 거부됐다] | bake 저장소에 두면 observer가 코드를 읽다가 사례를 볼 수 있고, 그러면 개선이 사례에만 맞춰진다 |
 | D25 | 검증이 약할 때 | adapter `verify.approved`가 참이고 이번 실행에서 테스트를 1개 이상 실제로 돌렸을 때만 push한다. 아니면 커밋까지만 하고 inbox에 막는 항목으로 올린다 [결정] | 자동 push(D19)의 근거가 검증이다. 처음 보는 프로젝트에서 추론한 검증은 비어 있을 수 있으므로, 검증이 없는 곳에서만 사람이 개입한다 |
-| D26 | 무인 실행 중 gate | 무인 실행(`claude -p`)에서는 `AskUserQuestion`이 답을 받을 수 없다 [확인 sgp-981-app harness eval spec §4]. `/bake`는 무인 실행에서 gate를 만나면 질문을 inbox에 쓰고 세션을 끝낸다. 답이 오면 `tick`이 `bake run-task`로 `claude -p --resume <session>`을 띄워 답을 넘긴다. `tick`은 어떤 `started` 이벤트의 `answer_id`에도 없는 답만 새 답으로 보므로, 같은 답으로 두 번 재개하지 않는다. ship은 무인 실행에서 직행 경로로 판정된 작업만 돌린다. 그래도 ship이 사용자에게 묻는 순간(plan gate, 설계 먼저로의 승격, push gate의 확인 요청)은 올 수 있다. 이 순간은 `headless.guard` hook이 잡는다. 다만 `claude -p`에는 `AskUserQuestion`이 없으므로(§9) 무인 실행의 질문은 `bake ask`로 보낸다: `/bake`면 gate 항목과 `asked`, 프로젝트 스킬이면 "대화형으로 넘김" 항목과 `needs_interactive`를 남기고, 그 뒤 도구 호출은 `headless.guard`가 막는다. 무인 작업 프롬프트와 `/bake` 스킬이 이를 지시한다. `run-task`가 띄운 세션에서만(`BAKE_HEADLESS=1`) 켜지는 이 hook은 `PreToolUse`에서 `AskUserQuestion`을 막고, 질문 내용을 inbox 항목으로 쓰고, 작업 이벤트 기록에 `asked`(`/bake` gate) 또는 `needs_interactive`(ship의 질문)를 덧붙인 뒤 세션을 멈춘다(hook 출력 `continue: false`). 그 뒤로 같은 세션의 도구 호출은 모두 막는다. `tick`은 이 이벤트로 작업 상태를 `waiting` 또는 `interactive`로 계산한다. `waiting`은 `bake answer`의 답으로 재개하고, `interactive`는 "대화형으로 넘김" 항목이 되어 나는 `bake open <task>`로 그 세션을 대화형으로 이어 간다. `bake open`은 `opened` 이벤트를 남기고, 그 뒤로 `tick`은 그 작업을 띄우거나 재개하지 않고 병합 뒤 보관만 한다. 세션의 종료 코드나 모델의 말이 아니라 이 hook이 남긴 이벤트가 판별 근거다 [결정] [리뷰: 판별 신호] | tmux로 화면을 읽어 대신 답하는 방식은 화면 문자열에 기대서 깨지기 쉽다. ship은 고칠 수 없으므로(D2) 묻는 순간을 대화형으로 넘기는 것이 유일하게 안전한 처리다 |
+| D26 | 무인 실행 중 gate | 무인 실행(`claude -p`)에서는 `AskUserQuestion`이 답을 받을 수 없다 [확인 팀 프로젝트 harness eval spec §4]. `/bake`는 무인 실행에서 gate를 만나면 질문을 inbox에 쓰고 세션을 끝낸다. 답이 오면 `tick`이 `bake run-task`로 `claude -p --resume <session>`을 띄워 답을 넘긴다. `tick`은 어떤 `started` 이벤트의 `answer_id`에도 없는 답만 새 답으로 보므로, 같은 답으로 두 번 재개하지 않는다. ship은 무인 실행에서 직행 경로로 판정된 작업만 돌린다. 그래도 ship이 사용자에게 묻는 순간(plan gate, 설계 먼저로의 승격, push gate의 확인 요청)은 올 수 있다. 이 순간은 `headless.guard` hook이 잡는다. 다만 `claude -p`에는 `AskUserQuestion`이 없으므로(§9) 무인 실행의 질문은 `bake ask`로 보낸다: `/bake`면 gate 항목과 `asked`, 프로젝트 스킬이면 "대화형으로 넘김" 항목과 `needs_interactive`를 남기고, 그 뒤 도구 호출은 `headless.guard`가 막는다. 무인 작업 프롬프트와 `/bake` 스킬이 이를 지시한다. `run-task`가 띄운 세션에서만(`BAKE_HEADLESS=1`) 켜지는 이 hook은 `PreToolUse`에서 `AskUserQuestion`을 막고, 질문 내용을 inbox 항목으로 쓰고, 작업 이벤트 기록에 `asked`(`/bake` gate) 또는 `needs_interactive`(ship의 질문)를 덧붙인 뒤 세션을 멈춘다(hook 출력 `continue: false`). 그 뒤로 같은 세션의 도구 호출은 모두 막는다. `tick`은 이 이벤트로 작업 상태를 `waiting` 또는 `interactive`로 계산한다. `waiting`은 `bake answer`의 답으로 재개하고, `interactive`는 "대화형으로 넘김" 항목이 되어 나는 `bake open <task>`로 그 세션을 대화형으로 이어 간다. `bake open`은 `opened` 이벤트를 남기고, 그 뒤로 `tick`은 그 작업을 띄우거나 재개하지 않고 병합 뒤 보관만 한다. 세션의 종료 코드나 모델의 말이 아니라 이 hook이 남긴 이벤트가 판별 근거다 [결정] [리뷰: 판별 신호] | tmux로 화면을 읽어 대신 답하는 방식은 화면 문자열에 기대서 깨지기 쉽다. ship은 고칠 수 없으므로(D2) 묻는 순간을 대화형으로 넘기는 것이 유일하게 안전한 처리다 |
 | D27 | inbox를 보는 곳 | workflow mod pane에 "factory floor" 보기를 더한다. 대기열의 모든 작업 위치와 inbox를 함께 보여 준다. 이 보기는 다른 세션의 상태 파일을 읽어야 하므로, 이 보기가 열려 있는 동안에만 10초 간격으로 `queue/`, `tasks/`, `inbox/`, `state/`의 수정 시각을 보고 바뀐 것이 있을 때만 다시 그린다. 막는 항목이 생겼다는 macOS 알림은 그 항목을 만든 쪽(`headless.guard`, push gate, 작업 실행기, `tick`)이 만든 즉시 보낸다 [결정] [리뷰: 갱신과 알림 경로] | 무인 작업은 내 세션 이벤트를 만들지 않으므로, 자기 세션 이벤트만으로는 factory floor를 갱신할 수 없다. 만든 쪽이 바로 알리면 다음 `tick`을 기다리지 않고, 내가 세션을 열어 두지 않아도 알 수 있다 |
-| D28 | 동시 실행 상한 | 동시 작업 2개, 작업당 시간 상한, 하루 작업 수 상한. 동시 작업 수는 PC 전체의 상한이다. 각 프로젝트의 `tick`은 PC 전체 잠금 `$BAKE_HOME/launch.lock`을 잡은 채로, 모든 프로젝트에서 잡혀 있는 `run.lock`과 `launching` 상태인 작업을 더해 세고, 상한 안이면 `launching`을 기록하고 실행기를 띄운 뒤 잠금을 푼다 [리뷰]. 넘으면 대기열에서 기다린다. adapter `limits`는 그 프로젝트의 값을 더 낮출 수만 있다. 하루 토큰 상한은 `limits.daily_tokens`로 둔다(`claude -p` 결과의 `usage`, §9). core 기본값은 작업당 90분, 하루 10건이고 adapter는 이 값을 낮추기만 한다 [결정] [리뷰: 토큰 대신 시간과 작업 수] [결정 2026-10-22: 토큰 수를 확인해 상한 추가] | 다른 세션과 CPU를 나눠 쓰면 로컬 명령이 느려졌다 [확인 sgp-981-app harness eval spec D9]. 토큰 수는 아직 믿을 만한 출처가 없다 |
+| D28 | 동시 실행 상한 | 동시 작업 2개, 작업당 시간 상한, 하루 작업 수 상한. 동시 작업 수는 PC 전체의 상한이다. 각 프로젝트의 `tick`은 PC 전체 잠금 `$BAKE_HOME/launch.lock`을 잡은 채로, 모든 프로젝트에서 잡혀 있는 `run.lock`과 `launching` 상태인 작업을 더해 세고, 상한 안이면 `launching`을 기록하고 실행기를 띄운 뒤 잠금을 푼다 [리뷰]. 넘으면 대기열에서 기다린다. adapter `limits`는 그 프로젝트의 값을 더 낮출 수만 있다. 하루 토큰 상한은 `limits.daily_tokens`로 둔다(`claude -p` 결과의 `usage`, §9). core 기본값은 작업당 90분, 하루 10건이고 adapter는 이 값을 낮추기만 한다 [결정] [리뷰: 토큰 대신 시간과 작업 수] [결정 2026-10-22: 토큰 수를 확인해 상한 추가] | 다른 세션과 CPU를 나눠 쓰면 로컬 명령이 느려졌다 [확인 팀 프로젝트 harness eval spec D9]. 토큰 수는 아직 믿을 만한 출처가 없다 |
 | D29 | gate 줄이기 | self-improvement(F3)가 gate 종류별로 "추천안을 그대로 고른 비율"을 잰다. 비율이 높으면 그 gate를 자동 승인으로 바꾸자고 제안하고(D10에 따라 사람이 승인), 빠져나간 결함이 늘면 되돌리자고 제안한다. 다음은 자동 승인으로 바꿀 수 없다: PR 병합, push gate 경고, 새 경계나 공개 계약을 정하는 spec gate, 팀 층 제안서 제출 [결정] [리뷰: 하한] | 자동 push로 Handoff 병목을 없애면 다음 병목은 gate다. 하한이 없으면 승인을 거듭하다 사람의 판단이 모두 사라질 수 있다 |
 | D30 | 프로젝트 키 | `<project>`는 adapter의 `project` 값이다. adapter를 고를 때는 `origin` URL을 `match.remote`와 맞춘다. 맞는 adapter가 없으면 `origin` URL의 저장소 이름, `origin`이 없으면 주 worktree(`git rev-parse --git-common-dir`의 상위) 폴더 이름을 쓴다 [리뷰] | 같은 저장소의 worktree(`.worktrees/feat-jh-personal-factory`)가 같은 키로 모여야 A1의 경로가 맞는다 |
 | D31 | 무인 실행 권한 | 무인 실행은 `--permission-mode default`에 adapter `headless.allowed_tools`를 `--allowedTools`로 넘긴다. 권한을 건너뛰는 옵션은 쓰지 않는다. 허용 목록 밖의 도구 호출은 권한 시스템에 맡기지 않고 `headless.guard`가 먼저 잡아, D26과 같은 방식으로 막고 "대화형으로 넘김" 항목과 `needs_interactive` 이벤트를 쓴 뒤 세션을 멈춘다 [리뷰] | 너무 넓게 허용하면 기계 방어선이 무력해지고, 너무 좁으면 커밋·push에서 멈춘다. 막히면 멈추고 넘기는 쪽이 안전하다 |
@@ -367,6 +367,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D40 | 검증·리뷰 기록 | `bake verify`는 adapter의 `verify.command`를 돌리고, `verify.test_count`(없으면 core 패턴)로 실행된 테스트 수를 세어 `verify/<HEAD sha>.json`에 쓴다. D25의 "이번 실행에서 테스트를 1개 이상"은 HEAD에 대한 이 기록으로 판단한다. `handoff`는 그 기록이 adapter의 `verify.command`로, 깨끗한 작업 트리에서 돌았을 때만 받는다. push gate의 범위는 플래그로 받지 않고 기준 브랜치에서 계산한다. `review.record`는 `SubagentStop`의 `last_assistant_message`와 `PreToolUse(SubagentHandback)`의 `message` 둘 다에서 `판정:` 줄을 읽는다 [결정 2026-10-22: 구현] [확인 spike 발견 4: 판정이 `SubagentHandback`에만 있었다] | 커밋 뒤에 다시 검증하지 않으면 기록이 HEAD와 맞지 않는다. 판정이 한쪽에만 와도 PR이 열린다 |
 | D41 | 무인 실행의 경계 | 무인 실행(`run-task`)은 Claude Code sandbox 안에서 돈다. `--settings`로 그 세션에만 준다(설정 파일을 쓰지 않음): `enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false`, `autoAllowBashIfSandboxed: false`(허용 목록이 그대로 적용), `excludedCommands` 없음(sandbox 밖으로 나가는 명령이 없다). Bash는 worktree와 그 worktree의 git 디렉터리, 공용 `objects`·`refs/heads`·`logs`에 쓴다. 공용 `config`·`hooks`·`info`·`packed-refs`·`HEAD`·`index`·`refs/remotes`·`refs/replace`, 기준 브랜치의 ref, 다른 worktree의 git 디렉터리, worktree의 `.git` 파일과 그 git 디렉터리의 `commondir`·`gitdir`·`config.worktree`는 쓰지 못한다. 자격 증명 폴더(`~/.ssh` 등)와 `$BAKE_HOME`의 개인 데이터는 읽지 못한다(specs 폴더는 읽고 쓴다). 네트워크는 adapter `headless.allowed_domains`뿐이다. Edit·Write는 permission 규칙으로 worktree와 specs 폴더에만 허용하고, `headless.guard`도 실제 경로(대소문자 무시)로 같은 범위와 `.git`·`.claude` 금지를 검사한다. bake 데이터를 쓰거나 push해야 하는 `bake ask`와 `bake handoff`는 sandbox 안에서 돌지 않는다: 정확히 그 명령 하나가 평범한 따옴표로 오면 `headless.guard`(sandbox 밖의 hook)가 셸 없이 argv로 bake를 직접 실행하고, 원래 도구 호출은 실행되지 않는다. sandbox 밖에서 bake가 부르는 git(`handoff`, `review.record`, `verify.record`)은 worktree를 만들 때 sandbox 밖에서 기록한 git 경로와 기준 커밋(`tasks/<task-id>/worktree.json`)만 쓰고(`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`), fsmonitor·hook·replace 객체·graft를 끈다. push gate는 기록한 기준 커밋부터 검사한 커밋까지를 `--text --no-textconv --no-ext-diff`로 읽어 검사한다(`.gitattributes`로 가릴 수 없다). push는 검사한 커밋 그대로(`<sha>:refs/heads/<branch>`) 하고, 원격 브랜치가 그 커밋인지 확인한 뒤에만 PR을 연다. PR 본문 파일은 커밋된 blob에서 읽는다. 검증 기록은 실제 `bake verify` 호출의 출력에서 `verify.record` hook(sandbox 밖)만 쓴다: 그 호출이 worktree에서 돌았고, 출력이 밝힌 커밋과 작업 트리 상태가 hook이 신뢰할 git으로 본 것과 같을 때만. `bake verify`는 늘 저장소 최상위에서 돈다. 질문이 잘못 써져 `bake ask`가 실패하면 세션을 끝내지 않고 고치게 한다. `handoff`는 git hook을 끄고(`core.hooksPath=/dev/null`, `--no-verify`) push하고, worktree의 remote URL이 주 checkout의 것과 같을 때만 push한다. 무인 ship의 push는 sandbox 네트워크에 막혀 사람에게 넘어간다 [결정 2026-10-22: 2·3·4차 독립 리뷰] [확인 실제 무인 실행: 밖에 쓰기 거부, sandbox 예외 없이 PR까지; 테스트: `.git` 포인터 변조, 기준 ref 이동, 심은 검증 기록이 모두 무시됨] | 문자열 검사(`headless.guard`)만으로는 셸의 우회(heredoc 확장, 대소문자, 인터프리터)를 다 막지 못하고, sandbox 안에서 바뀐 git 메타데이터를 sandbox 밖의 git이 읽으면 경계가 무너진다. 운영체제가 막는 경계와 신뢰할 기록이 있어야 D10과 D19가 실제로 지켜진다. guard는 그 위의 작업 규칙 층이다. 남는 위험: 테스트 코드는 프로젝트 코드라 스스로 통과를 꾸밀 수 있다(검증 기록은 "검증 명령이 돌았다"는 증거이지 증명이 아니다) |
 | D42 | 배포, 설치, 삭제 | 이 저장소가 marketplace `bake`이고 플러그인 id는 `bake@bake`다. **설치**: `claude plugin install bake --marketplace cutehackers/bake` 한 줄. **설정**: 첫 세션에서 `/bake-setup`이 `bake setup`을 돌려 터미널 명령 `~/.local/bin/bake`(고정 launcher `$BAKE_HOME/bin/bake`로 가는 링크)를 만들고, 그 세션이 git 저장소 안이면(macOS) 그 프로젝트의 launchd 에이전트도 만든다. 설치본은 버전마다 다른 폴더에 있으므로 플러그인 밖에서 bake를 부르는 것(터미널 명령, launchd)은 고정 launcher를 거치고, launcher는 `$BAKE_HOME/plugin-root`가 가리키는 설치본을 실행한다. `setup.refresh` hook이 세션을 시작할 때마다 그 값을 지금 실린 설치본으로 맞춘다(setup을 한 뒤에만). **삭제**: `bake remove`가 모든 프로젝트의 launchd 에이전트, 터미널 명령, launcher를 지우고 `claude plugin uninstall bake@bake`와 `claude plugin marketplace remove bake`까지 한다. 데이터(`$BAKE_HOME`)는 남기고, `--purge`면 함께 지운다. **배포 버전**: `plugin.json`의 `version`을 올려 push해야 사용자가 `claude plugin update`로 받는다 [결정 2026-10-22] | Claude Code에는 설치·삭제 때 도는 hook이 없어서, 플러그인 밖에 만든 것(launchd, 링크)은 bake가 지워야 한다 [외부: hooks 문서]. 설치본 경로 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`에는 버전이 들어가고 옛 버전 폴더는 업데이트 뒤 지워진다 [외부: plugins/loading]. 플러그인의 `bin/`은 세션의 Bash 도구에서만 PATH에 있다 [외부: plugins/manifest-reference] |
+| D43 | adapter 위치 | adapter는 사용자 데이터 `$BAKE_HOME/adapters/<project>.json`에 둔다. 플러그인에는 특정 프로젝트의 adapter를 넣지 않는다. `bake adapter approve`도 이 폴더에 쓴다. `BAKE_ADAPTERS_DIR`가 있으면 그 폴더를 대신 쓴다(테스트용) [결정 2026-10-22] | 플러그인 폴더는 버전마다 바뀌는 설치본이라, 그 안에 쓴 adapter는 업데이트 때 사라진다(D42). 회사 저장소 주소, 브랜치 규칙, 명령이 공개 marketplace 저장소에 올라가지 않는다(D32) |
 
 D17은 D6에 합쳤다.
 
@@ -380,7 +381,7 @@ F0–F4는 bake를 만든 순서이고, 모두 구현했다(2026-10-22). 아래 
 
 | 단계 | 목표 | 만드는 것 |
 |---|---|---|
-| F0 | 기록과 표시 | 플러그인 뼈대, `bake` 실행 명령과 `bake install`·`bake sync`(D6, 지금은 D42의 marketplace 설치로 바뀜), sgp-981-app adapter의 F0 필드(D14), `/bake-note`, `run.record`, `stage.detect`, `stage.prompt`, workflow mod pane(Desktop, D21) |
+| F0 | 기록과 표시 | 플러그인 뼈대, `bake` 실행 명령과 `bake install`·`bake sync`(D6, 지금은 D42의 marketplace 설치로 바뀜), 팀 프로젝트 adapter의 F0 필드(D14), `/bake-note`, `run.record`, `stage.detect`, `stage.prompt`, workflow mod pane(Desktop, D21) |
 | F1 | 사람 없이 돌리기 | adapter 나머지 필드, queue와 inbox, `bake tick`, `bake run-task`, `bake answer`, `bake open`, launchd 에이전트, factory floor 보기(D27), 동시 실행 상한(D28), push gate(D19), `review.record`, `/bake` 직행 경로(D22), 터미널 pane |
 | F2 | 교정에서 배우기 | observer, `/bake-retro`, 두 갈래 승격, failure collector, `retro.remind`, `/bake` 설계 먼저·조사 먼저 경로(D22) |
 | F3 | 개선 증명 | 회귀 사례(`claude plugin eval`), holdout 사례(D24), 지표, self-improvement(D23), gate 줄이기(D29) |
@@ -440,7 +441,7 @@ bake의 hook은 Claude Code 이벤트 이름으로 부르지 않는다. `<area>.
 ---
 id: 2026-10-21-enum-kind
 created_at: <ISO 8601 time>
-project: sgp-981-app
+project: team-app
 session_id: <session id, when known>
 run_id: <agent_id from runs.jsonl, when the correction is about one subagent run>
 stage: conversation | <one stage id from 4.5>
@@ -580,11 +581,11 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 
 첫 이정표(F0 + F2 최소판):
 
-- A1. `bake`로 연 sgp-981-app 세션(기능 worktree 포함)에서 `/bake-note`를 부르면, §7 형식의 파일 하나가 `$BAKE_HOME/sgp-981-app/corrections/`에 생긴다. 비밀값 패턴은 가려진 채 저장된다.
+- A1. bake가 켜진 팀 프로젝트 세션(기능 worktree 포함)에서 `/bake-note`를 부르면, §7 형식의 파일 하나가 `$BAKE_HOME/<project>/corrections/`에 생긴다. 비밀값 패턴은 가려진 채 저장된다.
 - A2. 서브에이전트가 끝나면 `runs.jsonl`에 `agent_type`이 담긴 줄 하나가 추가된다.
 - A3. bake가 켜지지 않은 세션(bake를 설치하지 않았거나 끈 세션, local 범위로 설치하지 않은 프로젝트의 세션)에서는 bake hook 출력이 없고, `$BAKE_HOME`에 새 파일이 생기지 않는다. 팀 저장소의 `git status`에도 bake 파일이 나타나지 않는다.
 - A4. `$BAKE_HOME`을 쓸 수 없거나 `node`가 없어도 hook이 작업을 막지 않는다.
-- A5. `/bake-retro`에서 enum `Kind` 교정을 지목하면(D9), observer가 승격 층과 근거 교정 id를 담은 제안을 낸다. 승인한 내 층 변경만 반영되고, 프로젝트 층 변경은 승인 뒤 sgp-981-app의 draft PR로만 나간다(D33). bake에는 PR 링크만 남는다.
+- A5. `/bake-retro`에서 enum `Kind` 교정을 지목하면(D9), observer가 승격 층과 근거 교정 id를 담은 제안을 낸다. 승인한 내 층 변경만 반영되고, 프로젝트 층 변경은 승인 뒤 팀 프로젝트의 draft PR로만 나간다(D33). bake에는 PR 링크만 남는다.
 - A6. `bake`로 연 세션에서 ship이 specifier, spec-review gate, implementer, `tools/verify.sh`, reviewer를 지나면 Desktop mod pane의 다이어그램에서 현재 위치가 그 순서대로 옮겨 가고, 고른 경로(예: Design-first)가 표시되며, gate 동안에는 해당 단계에 사람을 기다린다고 표시되고 답한 뒤에는 그 표시가 사라진다.
 - A7. core 코드와 프롬프트에 프로젝트 이름, 팀 스킬 이름, 프로젝트 경로가 없다(검사 스크립트로 확인). adapter가 없는 저장소에서도 `/bake-note`가 동작한다.
 - A8. observer는 지목되지 않은 1건짜리 non-blocker 교정에는 제안을 내지 않는다(D9).
@@ -614,7 +615,7 @@ F3:
 ## 11. Done when (첫 이정표, 달성)
 
 D12의 첫 이정표는 2026-10-22에 달성했다. 실제 교정 한 건(enum `Kind`, severity `major`)을 `/bake-note`로 기록하고
-`/bake-retro`로 승격해, 프로젝트 층 변경이 sgp-981-app `docs/CODING_STANDARDS.md` §Naming 수정과 arch lint로 `sprint`에
+`/bake-retro`로 승격해, 프로젝트 층 변경이 팀 프로젝트 `docs/CODING_STANDARDS.md` §Naming 수정과 arch lint로 `sprint`에
 들어갔다. 그때 F2 나머지로 미룬 failure collector, `retro.remind`, `/bake` 설계 먼저·조사 먼저 경로도 같은 날 구현했다.
 
 ## 12. Open decisions (아직 정할 일)

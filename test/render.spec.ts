@@ -5,7 +5,7 @@ import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
 
-const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'sgp-981-app', 0), ...over })
+const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 
 test('node statuses follow the example render in SPEC §4.6', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
