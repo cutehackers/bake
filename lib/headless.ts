@@ -5,7 +5,7 @@
 export const READ_ONLY_BASH = [
   'git status', 'git diff', 'git log', 'git show', 'git ls-files', 'git ls-tree', 'git rev-parse',
   'git branch --show-current', 'git merge-base', 'git blame', 'git grep', 'git cat-file',
-  'cat', 'head', 'tail', 'wc', 'cut', 'tr', 'ls', 'pwd', 'echo', 'printf', 'grep', 'rg',
+  'cat', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'ls', 'pwd', 'echo', 'printf', 'grep', 'rg',
   'diff', 'basename', 'dirname', 'realpath', 'which', 'date', 'stat', 'true', 'cd',
 ].map((c) => `Bash(${c}:*)`)
 
@@ -250,6 +250,9 @@ export function checkPart(part: string, ctx: PolicyContext): Verdict {
   if (writesByRedirect(part)) return { ok: false, reason: 'output redirection or process substitution' }
   const w = words(part)
   if (w[0] === 'rg' && w.some((x) => /^--pre(-glob)?(=|$)/.test(x))) return { ok: false, reason: 'rg --pre runs a program' }
+  if (w[0] === 'sort' && w.slice(1).some((x) => /^-[A-Za-z]*o|^--output|^--compress-program/.test(x))) return { ok: false, reason: 'sort that writes a file or runs a program' }
+  // uniq [options] [input [output]]: a second operand is a file it writes.
+  if (w[0] === 'uniq' && w.slice(1).filter((x) => !x.startsWith('-')).length > 1) return { ok: false, reason: 'uniq with an output file' }
   if (w[0] === 'cd' && ctx.worktree) {
     const target = w[1] ?? ''
     if (!target || !ctx.inside(target)) return { ok: false, reason: 'cd outside the task worktree' }
