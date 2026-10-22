@@ -82,7 +82,7 @@ svg .mono { font-family: var(--font-mono); }
 
   <section>
     <h2>1. 전체 구조: 세 층과 유일한 연결 지점</h2>
-    <p>bake와 ship은 서로를 직접 부르지 않습니다. 둘 사이에는 Claude Code 런타임의 이벤트만 있습니다. ship이 도구를 부르면 런타임이 hook과 mod 이벤트를 내보내고, bake는 그것을 받아 단계와 기록으로 바꿉니다. 프로젝트마다 다른 값은 adapter 파일 하나에만 있고, adapter에 실행 스킬이 없는 프로젝트에서는 같은 workflow를 가진 <code>/bake</code>가 돕니다. 팀 저장소에 나가는 것은 결과물(브랜치, PR)과 사용자가 승인한 제안서뿐입니다.</p>
+    <p>bake와 ship은 서로를 직접 부르지 않습니다. 둘 사이에는 Claude Code 런타임의 이벤트만 있습니다. ship이 도구를 부르면 런타임이 hook과 mod 이벤트를 내보내고, bake는 그것을 받아 단계와 기록으로 바꿉니다. 프로젝트마다 다른 값은 adapter 파일 하나에만 있고, adapter에 실행 스킬이 없는 프로젝트에서는 같은 workflow를 가진 <code>/bake</code>가 돕니다. 팀 저장소에 나가는 것은 결과물(브랜치, PR)과 사용자가 승인한 규칙 변경 draft PR뿐입니다. bake에는 회사 코드를 두지 않습니다.</p>
     <div class="legend">
       <span><i class="sw" style="border-color:var(--bake);background:var(--bake-soft)"></i>bake (개인 층)</span>
       <span><i class="sw" style="border-color:var(--ship);background:var(--ship-soft)"></i>ship / 팀 저장소</span>
@@ -108,7 +108,7 @@ svg .mono { font-family: var(--font-mono); }
 
   <section>
     <h2>3. 다시 그리기: 타이머 없이 단계가 바뀔 때만</h2>
-    <p>단계 규칙은 <code>lib/stage.js</code> 한 곳에만 있습니다. hook은 이 규칙으로 상태 파일을 쓰고(무인 실행에서도 기록이 남음), mod는 같은 규칙으로 자기 세션의 이벤트를 판별합니다. 서브에이전트 안에서 일어난 호출은 <code>agentId</code>(mod)나 <code>agent_id</code>(hook)가 붙어 오므로 단계 판별에서 뺍니다. 계산한 단계가 직전과 같으면 아무것도 하지 않고, 달라졌을 때만 pane을 다시 그립니다. mod hook은 <code>claude -p</code>에서도 돌지만 그리지는 않습니다.</p>
+    <p>단계 규칙은 <code>lib/stage.ts</code> 한 곳에만 있습니다. hook은 이 규칙으로 상태 파일을 쓰고(무인 실행에서도 기록이 남음), mod는 같은 규칙으로 자기 세션의 이벤트를 판별합니다. 서브에이전트 안에서 일어난 호출은 <code>agentId</code>(mod)나 <code>agent_id</code>(hook)가 붙어 오므로 단계 판별에서 뺍니다. 계산한 단계가 직전과 같으면 아무것도 하지 않고, 달라졌을 때만 pane을 다시 그립니다. mod hook은 <code>claude -p</code>에서도 돌지만 그리지는 않습니다.</p>
     <div class="fig"><svg id="redraw" viewBox="0 0 1120 250" role="img" aria-label="Event to stage pipeline: hook writes state file, mod redraws only when the stage changes"></svg></div>
   </section>
 
@@ -126,7 +126,7 @@ svg .mono { font-family: var(--font-mono); }
           <tr><td>reviewer 판정, 내가 지적을 기각하거나 보탬</td><td><code>PreToolUse(Agent)</code>, <code>/bake-note</code></td><td>reviewer 오탐·미탐을 교정으로 기록 <span class="phase">F0</span>, observer가 패턴으로 묶음 <span class="phase">F2</span></td><td>같은 오탐이 다음 리뷰에서 반복되지 않음</td></tr>
           <tr><td><code>gh pr create</code>, 이후 CI 실패나 revert</td><td><code>PreToolUse(Bash)</code>, git log, <code>gh run list</code></td><td><code>handoff</code> 표시 <span class="phase">F0</span>. <code>/bake</code> 경로는 검증 뒤 push gate, push, PR까지 자동이고 PR은 <code>bake-reviewer</code> 통과 기록이 있어야 열림 <span class="phase">F1</span>. 빠져나간 결함을 교정으로 기록 <span class="phase">F2</span></td><td>사람의 판단이 PR 병합 한 곳으로 모임. 놓친 것은 다음 실행의 규칙이 됨</td></tr>
           <tr><td>작업 요청(대화, Jira, 메모)</td><td><code>bake add</code>가 <code>queue/</code>에 쓴 파일, launchd가 깨움</td><td><code>bake tick</code>이 상한 안에서 <code>run-task</code>로 작업마다 worktree 하나씩 무인 실행, factory floor 보기에 모든 작업 위치와 inbox 표시 <span class="phase">F1</span></td><td>내가 자리를 비워도 작업이 진행되고, 막힌 작업만 알림으로 옴</td></tr>
-          <tr><td>회고 (<code>/bake-retro</code>)</td><td>열린 교정 기록, 지표</td><td>승격 위치 제안, 내 층 반영, 팀 제안서 작성 <span class="phase">F2</span>. 회귀·holdout 사례로 검증하는 self-improvement와 gate 줄이기 <span class="phase">F3</span></td><td>교정이 lint·표준·프롬프트로 굳고, 팀과 Codex도 함께 배움</td></tr>
+          <tr><td>회고 (<code>/bake-retro</code>)</td><td>열린 교정 기록, 지표</td><td>승격 위치 제안, 내 층 반영, 프로젝트 규칙은 승인 뒤 draft PR <span class="phase">F2</span>. 회귀·holdout 사례로 검증하는 self-improvement와 gate 줄이기 <span class="phase">F3</span></td><td>교정이 lint·표준·프롬프트로 굳고, 팀과 Codex도 함께 배움</td></tr>
         </tbody>
       </table>
     </div>
@@ -141,7 +141,7 @@ svg .mono { font-family: var(--font-mono); }
       <div><b>사람의 시간</b><span class="before">지금: gate마다 즉시 응답해야 작업이 진행됨</span><span class="after">bake(F1): 커밋·push·PR은 자동이고, 사람은 gate 질문과 PR 병합만 inbox에서 묶어 처리함. 그 사이 다른 작업이 진행됨</span></div>
       <div><b>다른 프로젝트</b><span class="before">지금: ship은 sgp-981-app의 도구와 규칙에 묶여 있음</span><span class="after">bake: adapter 파일 하나로 붙고, 실행 스킬이 없으면 <code>/bake</code>가 같은 stage id와 pane으로 돎</span></div>
     </div>
-    <p class="note">팀 저장소에 나가는 것은 결과물(브랜치, PR)과 승인한 제안서뿐이고, ship과 팀 hook은 그대로 동작합니다. bake를 켜지 않은 세션은 지금과 똑같습니다. 단계는 도구 이벤트로 추정한 값이라, 서브에이전트 없이 메인 세션이 직접 구현하는 직행 경로에서는 전환을 놓칠 수 있습니다.</p>
+    <p class="note">팀 저장소에 나가는 것은 결과물(브랜치, PR)과 승인한 규칙 변경 draft PR뿐이고, ship과 팀 hook은 그대로 동작합니다. bake를 켜지 않은 세션은 지금과 똑같습니다. 단계는 도구 이벤트로 추정한 값이라, 서브에이전트 없이 메인 세션이 직접 구현하는 직행 경로에서는 전환을 놓칠 수 있습니다.</p>
   </section>
 </div>
 
@@ -200,7 +200,7 @@ svg .mono { font-family: var(--font-mono); }
   note(o, 34, 122, "/HOME/workspace/bake", 10.5, "var(--muted)");
   var bk = [
     ["bake launcher", "claude --plugin-dir", false],
-    ["stage tracker", "hooks + lib/stage.js", false],
+    ["stage tracker", "hooks + lib/stage.ts", false],
     ["workflow mod pane", "redraw on stage change", false],
     ["correction ledger", "/bake-note  |  collector F2", false],
     ["adapter  |  /bake fallback", "adapters/<project>.json", false],
@@ -243,7 +243,7 @@ svg .mono { font-family: var(--font-mono); }
   arrow(o, "380,248 310,248", "ao", "mod events", 316, 241);
   arrow(o, "380,265 310,392", "ao", null, 0, 0, true);
   note(o, 336, 350, "gates", 10.5);
-  arrow(o, "308,488 344,488 344,612 870,612 870,530", "ao", "team proposal only (you decide)", 352, 606, true);
+  arrow(o, "308,488 344,488 344,612 870,612 870,530", "ao", "project rules: draft PR after approval", 352, 606, true);
 
   var s = document.getElementById("internals");
   defs(s, "ai");
@@ -315,7 +315,7 @@ svg .mono { font-family: var(--font-mono); }
   box(r, 16, 40, 170, 56, "prompt / tool event", "/ship, Agent, Bash", "script");
   box(r, 236, 20, 190, 56, "hook (node)", "UserPromptSubmit, PreToolUse", "bake");
   box(r, 236, 120, 190, 56, "mod event handler", "prompt.submit, tool.call", "bake");
-  box(r, 476, 70, 190, 56, "lib/stage.js", "skip agentId, map", "bake");
+  box(r, 476, 70, 190, 56, "lib/stage.ts", "skip agentId, map", "bake");
   box(r, 716, 20, 190, 56, "state/<session>.json", "for headless runs, observer", "bake");
   box(r, 716, 120, 190, 56, "stage changed?", "compare with last stage", "plain");
   box(r, 950, 120, 154, 56, "$.ui.invalidate", "redraw the pane", "bake");
