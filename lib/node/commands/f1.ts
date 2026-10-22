@@ -77,7 +77,11 @@ export function countActive(now: number): number {
       const lock = path.join(tasksDir, id, 'run.lock')
       const st = readJson<{ status: string; launched_at?: number }>(path.join(tasksDir, id, 'status.json'))
       if (fs.existsSync(lock) && isLocked(lock)) n++
-      else if (st?.status === 'launching' && now - (st.launched_at ?? 0) < 2 * 60_000) n++
+      else if (st?.status === 'launching' && now - (st.launched_at ?? 0) < 2 * 60_000) {
+        // A launch that already produced `started` is counted by its lock, not by the stale status.
+        const started = readEvents(project, id).events.some((e) => e.type === 'started' && e.at >= (st.launched_at ?? 0))
+        if (!started) n++
+      }
     }
   }
   return n

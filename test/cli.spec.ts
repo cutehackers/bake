@@ -138,6 +138,18 @@ test('A15/D28 shape: a third task waits while two run, and starts after one ends
   await until(() => events(w, waiting).some((e) => e.type === 'started'))
 })
 
+test('a stale launching status of a finished task does not take a slot', async () => {
+  const w = world()
+  const a = queued(w, w.bake(['add', 'first']).stdout)
+  w.bake(['tick'], { BAKE_CONCURRENT: '1' })
+  await until(() => events(w, a).some((e) => e.type === 'exited'))
+  // No tick ran since, so status.json still says launching.
+  assert.equal(status(w, a), 'launching')
+  const b = queued(w, w.bake(['add', 'second']).stdout)
+  w.bake(['tick'], { BAKE_CONCURRENT: '1' })
+  await until(() => events(w, b).some((e) => e.type === 'started'))
+})
+
 test('A17 shape: overlapping ticks start a task once; killing both runner and claude -> dead; runner only -> running', async () => {
   const w = world()
   const id = queued(w, w.bake(['add', 'long one']).stdout)
