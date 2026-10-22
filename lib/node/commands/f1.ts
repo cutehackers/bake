@@ -472,7 +472,8 @@ export function sandboxSettings(p: Project, wt: Worktree, allowed: string[]): Re
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: false,
-      excludedCommands: ['bake ask *', 'bake handoff', 'bake handoff *'],
+      // No command leaves the sandbox: bake ask and bake handoff are run by headless.guard, outside it.
+      excludedCommands: [],
       filesystem: {
         allowWrite: [own, path.join(common, 'objects'), path.join(common, 'refs', 'heads'), path.join(common, 'logs')],
         // Git metadata bake's own (unsandboxed) git calls depend on, other tasks' worktrees, the main

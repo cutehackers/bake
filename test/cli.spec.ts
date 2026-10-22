@@ -519,7 +519,7 @@ test('D41 settings: sandbox on, no unsandboxed retry, edits scoped, git metadata
   assert.equal(s.sandbox.enabled, true)
   assert.equal(s.sandbox.allowUnsandboxedCommands, false)
   assert.equal(s.sandbox.failIfUnavailable, true)
-  assert.deepEqual(s.sandbox.excludedCommands, ['bake ask *', 'bake handoff', 'bake handoff *'])
+  assert.deepEqual(s.sandbox.excludedCommands, [])
   assert.ok(s.permissions.allow.includes(`Edit(/${rec.path}/**)`))
   assert.ok(!s.permissions.allow.includes('Edit'))
   for (const x of ['config', 'hooks', 'refs/remotes', 'refs/replace', 'packed-refs', 'HEAD', 'index']) assert.ok(s.sandbox.filesystem.denyWrite.includes(path.join(rec.commonDir, x)), x)

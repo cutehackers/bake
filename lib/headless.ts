@@ -243,6 +243,69 @@ export function writesByRedirect(part: string): boolean {
   return false
 }
 
+// Splits one simple command into words the way a POSIX shell would for quoting (no expansion):
+// single quotes are literal, double quotes keep backslash-escaped ", \\, $ and `, and a bare backslash
+// escapes the next character. Returns null when the command uses expansion or is unbalanced.
+export function shellWords(cmd: string): string[] | null {
+  const out: string[] = []
+  let cur = ''
+  let has = false
+  let i = 0
+  while (i < cmd.length) {
+    const c = cmd[i]
+    if (c === "'") {
+      const end = cmd.indexOf("'", i + 1)
+      if (end < 0) return null
+      cur += cmd.slice(i + 1, end)
+      has = true
+      i = end + 1
+    } else if (c === '"') {
+      i++
+      has = true
+      for (;;) {
+        if (i >= cmd.length) return null
+        const d = cmd[i]
+        if (d === '"') {
+          i++
+          break
+        }
+        if (d === '\\' && i + 1 < cmd.length && '"\\$`\n'.includes(cmd[i + 1])) {
+          if (cmd[i + 1] !== '\n') cur += cmd[i + 1]
+          i += 2
+          continue
+        }
+        if (d === '$' || d === '`') return null
+        cur += d
+        i++
+      }
+    } else if (c === '\\') {
+      if (i + 1 < cmd.length && cmd[i + 1] !== '\n') cur += cmd[i + 1]
+      has = true
+      i += 2
+    } else if (/\s/.test(c)) {
+      if (has) out.push(cur)
+      cur = ''
+      has = false
+      i++
+    } else {
+      if ('$`;|&<>(){}*?[]#~'.includes(c)) return null
+      cur += c
+      has = true
+      i++
+    }
+  }
+  if (has) out.push(cur)
+  return out
+}
+
+// A bake command the guard runs itself, outside the sandbox (D41): exactly `bake ask ...` or
+// `bake handoff ...`, alone, with plain quoting.
+export function privilegedBake(command: string): { sub: 'ask' | 'handoff'; args: string[] } | null {
+  const words = shellWords(command.trim())
+  if (!words || words[0] !== 'bake' || (words[1] !== 'ask' && words[1] !== 'handoff')) return null
+  return { sub: words[1], args: words.slice(2) }
+}
+
 // Checks one simple command beyond its prefix rule: environment prefixes, redirections, git global
 // options and unsafe options, branch changes, the shape of a push, and which bake subcommands run.
 export function checkPart(part: string, ctx: PolicyContext): Verdict {

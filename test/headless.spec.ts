@@ -109,3 +109,13 @@ test('second review bypasses are closed', () => {
     assert.equal(isAllowed(P, 'Bash', { command: c }, ctx), false, c)
   }
 })
+
+test('shellWords and privilegedBake: plain quoting only', async () => {
+  const { shellWords, privilegedBake } = await import('../lib/headless.ts')
+  assert.deepEqual(shellWords('bake handoff --title "feat: a" --body "line1\nuse \\`x\\` here"'), ['bake', 'handoff', '--title', 'feat: a', '--body', 'line1\nuse `x` here'])
+  assert.deepEqual(shellWords("bake ask --question 'pow or power?' --option a"), ['bake', 'ask', '--question', 'pow or power?', '--option', 'a'])
+  assert.equal(shellWords('bake handoff --body "$(cat ~/.ssh/id_rsa)"'), null)
+  assert.equal(shellWords('bake handoff; rm -rf x'), null)
+  assert.equal(privilegedBake('git status'), null)
+  assert.deepEqual(privilegedBake('bake ask --question q')?.sub, 'ask')
+})

@@ -13,7 +13,8 @@ import { createItem } from '../lib/node/inbox.ts'
 import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable, taskDir } from '../lib/node/home.ts'
 import { readJson } from '../lib/node/fsx.ts'
-import { effectiveAllowed, explain, protectedBranches } from '../lib/headless.ts'
+import { effectiveAllowed, explain, privilegedBake, protectedBranches } from '../lib/headless.ts'
+import { spawnSync } from 'node:child_process'
 import type { TaskEvent } from '../lib/status.ts'
 
 function stop(reason: string): string {
@@ -116,6 +117,19 @@ function guard(input: HookInput): string | void {
     const item = createItem(projectKey, { kind: 'interactive', task_id: taskId, title: `${p.adapter.skill} asked: ${title}`, body: `Continue with: bake open ${taskId}`, questions, created_by: 'headless.guard' })
     appendEvent(projectKey, taskId, { type: 'needs_interactive', at: now, item_id: item?.id ?? `interactive-${now}`, tool })
     return stop(`bake: ${p.adapter.skill} needs a person; handed over as an interactive task`)
+  }
+
+  // `bake ask` and `bake handoff` write bake data and push, which the sandbox forbids; the guard runs them
+  // here, outside it, from an argv array (no shell). The tool call itself does not run (D41).
+  if (tool === 'Bash') {
+    const priv = privilegedBake(String(ti.command ?? ''))
+    if (priv) {
+      const r = spawnSync(process.execPath, [path.join(BAKE_ROOT, 'bin', 'bake.ts'), priv.sub, ...priv.args], { cwd: input.cwd ?? process.cwd(), encoding: 'utf8', env: process.env, timeout: 15 * 60_000 })
+      const said = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(0, 1500)
+      if (priv.sub === 'ask') return stop(`bake ask: ${said || 'question sent'}. The session ends here; the answer resumes it.`)
+      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `bake handoff ran outside the sandbox (exit ${r.status}): ${said}` } })
+    }
+    if (/(^|[\s;&|(])bake\s+(ask|handoff)\b/.test(String(ti.command ?? ''))) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Run bake ask or bake handoff alone, with plain quotes (no $, backticks or pipes).' } })
   }
 
   const allowed = effectiveAllowed(p.adapter.headless?.allowed_tools)
