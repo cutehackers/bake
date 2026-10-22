@@ -30,6 +30,46 @@ macOS와 node 24 이상이 필요하다.
 
 `bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
 
+## 작업 흐름
+
+bake는 작업 하나를 아래 단계로 따라간다. 프로젝트에 workflow 스킬이 있으면(예: ship) 그 스킬이 단계를 진행하고 bake는
+단계를 표시하고 기록한다. 없으면 `/bake`가 같은 단계로 진행한다.
+
+```
+intake → triage → 경로를 하나 고른다
+  직행       plan → implement → accept → verify → review → handoff
+  설계 먼저  interview → spec → spec-review → slice → plan → implement → ... → handoff
+  조사 먼저  research → 그다음은 설계 먼저와 같다
+```
+
+직행은 기존 패턴을 따르는 한 영역의 변경, 설계 먼저는 새 경계나 계약이 생기는 변경, 조사 먼저는 외부 기술을 골라야 하는 변경이다.
+
+| 단계 | 진행하는 쪽 | 사람이 할 일 |
+|---|---|---|
+| intake, triage | 에이전트 | 없음. pane에 고른 경로가 표시된다 |
+| interview | 에이전트 | **[개입] 질문에 답한다.** 목적, 한계, 성공 기준이 정해지지 않았을 때만 묻는다 |
+| research | 조사 에이전트 | 없음 |
+| spec → spec-review | specifier | **[개입] spec을 읽고 답한다.** 새 경계나 공개 계약을 정하는 질문은 늘 사람에게 온다 |
+| slice | tasker | **[개입] 작업 나누기를 승인하거나 합치거나 쪼갠다** |
+| plan | 에이전트 | **[개입] 바꿀 파일과 연결 지점을 확인한다.** 공개 계약, 모듈 경계, 보안, 의존성을 건드릴 때만 묻는다 |
+| implement, accept, verify | implementer, 검증 명령 | 없음. 검증이 실패하면 에이전트가 고치고 다시 돌린다 |
+| review | reviewer | 지적을 기각하거나 보탤 때 `/bake-note`로 남긴다. 3회 고쳐도 통과하지 못하면 **[개입]** inbox 항목이 된다 |
+| handoff | 에이전트 | **[개입] PR을 검토하고 merge한다** |
+
+**개입 지점을 알리는 방법**
+
+- 대화형 세션: 질문 창이 뜨고, pane의 그 단계에 `⏸ WAITING ON YOU`가 붙는다. 답하면 표시가 사라진다.
+- 무인 실행: 질문과 막힌 일은 inbox 항목이 되고 macOS 알림이 온다. PR이 열려도 알림이 온다. `bake inbox --long`으로 보고
+  `bake answer <item>`으로 답하면 멈춘 세션이 이어서 진행한다. 무인으로 못 하는 일은 `bake open <task>`로 이어서 연다.
+
+**pane 표시**: `▶ now`는 지금 단계, `⏸ WAITING ON YOU`는 답을 기다리는 gate, `✓ done`은 끝난 단계, `skipped`는 이 경로가
+지나지 않는 단계다. 단계를 확신하지 못하면 마지막 단계에 `?`가 붙는다.
+
+**어느 단계에서든**
+
+- 에이전트가 틀린 것을 고쳤으면 그 자리에서 `/bake-note`를 실행한다. 한 번에 한 건, 이유를 한 줄 넣는다.
+- 교정이 5건 쌓이면 bake가 회고를 알린다. `/bake-retro`에서 제안을 하나씩 승인하면 다음 작업부터 반영된다.
+
 ## 기능
 
 | 기능 | 쓰는 법 | 하는 일 |
