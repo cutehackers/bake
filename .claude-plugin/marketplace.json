@@ -1,0 +1,13 @@
+{
+  "name": "bake-local",
+  "owner": {
+    "name": "JunHyoung Lee"
+  },
+  "plugins": [
+    {
+      "name": "bake",
+      "source": "./",
+      "description": "private software factory"
+    }
+  ]
+}

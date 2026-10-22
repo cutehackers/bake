@@ -1,0 +1,102 @@
+---
+name: bake
+description: General workflow for a change in a repository that has no workflow skill of its own (or whose bake adapter names none). Use when the user runs /bake or asks bake to take a task from intake to a pull request. Not for read-only questions.
+---
+
+# /bake: intake to pull request
+
+You run one change from intake to a pull request. Project rules (CLAUDE.md, AGENTS.md, the repo's
+own docs) override anything here. Announce every stage with one Bash call, `bake stage <id>`, before
+you start it: the workflow pane and the stage record read that command. Stage ids: intake, triage,
+research, interview, spec, spec-review, slice, plan, implement, accept, verify, review, handoff.
+
+When a tool call fails because it is not allowed in an unattended run, stop: bake has handed the task
+to a person.
+
+## Gates
+
+Gates are the only points where you ask the person. Ask with AskUserQuestion: one question per
+decision, the recommended option first with "(Recommended)" in its label. Before each gate run
+`bake gates check <kind>` (kind: interview, triage, spec-review, slice, plan; add `--boundary` for a
+spec gate that sets a new boundary or public contract). If it prints `auto`, take the recommended
+option, say so in one line, and continue. Otherwise ask. Write every answer into the spec or task file
+before you continue.
+
+## 1. Intake
+
+1. `bake stage intake`
+2. Read CLAUDE.md, AGENTS.md and README at the repository root, and only the sections that apply.
+3. Run `bake doctor`. If it says `no adapter: /bake` or the adapter status is `inferred`:
+   run `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed
+   tools) and ask once whether to approve it. On approval run `bake adapter approve`, adding
+   `--verify` only when the person confirmed the verify command really runs the tests.
+4. If the current branch is the base branch, create a feature branch now:
+   `git switch -c bake/<short-slug>`. Never commit on the base branch.
+
+## 2. Triage
+
+`bake stage triage`, then pick one route and announce it with `bake route <route>`:
+
+- **direct**: existing pattern, one area, no new contract or boundary.
+- **design-first**: a new boundary, a cross-module contract, or several valid designs.
+- **research-first**: an external technology or dependency choice.
+
+A design gap promotes direct to design-first; an external choice promotes to research-first. Ask with
+a triage gate only when the case is genuinely unclear. Report `route: <route> — <one-line reason>`.
+
+## 3. Routes
+
+### direct
+
+1. Plan gate only when the change touches a public contract, a module boundary, security, or
+   dependencies: `bake stage plan`, then a gate with Files, Symbols, Connects to, Rejected.
+2. `bake stage implement`: run the TDD loop yourself (section 4), or dispatch one `bake-implementer`
+   when this context is already large.
+3. Continue with section 5.
+
+### design-first
+
+1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
+2. `bake stage spec`: dispatch `bake-specifier` with the targets, the rules you read, the answers, and
+   the spec path. Spec path: `specs` from `bake paths`.
+3. `bake stage spec-review`: spec gate with the summary, what could be wrong, and each open decision.
+   Rewrite the passages the answers change.
+4. `bake stage slice`: dispatch `bake-tasker` with the spec path; it returns a breakdown and writes
+   nothing. Slice gate: approve, merge, or split. Send the approved breakdown back to the same tasker
+   with SendMessage so it writes the task files.
+5. Plan gate as in direct, when it applies.
+6. `bake stage implement`: work in waves. A wave is every task whose blockers are done. Dispatch one
+   `bake-implementer` per task in one message when the tasks write disjoint files, at most three at
+   once. You review and integrate; you do not implement a task yourself.
+7. Continue with section 5.
+
+### research-first
+
+`bake stage research`: dispatch one research agent per explicit question in one message (Explore for
+repository evidence, general-purpose for external sources). Write the answers next to the spec as
+`RESEARCH-<topic>.md`, then continue with design-first and decide the technology at the spec gate.
+
+## 4. TDD loop
+
+Failing test, observed failure, pass, refactor. Run the focused test each iteration.
+
+## 5. Accept, verify, review, hand off
+
+1. `bake stage accept`: read `git diff` for every result and accept or reject it explicitly.
+2. `bake stage verify`: run `bake verify` once, here. It runs the adapter's verify command, counts the
+   tests that ran, and records the result for this commit. Fix and rerun until it passes.
+3. Commit on the feature branch: `git add <paths>` by name, then `git commit -m "<type>(<scope>): <summary>"`
+   in the style of `git log --oneline -10`. `git status --short` must print nothing. Run `bake verify`
+   again after the commit so the record matches HEAD.
+4. `bake stage review`: dispatch `bake-reviewer` on the committed HEAD with the base branch and the
+   spec path. Its report ends with `판정:` and `민감 변경:` lines; bake records them for HEAD. Fix
+   findings, verify, commit, and send the fix commit to the same reviewer with SendMessage, at most three
+   rounds. After three, stop and report: bake makes it a blocking inbox item.
+5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body-file <file>`. It checks the
+   branch, the verification (D25), the review record, the push gate and the remote, then pushes and
+   opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
+
+## 6. Report
+
+The pull request URL, commits, spec path, commands with results, reviewer findings in prose, and what
+is left for the person.

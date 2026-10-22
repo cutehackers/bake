@@ -56,7 +56,7 @@ await runHook((input) => {
       appendEvent(projectKey, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
       return stop('bake: gate question sent to the inbox; the session ends here and resumes with the answer')
     }
-    // The project skill (e.g. ship) asked: hand the task over to an interactive session.
+    // The project's own skill asked: hand the task over to an interactive session.
     const item = createItem(projectKey, { kind: 'interactive', task_id: taskId, title: `${p.adapter.skill} asked: ${title}`, body: `Continue with: bake open ${taskId}`, questions, created_by: 'headless.guard' })
     appendEvent(projectKey, taskId, { type: 'needs_interactive', at: now, item_id: item?.id ?? `interactive-${now}`, tool })
     return stop(`bake: ${p.adapter.skill} needs a person; handed over as an interactive task`)

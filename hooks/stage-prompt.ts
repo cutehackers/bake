@@ -1,4 +1,4 @@
-// stage.prompt (UserPromptSubmit): a typed slash command (/ship, /bake) records the intake entry.
+// stage.prompt (UserPromptSubmit): a typed slash command (the project skill or /bake) records the intake entry.
 // Spike S1: a typed slash command makes no Skill event, so this is its only signal.
 
 import { runHook, toEvent } from '../lib/node/hookio.ts'

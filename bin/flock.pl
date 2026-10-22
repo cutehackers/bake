@@ -6,7 +6,8 @@
 #                                        hold it until stdin closes; print TIMEOUT and exit 3 if not taken
 #   flock.pl run-fd <fd> <wait-sec> -- cmd args...
 #                                        lock the inherited fd, print LOCKED, wait for one line on stdin,
-#                                        then exec cmd with the fd still open, so cmd keeps the lock
+#                                        ("GO" or "GO <dir>": chdir to dir first), then exec cmd with the
+#                                        fd still open, so cmd keeps the lock
 use strict;
 use warnings;
 use Fcntl qw(:flock F_GETFD F_SETFD FD_CLOEXEC);
@@ -51,7 +52,8 @@ elsif ($mode eq 'run-fd') {
     if (!take($fh, $wait // 0)) { print "TIMEOUT\n"; exit 3 }
     print "LOCKED\n";
     my $go = <STDIN>;
-    exit 4 unless defined $go && $go =~ /^GO/;
+    exit 4 unless defined $go && $go =~ /^GO(?: (.+))?$/;
+    if (defined $1 && length $1) { chdir($1) or do { print STDERR "chdir failed: $!\n"; exit 5 } }
     open(STDIN, '<', '/dev/null');
     exec { $ARGV[0] } @ARGV or do { print STDERR "exec failed: $!\n"; exit 127 };
 }

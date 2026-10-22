@@ -1,0 +1,608 @@
+// F1 commands: the queue and inbox (D20), the supervisor tick and the task runner (D7, §8.1), answers and
+// hand-over (D26), limits (D28), verification (D25), the push gate and the handoff (D19).
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { BAKE_ROOT, bakeHome, launchLock, projectDirs, taskDir, wakeFile } from '../home.ts'
+import { resolveProject, resolveProjectByKey, rememberProject } from '../project.ts'
+import type { Project } from '../project.ts'
+import { appendJsonl, ensureDir, listDirs, readJson, writeJsonAtomic } from '../fsx.ts'
+import { addTask, appendEvent, isQueued, readEvents, readRequest, readStatus, runLockFile, taskIds, writeStatus, lastSession } from '../tasks.ts'
+import type { TaskRequest } from '../tasks.ts'
+import { acquire, isLocked, FLOCK, readFirstLine, withLock } from '../lock.ts'
+import { answeredIds, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
+import type { InboxItem } from '../inbox.ts'
+import { computeStatus } from '../../status.ts'
+import type { TaskEvent, TaskStatus } from '../../status.ts'
+import { currentBranch, defaultBranch, git, headSha, isClean, prState, run } from '../git.ts'
+import { createWorktree, disposeWorktree, findWorktree } from '../worktree.ts'
+import { DEFAULT_ALLOWED_TOOLS, allowedToolsArg } from '../../headless.ts'
+import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
+import { readReview } from '../reviews.ts'
+import { notify } from '../notify.ts'
+import { CliError, flag, has, out } from '../cli.ts'
+import type { Args } from '../cli.ts'
+
+export const GLOBAL_CONCURRENT = (): number => Number(process.env.BAKE_CONCURRENT ?? 2)
+const DEFAULT_TASK_MINUTES = 90
+const DEFAULT_DAILY = 10
+
+function projectFor(a: Args): Project {
+  const key = flag(a, 'project')
+  if (key) {
+    const p = resolveProjectByKey(key)
+    if (!p) throw new CliError(`unknown project ${key}: run bake once inside its repository`)
+    return p
+  }
+  const p = resolveProject(process.cwd())
+  if (!p.mainWorktree) throw new CliError('not inside a git repository; pass --project')
+  rememberProject(p)
+  return p
+}
+
+// ---------- add ----------
+
+export function add(a: Args): number {
+  const p = projectFor(a)
+  const title = a._.join(' ').trim() || flag(a, 'title')
+  if (!title) throw new CliError('bake add <title> [--prompt text] [--source chat|jira|note|monitor]')
+  const source = (flag(a, 'source') ?? 'cli') as TaskRequest['source']
+  const req = addTask(p.key, { title, prompt: flag(a, 'prompt') ?? title, source, ref: flag(a, 'ref') })
+  out(`queued ${p.key}/${req.id} (${req.branch})`)
+  return 0
+}
+
+// ---------- tick ----------
+
+function startedToday(project: string, now: number): number {
+  const day = new Date(now).toISOString().slice(0, 10)
+  let n = 0
+  for (const id of taskIds(project)) {
+    for (const e of readEvents(project, id).events) {
+      if (e.type === 'started' && e.reason !== 'answer' && e.reason !== 'dead' && new Date(e.at).toISOString().slice(0, 10) === day) n++
+    }
+  }
+  return n
+}
+
+// D28: running tasks (run.lock held) plus fresh `launching` ones, across every project.
+export function countActive(now: number): number {
+  let n = 0
+  const home = bakeHome()
+  for (const project of listDirs(home)) {
+    const tasksDir = projectDirs(project, home).tasks
+    for (const id of listDirs(tasksDir)) {
+      const lock = path.join(tasksDir, id, 'run.lock')
+      const st = readJson<{ status: string; launched_at?: number }>(path.join(tasksDir, id, 'status.json'))
+      if (fs.existsSync(lock) && isLocked(lock)) n++
+      else if (st?.status === 'launching' && now - (st.launched_at ?? 0) < 2 * 60_000) n++
+    }
+  }
+  return n
+}
+
+function spawnRunner(p: Project, id: string, opts: { answer?: string; reason: 'new' | 'answer' | 'dead' }): void {
+  const dir = taskDir(p.key, id)
+  ensureDir(dir)
+  const log = fs.openSync(path.join(dir, 'runner.log'), 'a')
+  const args = [path.join(BAKE_ROOT, 'bin', 'bake.ts'), 'run-task', '--project', p.key, id, '--reason', opts.reason]
+  if (opts.answer) args.push('--answer', opts.answer)
+  const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', log, log], env: process.env })
+  child.unref()
+  fs.closeSync(log)
+}
+
+// Returns true when it launched. Holds the machine-wide launch.lock while it counts and launches (D28).
+async function launch(p: Project, id: string, opts: { answer?: string; reason: 'new' | 'answer' | 'dead'; attempts?: number }, now: number): Promise<boolean> {
+  const r = await withLock(launchLock(), 30, () => {
+    const limit = Math.min(GLOBAL_CONCURRENT(), p.adapter.limits?.concurrent ?? GLOBAL_CONCURRENT())
+    if (countActive(now) >= limit) return false
+    if (opts.reason === 'new' && startedToday(p.key, now) >= (p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY)) return false
+    writeStatus(p.key, id, { status: 'launching', launched_at: now, launch_attempts: opts.attempts ?? 1 })
+    spawnRunner(p, id, opts)
+    return true
+  })
+  return r === true
+}
+
+function prOf(p: Project, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' {
+  if (!req || !p.mainWorktree) return 'none'
+  const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
+  if (!touched) return 'none'
+  return prState(p.mainWorktree, req.branch).state
+}
+
+function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): void {
+  createItem(p.key, { id: `${kind}-${taskId}-${suffix}`, kind, task_id: taskId, title, body, created_by: 'tick' })
+}
+
+function hasBlockingItem(p: Project, taskId: string): boolean {
+  const answered = answeredIds(p.key)
+  return listItems(p.key).some((i) => i.task_id === taskId && i.blocking && !answered.has(i.id))
+}
+
+function archiveTask(p: Project, id: string, req: TaskRequest | null): void {
+  const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))
+  if (wt?.path && p.mainWorktree && req) {
+    if (!disposeWorktree(p.adapter, p.mainWorktree, wt.path, req.branch)) {
+      appendEvent(p.key, id, { type: 'note', at: Date.now(), text: `worktree ${wt.path} was not removed (dirty or locked)` })
+    }
+  }
+  const month = new Date().toISOString().slice(0, 7)
+  const dest = path.join(p.dirs.archive, month, id)
+  ensureDir(dest)
+  const src = taskDir(p.key, id)
+  if (fs.existsSync(src)) fs.renameSync(src, path.join(dest, 'task'))
+  const q = path.join(p.dirs.queue, `${id}.json`)
+  if (fs.existsSync(q)) fs.renameSync(q, path.join(dest, 'queue.json'))
+  for (const f of itemsForTask(p.key, id)) {
+    const sub = path.join(dest, path.basename(path.dirname(f)))
+    ensureDir(sub)
+    fs.renameSync(f, path.join(sub, path.basename(f)))
+  }
+}
+
+export interface TickReport {
+  task: string
+  status: TaskStatus
+  action: string
+}
+
+async function tickTask(p: Project, id: string, now: number): Promise<TickReport> {
+  const req = readRequest(p.key, id)
+  const { events, brokenLast } = readEvents(p.key, id)
+  if (brokenLast) blockOnce(p, id, 'broken-log', String(events.length), `events.jsonl of ${id} ends in a broken line`, 'The last line of the task log is not JSON. Check the runner and the hooks.')
+  const lockFile = runLockFile(p.key, id)
+  const lockHeld = fs.existsSync(lockFile) && isLocked(lockFile)
+  const r = computeStatus({
+    now,
+    statusFile: readStatus(p.key, id),
+    events,
+    lockHeld,
+    answers: answeredIds(p.key),
+    pr: prOf(p, req, events),
+    queued: isQueued(p.key, id),
+    taskMinutes: p.adapter.limits?.task_minutes ?? DEFAULT_TASK_MINUTES,
+  })
+  const startedN = String(events.filter((e) => e.type === 'started').length)
+  const act = r.action
+  let status: TaskStatus = r.status
+  switch (act.kind) {
+    case 'archive':
+      writeStatus(p.key, id, { status: 'merged' })
+      archiveTask(p, id, req)
+      return { task: id, status, action: 'archived' }
+    case 'relaunch':
+      if (await launch(p, id, { reason: 'new', attempts: act.attempts }, now)) return { task: id, status: 'launching', action: `relaunched (attempt ${act.attempts})` }
+      return { task: id, status, action: 'waiting for a slot' }
+    case 'launch':
+      if (await launch(p, id, { reason: 'new' }, now)) return { task: id, status: 'launching', action: 'launched' }
+      break
+    case 'resume':
+      if (await launch(p, id, { reason: 'answer', answer: act.answer_id }, now)) return { task: id, status: 'launching', action: `resumed with ${act.answer_id}` }
+      break
+    case 'resume-dead':
+      if (await launch(p, id, { reason: 'dead' }, now)) return { task: id, status: 'launching', action: 'resumed after death' }
+      break
+    case 'fail':
+      if (!(act.reason.startsWith('exited 0') && hasBlockingItem(p, id))) {
+        blockOnce(p, id, 'failed', startedN, `${req?.title ?? id}: ${act.reason}`, `Task ${id} failed: ${act.reason}. Inspect with: bake open ${id}`)
+      }
+      break
+    case 'over-time':
+      blockOnce(p, id, 'over-time', startedN, `${req?.title ?? id} has run ${act.minutes} minutes`, `Over limits.task_minutes. Inspect with: bake open ${id}`)
+      break
+    case 'ensure-interactive-item':
+      if (!readItem(p.key, act.item_id)) createItem(p.key, { id: act.item_id, kind: 'interactive', task_id: id, title: `${req?.title ?? id} needs a person`, body: `Continue with: bake open ${id}`, created_by: 'tick' })
+      break
+    default:
+      break
+  }
+  if (status !== 'launching') writeStatus(p.key, id, { status })
+  else status = readStatus(p.key, id)?.status ?? status
+  return { task: id, status, action: act.kind }
+}
+
+function pendingSignature(p: Project): string {
+  const names = (d: string) => {
+    try {
+      return fs.readdirSync(d).sort().join(',')
+    } catch {
+      return ''
+    }
+  }
+  return names(p.dirs.queue) + '|' + names(p.dirs.answers)
+}
+
+export async function tickProject(p: Project): Promise<TickReport[] | null> {
+  const held = await acquire(p.dirs.tickLock, 0)
+  if (!held) return null
+  try {
+    const reports: TickReport[] = []
+    // One more pass when queue/ or answers/ changed while this tick ran (§8).
+    for (let pass = 0; pass < 3; pass++) {
+      const before = pendingSignature(p)
+      const now = Date.now()
+      for (const id of taskIds(p.key)) reports.push(await tickTask(p, id, now))
+      if (pendingSignature(p) === before) break
+    }
+    return reports
+  } finally {
+    held.release()
+  }
+}
+
+export async function tick(a: Args): Promise<number> {
+  const p = projectFor(a)
+  const reports = await tickProject(p)
+  if (reports === null) {
+    out(`tick: ${p.key} is already being ticked`)
+    return 0
+  }
+  for (const r of reports) out(`${r.task}: ${r.status} (${r.action})`)
+  return 0
+}
+
+// ---------- run-task ----------
+
+function taskPrompt(p: Project, req: TaskRequest): string {
+  const note = `\n\n(bake unattended task ${req.id} on branch ${req.branch}. No one is watching this session: when you need a person, ask with AskUserQuestion and stop.)`
+  if (p.adapter.skill) {
+    return `/${p.adapter.skill} ${req.prompt}${note}\n(Unattended runs only take the direct route; if the case is not direct, ask.)`
+  }
+  return `/bake ${req.prompt}${note}`
+}
+
+function answerPrompt(project: string, answerId: string): string {
+  const item = readItem(project, answerId)
+  const ans = readAnswer(project, answerId)
+  const choices = ans?.choices ? Object.entries(ans.choices).map(([q, c]) => `- ${q}: ${c}`).join('\n') : ''
+  return `Answer to your question (${item?.title ?? answerId}):\n${choices}${ans?.text ? `\n${ans.text}` : ''}\n\nContinue the task from where you stopped.`
+}
+
+interface ClaudeResult {
+  session_id?: string
+  is_error?: boolean
+  subtype?: string
+  num_turns?: number
+  total_cost_usd?: number
+  usage?: Record<string, number>
+}
+
+export function tokensOf(r: ClaudeResult | null): number {
+  if (!r?.usage) return 0
+  const u = r.usage
+  return (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+}
+
+function parseResult(stdout: string): ClaudeResult | null {
+  const lines = stdout.trim().split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const v = JSON.parse(lines[i]) as ClaudeResult & { type?: string }
+      if (v && (v.type === 'result' || v.session_id)) return v
+    } catch {
+      // not the result line
+    }
+  }
+  return null
+}
+
+export async function runTask(a: Args): Promise<number> {
+  const p = projectFor(a)
+  const id = a._[0]
+  if (!id) throw new CliError('bake run-task --project <key> <task-id> [--reason new|answer|dead] [--answer <item-id>]')
+  const reason = (flag(a, 'reason') ?? 'new') as 'new' | 'answer' | 'dead'
+  const answerId = flag(a, 'answer')
+  const req = readRequest(p.key, id)
+  if (!req) throw new CliError(`no queue request for ${id}`)
+  if (!p.mainWorktree) throw new CliError(`project ${p.key} has no known repository`)
+  const dir = taskDir(p.key, id)
+  ensureDir(dir)
+  const fd = fs.openSync(runLockFile(p.key, id), 'a')
+  const prev = lastSession(readEvents(p.key, id).events)
+  const sessionId = reason === 'new' || !prev ? randomUUID() : prev
+  const prompt = reason === 'answer' && answerId ? answerPrompt(p.key, answerId) : reason === 'dead' ? 'The previous run of this task stopped unexpectedly. Continue the task from where it stopped.' : taskPrompt(p, req)
+  const allowed = p.adapter.headless?.allowed_tools ?? DEFAULT_ALLOWED_TOOLS
+  const claudeArgs = ['claude', '-p', prompt, '--plugin-dir', BAKE_ROOT, '--permission-mode', 'default', '--allowedTools', allowedToolsArg(allowed), '--output-format', 'json']
+  if (reason === 'new' || !prev) claudeArgs.push('--session-id', sessionId)
+  else claudeArgs.push('--resume', sessionId)
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    BAKE_HEADLESS: '1',
+    BAKE_TASK_ID: id,
+    BAKE_PROJECT: p.key,
+    BAKE_HOME: bakeHome(),
+    PATH: `${path.join(BAKE_ROOT, 'bin')}:${process.env.PATH ?? ''}`,
+  }
+  const child = spawn('perl', [FLOCK, 'run-fd', '3', '30', '--', ...(process.env.BAKE_CLAUDE_BIN ? [process.env.BAKE_CLAUDE_BIN, ...claudeArgs.slice(1)] : claudeArgs)], {
+    cwd: p.mainWorktree,
+    env,
+    stdio: ['pipe', 'pipe', 'ignore', fd],
+  })
+  const first = await readFirstLine(child, 40_000)
+  if (first !== 'LOCKED') {
+    // Another runner holds the task (§8.1): leave no event.
+    child.kill()
+    fs.closeSync(fd)
+    return 0
+  }
+  const now = Date.now()
+  appendEvent(p.key, id, { type: 'started', at: now, session_id: sessionId, answer_id: answerId, reason })
+  let cwd: string
+  try {
+    cwd = createWorktree(p.adapter, p.mainWorktree, id, req.branch)
+    writeJsonAtomic(path.join(dir, 'worktree.json'), { path: cwd, branch: req.branch })
+  } catch (e) {
+    child.stdin?.end()
+    child.kill()
+    appendEvent(p.key, id, { type: 'exited', at: Date.now(), code: 70 })
+    appendEvent(p.key, id, { type: 'note', at: Date.now(), text: String((e as Error).message).slice(0, 400) })
+    fs.closeSync(fd)
+    touchWake()
+    return 70
+  }
+  let stdout = ''
+  child.stdout?.on('data', (d: Buffer) => (stdout += d.toString()))
+  child.stdin?.write(`GO ${cwd}\n`)
+  child.stdin?.end()
+  const code: number = await new Promise((resolve) => child.on('exit', (c) => resolve(c ?? 1)))
+  const result = parseResult(stdout)
+  // Only numbers are kept; the model's output can carry project code (D32).
+  appendJsonl(path.join(dir, 'usage.jsonl'), { at: Date.now(), session_id: result?.session_id ?? sessionId, num_turns: result?.num_turns ?? null, is_error: result?.is_error ?? null, subtype: result?.subtype ?? null, cost_usd: result?.total_cost_usd ?? null, usage: result?.usage ?? null })
+  appendEvent(p.key, id, { type: 'exited', at: Date.now(), code, tokens: tokensOf(result) })
+  fs.closeSync(fd)
+  touchWake()
+  return 0
+}
+
+export function touchWake(): void {
+  const f = wakeFile()
+  ensureDir(path.dirname(f))
+  fs.writeFileSync(f, String(Date.now()))
+}
+
+// ---------- answer / open / inbox / tasks ----------
+
+function findItem(a: Args, id: string): { project: string; item: InboxItem } {
+  const key = flag(a, 'project')
+  const projects = key ? [key] : listDirs(bakeHome())
+  for (const project of projects) {
+    const item = readItem(project, id)
+    if (item) return { project, item }
+  }
+  throw new CliError(`no inbox item ${id}`)
+}
+
+export function answer(a: Args): number {
+  const id = a._[0]
+  if (!id) throw new CliError('bake answer <item-id> [--choice "question=label"]... [--text "..."]')
+  const { project, item } = findItem(a, id)
+  const choices: Record<string, string> = {}
+  for (const c of a.multi.choice ?? []) {
+    const eq = c.indexOf('=')
+    if (eq > 0) choices[c.slice(0, eq)] = c.slice(eq + 1)
+    else if (item.questions?.length === 1) choices[item.questions[0].question] = c
+  }
+  // A bare option number answers a single-question gate.
+  const pick = flag(a, 'option')
+  if (pick && item.questions?.length === 1) {
+    const opt = item.questions[0].options[Number(pick) - 1]
+    if (!opt) throw new CliError(`option ${pick} does not exist`)
+    choices[item.questions[0].question] = opt
+  }
+  const text = flag(a, 'text') ?? a._.slice(1).join(' ')
+  if (item.kind === 'gate' && !Object.keys(choices).length && !text) throw new CliError('a gate needs --option, --choice, or --text')
+  if (!writeAnswer(project, { item_id: id, answered_at: new Date().toISOString(), text, choices: Object.keys(choices).length ? choices : undefined })) {
+    throw new CliError(`${id} already has an answer`)
+  }
+  out(`answered ${project}/${id}`)
+  return 0
+}
+
+export function openTask(a: Args): number {
+  const id = a._[0]
+  if (!id) throw new CliError('bake open <task-id>')
+  const p = projectFor(a)
+  const { events } = readEvents(p.key, id)
+  const session = lastSession(events)
+  const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.path ?? (readRequest(p.key, id) ? findWorktree(p.mainWorktree ?? '.', readRequest(p.key, id)!.branch) : null)
+  appendEvent(p.key, id, { type: 'opened', at: Date.now() })
+  if (has(a, 'no-launch')) {
+    out(`opened ${id}: session ${session ?? 'none'} in ${wt ?? p.mainWorktree}`)
+    return 0
+  }
+  const args = ['--plugin-dir', BAKE_ROOT, ...(session ? ['--resume', session] : [])]
+  const r = spawnSyncInherit('claude', args, wt ?? p.mainWorktree ?? process.cwd())
+  return r
+}
+
+function spawnSyncInherit(cmd: string, args: string[], cwd: string): number {
+  const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, BAKE_HEADLESS: '' } })
+  return r.status ?? 1
+}
+
+export function inbox(a: Args): number {
+  const projects = flag(a, 'project') ? [flag(a, 'project')!] : listDirs(bakeHome())
+  const rows: string[] = []
+  for (const project of projects) {
+    const items = has(a, 'all') ? listItems(project) : openItems(project)
+    items.sort((x, y) => Number(y.blocking) - Number(x.blocking) || x.created_at.localeCompare(y.created_at))
+    for (const i of items) {
+      rows.push(`${i.blocking ? '!' : '·'} ${project}/${i.id}  ${i.kind}: ${i.title}`)
+      if (has(a, 'long')) {
+        if (i.body) rows.push('    ' + i.body.replace(/\n/g, '\n    '))
+        i.questions?.forEach((q) => rows.push(`    ? ${q.question}\n${q.options.map((o, n) => `      ${n + 1}. ${o}`).join('\n')}`))
+      }
+    }
+  }
+  out(rows.length ? rows.join('\n') : 'inbox: empty')
+  return 0
+}
+
+export function tasks(a: Args): number {
+  const projects = flag(a, 'project') ? [flag(a, 'project')!] : listDirs(bakeHome())
+  const rows: string[] = []
+  for (const project of projects) {
+    for (const id of taskIds(project)) {
+      const req = readRequest(project, id)
+      const st = readStatus(project, id)
+      rows.push(`${project}/${id}  ${st?.status ?? 'pending'}  ${req?.title ?? ''}`)
+    }
+  }
+  out(rows.length ? rows.join('\n') : 'no tasks')
+  return 0
+}
+
+// ---------- verify (D25) ----------
+
+const GENERIC_TEST_COUNT = [
+  /\+(\d+)(?: ~\d+)?(?: -\d+)?: All tests passed/, // flutter / dart
+  /# pass (\d+)/, // node --test
+  /ℹ pass (\d+)/, // node --test spec reporter
+  /Tests:\s+(?:\d+ \w+, )*(\d+) passed/, // jest
+  /(\d+) passed/, // pytest, vitest
+  /test result: ok\. (\d+) passed/, // cargo
+  /Executed (\d+) tests?, with 0 failures/, // xcodebuild
+  /OK \((\d+) tests?\)/, // junit, unittest
+]
+
+export function countTests(output: string, pattern?: string): number {
+  const res = pattern ? [new RegExp(pattern, 'g')] : GENERIC_TEST_COUNT.map((r) => new RegExp(r.source, 'g'))
+  let best = 0
+  for (const re of res) {
+    let total = 0
+    for (const m of output.matchAll(re)) total += Number(m[1] ?? 0)
+    best = Math.max(best, total)
+    if (pattern) break
+  }
+  return best
+}
+
+export interface VerifyRecord {
+  sha: string | null
+  at: string
+  command: string
+  code: number
+  tests: number
+  approved: boolean
+  dirty: boolean
+}
+
+export function verifyFile(p: Project, sha: string): string {
+  return path.join(p.dirs.root, 'verify', `${sha}.json`)
+}
+
+export function verify(a: Args): number {
+  const p = projectFor(a)
+  const cwd = process.cwd()
+  const command = flag(a, 'command') ?? p.adapter.verify?.command
+  if (!command) throw new CliError('no verify.command in the adapter; pass --command or set one with bake adapter infer')
+  const r = run('/bin/sh', ['-c', command], { cwd, timeoutMs: 60 * 60_000 })
+  const output = r.stdout + '\n' + r.stderr
+  const tests = countTests(output, p.adapter.verify?.test_count)
+  const sha = headSha(cwd)
+  const rec: VerifyRecord = { sha, at: new Date().toISOString(), command, code: r.code, tests, approved: Boolean(p.adapter.verify?.approved), dirty: !isClean(cwd) }
+  if (sha) writeJsonAtomic(verifyFile(p, sha), rec)
+  if (process.env.BAKE_TASK_ID) appendEvent(p.key, process.env.BAKE_TASK_ID, { type: 'verify', at: Date.now(), code: r.code, tests })
+  // The log stays in the worktree's git dir, not in $BAKE_HOME (D32).
+  const gitDir = git(cwd, 'rev-parse', '--absolute-git-dir')
+  if (gitDir) {
+    try {
+      fs.writeFileSync(path.join(gitDir, 'bake-verify.log'), output)
+    } catch {
+      // no log
+    }
+  }
+  out(`verify: exit ${r.code}, ${tests} test(s) ran${rec.approved ? '' : ' (verify.approved is false)'}`)
+  return r.code === 0 ? 0 : 1
+}
+
+// ---------- push gate (D19 (2)) ----------
+
+export function pushGateFindings(p: Project, cwd: string, base: string) {
+  const range = `${base}..HEAD`
+  const log = run('git', ['log', '-p', '--format=', '--no-color', range], { cwd })
+  if (log.code !== 0) throw new CliError(`push gate: git log ${range} failed: ${log.stderr.trim()}`)
+  return scan(parseDiff(log.stdout), p.adapter.git?.sensitive_paths ?? [])
+}
+
+function baseRef(p: Project, cwd: string, a?: Args): string {
+  const explicit = a ? flag(a, 'base') : undefined
+  if (explicit) return explicit
+  const b = p.adapter.git?.base ?? defaultBranch(cwd) ?? 'main'
+  return git(cwd, 'rev-parse', '--verify', '--quiet', `origin/${b}`) ? `origin/${b}` : b
+}
+
+export function pushGate(a: Args): number {
+  const p = projectFor(a)
+  const f = pushGateFindings(p, process.cwd(), baseRef(p, process.cwd(), a))
+  if (!f.length) {
+    out('push gate: no findings')
+    return 0
+  }
+  out(formatFindings(f))
+  return 1
+}
+
+// ---------- handoff (D19, D25) ----------
+
+const PROTECTED = /^(main|master|develop|sprint|release\/.*|production)$/
+
+export function handoff(a: Args): number {
+  const p = projectFor(a)
+  const cwd = process.cwd()
+  const taskId = process.env.BAKE_TASK_ID ?? null
+  const block = (kind: InboxItem['kind'], title: string, body: string): number => {
+    createItem(p.key, { kind, task_id: taskId, title, body, created_by: 'handoff' })
+    if (taskId) appendEvent(p.key, taskId, { type: 'blocked', at: Date.now(), item_id: kind, reason: title })
+    out(`handoff stopped: ${title}`)
+    return 2
+  }
+  const branch = currentBranch(cwd)
+  const base = p.adapter.git?.base ?? defaultBranch(cwd) ?? 'main'
+  // (1) never the default or a protected branch.
+  if (!branch || branch === base || PROTECTED.test(branch)) return block('failed', `refusing to hand off from ${branch ?? 'a detached HEAD'}`, 'bake commits, pushes and opens PRs only from feature branches (D19).')
+  if (!isClean(cwd)) return block('failed', 'working tree is not clean', 'Commit everything before the handoff.')
+  const sha = headSha(cwd)!
+  // (5) D25: weak verification means commit only.
+  const v = readJson<VerifyRecord>(verifyFile(p, sha))
+  if (!p.adapter.verify?.approved || !v || v.code !== 0 || v.tests < 1) {
+    const why = !p.adapter.verify?.approved ? 'verify.approved is false' : !v ? 'no verification ran for this commit' : v.code !== 0 ? `verification failed (exit ${v.code})` : 'no test ran in this verification'
+    return block('verify-weak', `not pushing ${branch}: ${why}`, `The commit stays on ${branch}. Review it, then push by hand or approve the verify command (D25).`)
+  }
+  // (3) a bake-reviewer Ready record for HEAD.
+  const review = readReview(p.dirs, sha)
+  if (!review?.ready) return block('failed', `no bake-reviewer Ready record for ${sha.slice(0, 8)}`, 'Dispatch bake-reviewer on the committed HEAD first (D19 (3)).')
+  // (2) push gate over every commit in the range.
+  const findings = pushGateFindings(p, cwd, baseRef(p, cwd, a))
+  if (findings.length) return block('push-gate', `push gate found ${findings.length} finding(s) on ${branch}`, formatFindings(findings))
+  // (4) an allowed remote.
+  const remote = flag(a, 'remote') ?? 'origin'
+  if (!(p.adapter.git?.allowed_remotes ?? ['origin']).includes(remote)) return block('failed', `remote ${remote} is not in git.allowed_remotes`, 'Add it to the adapter or push by hand.')
+  const push = run('git', ['push', '-u', remote, `${branch}:${branch}`], { cwd, timeoutMs: 5 * 60_000 })
+  if (push.code !== 0) return block('failed', `push of ${branch} failed`, `${push.stderr.trim().slice(0, 600)}\nNo retry and no force push (§8).`)
+  if (taskId) appendEvent(p.key, taskId, { type: 'pushed', at: Date.now(), branch })
+  const title = flag(a, 'title') ?? git(cwd, 'log', '-1', '--format=%s') ?? branch
+  const bodyFile = flag(a, 'body-file')
+  const prArgs = ['pr', 'create', '--base', base, '--head', branch, '--title', title, ...(bodyFile ? ['--body-file', bodyFile] : ['--body', `Opened by bake.\n\nVerification: ${v.command} exit 0, ${v.tests} tests.\nReview: ${review.lines.join(' / ')}`])]
+  let pr = run('gh', prArgs, { cwd, timeoutMs: 120_000 })
+  if (pr.code !== 0) pr = run('gh', prArgs, { cwd, timeoutMs: 120_000 })
+  if (pr.code !== 0) return block('failed', `gh pr create failed for ${branch}`, `${pr.stderr.trim().slice(0, 600)}\nThe branch is pushed (§8).`)
+  const url = pr.stdout.trim().split('\n').pop() ?? ''
+  if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url })
+  const stat = git(cwd, 'diff', '--shortstat', `${baseRef(p, cwd, a)}...HEAD`) ?? ''
+  createItem(p.key, {
+    kind: 'pr-ready',
+    task_id: taskId,
+    title: `PR ready to merge: ${title}`,
+    body: url,
+    details: { url, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings' },
+    created_by: 'handoff',
+  })
+  notify(`bake: ${p.key}`, `PR ready: ${title}`)
+  out(url)
+  return 0
+}

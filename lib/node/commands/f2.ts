@@ -1,0 +1,390 @@
+// F2 commands: adapter inference and approval (§4.7 intake), the retro pipeline (D3, D9, D10, D33), and the
+// failure collector (D8).
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { BAKE_ROOT, projectDirs } from '../home.ts'
+import { adaptersDir, resolveProject, resolveProjectByKey, rememberProject } from '../project.ts'
+import type { Project } from '../project.ts'
+import { ensureDir, readJson, writeJsonAtomic } from '../fsx.ts'
+import { loadCorrections, updateCorrection, writeCorrection } from '../corrections.ts'
+import { defaultBranch, git, headSha, isClean, run } from '../git.ts'
+import { createWorktree } from '../worktree.ts'
+import { validateAdapter, normalizeRemote, BAKE_GRAPH } from '../../adapter.ts'
+import type { Adapter, Correction } from '../../types.ts'
+import { DEFAULT_ALLOWED_TOOLS } from '../../headless.ts'
+import { validateProposals, PERSONAL_PATHS, RUNG_ORDER } from '../../retro.ts'
+import type { Proposal } from '../../retro.ts'
+import { matchesAny } from '../../pushgate.ts'
+import { sanitize } from '../../mask.ts'
+import { CliError, flag, has, out } from '../cli.ts'
+import type { Args } from '../cli.ts'
+import { forbiddenNames, scanCore } from './f0.ts'
+import { createItem } from '../inbox.ts'
+
+function projectFor(a: Args): Project {
+  const key = flag(a, 'project')
+  const p = key ? resolveProjectByKey(key) : resolveProject(process.cwd())
+  if (!p) throw new CliError(`unknown project ${key}`)
+  if (p.mainWorktree) rememberProject(p)
+  return p
+}
+
+// ---------- adapter ----------
+
+interface Toolchain {
+  file: string
+  verify: string
+  tool: string
+}
+
+export function detectToolchain(dir: string): Toolchain | null {
+  const has = (f: string) => fs.existsSync(path.join(dir, f))
+  if (has('package.json')) {
+    const pkg = readJson<{ scripts?: Record<string, string> }>(path.join(dir, 'package.json'))
+    const pm = has('pnpm-lock.yaml') ? 'pnpm' : has('yarn.lock') ? 'yarn' : has('bun.lockb') || has('bun.lock') ? 'bun' : 'npm'
+    if (pkg?.scripts?.test) return { file: 'package.json', verify: `${pm} test`, tool: pm }
+    return { file: 'package.json', verify: `${pm} test`, tool: pm }
+  }
+  if (has('pubspec.yaml')) {
+    const flutter = /\bflutter\s*:/.test(fs.readFileSync(path.join(dir, 'pubspec.yaml'), 'utf8'))
+    return { file: 'pubspec.yaml', verify: flutter ? 'flutter test' : 'dart test', tool: flutter ? 'flutter' : 'dart' }
+  }
+  if (has('Cargo.toml')) return { file: 'Cargo.toml', verify: 'cargo test', tool: 'cargo' }
+  if (has('pyproject.toml')) return { file: 'pyproject.toml', verify: 'pytest', tool: 'pytest' }
+  if (has('go.mod')) return { file: 'go.mod', verify: 'go test ./...', tool: 'go' }
+  if (has('Makefile') && /^test:/m.test(fs.readFileSync(path.join(dir, 'Makefile'), 'utf8'))) return { file: 'Makefile', verify: 'make test', tool: 'make' }
+  return null
+}
+
+export function inferAdapter(p: Project): Adapter {
+  const dir = p.repoRoot ?? p.cwd
+  const tc = detectToolchain(dir)
+  const verifyCmd = tc?.verify ?? ''
+  const first = verifyCmd.split(' ').slice(0, 2).join(' ')
+  return {
+    project: p.key,
+    ...(p.remote ? { match: { remote: normalizeRemote(p.remote) } } : {}),
+    status: 'inferred',
+    stage_map: [],
+    graph: BAKE_GRAPH,
+    verify: { command: verifyCmd, approved: false },
+    git: {
+      base: defaultBranch(dir) ?? 'main',
+      allowed_remotes: ['origin'],
+      sensitive_paths: ['.github/**', '.claude/**', 'CLAUDE.md', 'AGENTS.md', '.env*', '*.pem', '*.p12', '*.key', '*.keystore', '*.jks'],
+    },
+    headless: { allowed_tools: [...DEFAULT_ALLOWED_TOOLS, ...(first ? [`Bash(${first}:*)`] : [])] },
+    limits: { concurrent: 2, task_minutes: 60, daily_tasks: 5 },
+    project_layer: { proposal_paths: ['CLAUDE.md', 'AGENTS.md', 'docs/**', '.eslintrc*', 'eslint.config.*', 'analysis_options.yaml', '.claude/skills/**', '.claude/agents/**'] },
+    retro: { remind_after: 5 },
+  }
+}
+
+function adapterFile(key: string): string {
+  return path.join(adaptersDir(), `${key}.json`)
+}
+
+export function adapterCmd(a: Args): number {
+  const sub = a._[0] ?? 'show'
+  const p = projectFor(a)
+  const file = p.selectedFile ?? adapterFile(p.key)
+  if (sub === 'show') {
+    out(p.selected ? JSON.stringify(p.selected, null, 2) : `no adapter for ${p.key}; /bake uses its built-in graph`)
+    return 0
+  }
+  if (sub === 'validate') {
+    const v = readJson<Adapter>(flag(a, 'file') ?? file)
+    const errs = validateAdapter(v)
+    out(errs.length ? errs.map((e) => `${e.path}: ${e.message}`).join('\n') : 'adapter: valid')
+    return errs.length ? 1 : 0
+  }
+  if (sub === 'infer') {
+    if (fs.existsSync(file) && !has(a, 'force')) {
+      out(`${file} exists (status ${readJson<Adapter>(file)?.status}); pass --force to infer again`)
+      return 0
+    }
+    const draft = inferAdapter(p)
+    ensureDir(path.dirname(file))
+    fs.writeFileSync(file, JSON.stringify(draft, null, 2) + '\n')
+    out(`${file}\n${JSON.stringify(draft, null, 2)}`)
+    return 0
+  }
+  if (sub === 'approve') {
+    const cur = readJson<Adapter>(file)
+    if (!cur) throw new CliError(`no adapter at ${file}`)
+    const next: Adapter = { ...cur, status: 'approved', ...(cur.verify ? { verify: { ...cur.verify, approved: has(a, 'verify') ? true : cur.verify.approved } } : {}) }
+    const errs = validateAdapter(next)
+    if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
+    fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n')
+    // D10: approving an adapter is a harness change the person made; it is committed in the bake repo.
+    run('git', ['add', path.relative(BAKE_ROOT, file)], { cwd: BAKE_ROOT })
+    run('git', ['commit', '-q', '-m', `adapter(${p.key}): approve${has(a, 'verify') ? ' with verify command' : ''}`, '--', path.relative(BAKE_ROOT, file)], { cwd: BAKE_ROOT })
+    out(`approved ${file}`)
+    return 0
+  }
+  throw new CliError('bake adapter show|infer|approve [--verify]|validate')
+}
+
+// ---------- retro ----------
+
+function retroDir(p: Project): string {
+  return path.join(p.dirs.root, 'retro')
+}
+
+// §8: a correction whose basis rule changed since its commit is marked for review.
+export function basisChanged(p: Project, c: Correction): boolean {
+  if (!c.basis || !p.mainWorktree) return false
+  const m = /^(\S+).*?\bat ([0-9a-f]{7,40})\b/.exec(c.basis)
+  if (!m) return false
+  const changed = git(p.mainWorktree, 'log', '--format=%H', `${m[2]}..HEAD`, '--', m[1])
+  return Boolean(changed)
+}
+
+export function retroPrepare(p: Project, nominated: string[]): Record<string, unknown> {
+  const all = loadCorrections(p.key)
+  const open = all.filter((c) => c.status === 'open')
+  const promoted = all.filter((c) => c.status === 'promoted')
+  const packet = {
+    project: p.key,
+    prepared_at: new Date().toISOString(),
+    nominated,
+    ladder: RUNG_ORDER,
+    personal_paths: PERSONAL_PATHS,
+    project_proposal_paths: p.adapter.project_layer?.proposal_paths ?? [],
+    personal_files: ['skills', 'agents', 'hooks', 'lib', 'mod'].flatMap((d) => listRel(path.join(BAKE_ROOT, d))),
+    open_corrections: open,
+    review_again: promoted.filter((c) => basisChanged(p, c)).map((c) => ({ id: c.id, basis: c.basis, promoted_to: c.promoted_to })),
+    rules: [
+      'Propose only for 2+ corrections with the same pattern, a blocker, or a nominated correction (D9).',
+      'Pick the most mechanical rung first: check (lint/hook/CI) > rule (repo rules) > decision (ADR) > prompt.',
+      'A rule that names a project goes to the project (layer "project"); the personal layer is project-agnostic (D3).',
+      'Cite correction ids in every proposal. Propose deleting rules nothing uses.',
+    ],
+  }
+  ensureDir(retroDir(p))
+  writeJsonAtomic(path.join(retroDir(p), 'packet.json'), packet)
+  return packet
+}
+
+function listRel(dir: string): string[] {
+  const out: string[] = []
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue
+      const f = path.join(d, e.name)
+      if (e.isDirectory()) walk(f)
+      else out.push(path.relative(BAKE_ROOT, f))
+    }
+  }
+  try {
+    walk(dir)
+  } catch {
+    // missing dir
+  }
+  return out
+}
+
+function readProposals(a: Args, p: Project): Proposal[] {
+  const file = flag(a, 'file') ?? path.join(retroDir(p), 'proposals.json')
+  const text = file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8')
+  const m = /\[[\s\S]*\]/.exec(text)
+  if (!m) throw new CliError('no JSON array of proposals found')
+  const list = JSON.parse(m[0]) as Proposal[]
+  if (file === '-' || flag(a, 'file')) writeJsonAtomic(path.join(retroDir(p), 'proposals.json'), list)
+  return list
+}
+
+function retroContext(p: Project, nominated: string[]) {
+  return {
+    corrections: loadCorrections(p.key),
+    nominated: new Set(nominated),
+    projectProposalPaths: p.adapter.project_layer?.proposal_paths ?? [],
+    forbiddenNames: forbiddenNames(),
+  }
+}
+
+function packetNominated(p: Project): string[] {
+  return readJson<{ nominated: string[] }>(path.join(retroDir(p), 'packet.json'))?.nominated ?? []
+}
+
+function findProposal(a: Args, p: Project): Proposal {
+  const id = flag(a, 'proposal')
+  const list = readJson<Proposal[]>(path.join(retroDir(p), 'proposals.json')) ?? []
+  const pr = list.find((x) => x.id === id)
+  if (!pr) throw new CliError(`no proposal ${id}; run bake retro validate --file <observer output> first`)
+  const v = validateProposals([pr], retroContext(p, packetNominated(p)))
+  if (!v.accepted.length) throw new CliError(`proposal ${id} is rejected: ${v.rejected[0]?.reason}`)
+  return pr
+}
+
+function markPromoted(p: Project, ids: string[], to: string): void {
+  for (const c of loadCorrections(p.key)) {
+    if (ids.includes(c.id)) updateCorrection(p.key, { ...c, status: 'promoted', promoted_to: to })
+  }
+}
+
+export function retro(a: Args): number {
+  const sub = a._[0]
+  const p = projectFor(a)
+  if (sub === 'prepare') {
+    const nominated = a.multi.nominate ?? []
+    const packet = retroPrepare(p, nominated)
+    out(JSON.stringify(packet, null, 2))
+    return 0
+  }
+  if (sub === 'validate') {
+    const list = readProposals(a, p)
+    const r = validateProposals(list, retroContext(p, packetNominated(p)))
+    out(JSON.stringify(r, null, 2))
+    return 0
+  }
+  if (sub === 'apply') {
+    // Personal layer: the skill already edited target_path in the bake repo after the person approved (D10).
+    const pr = findProposal(a, p)
+    if (pr.layer !== 'personal') throw new CliError('apply is for personal-layer proposals; use propose-start/propose-finish')
+    const changed = (git(BAKE_ROOT, 'status', '--porcelain') ?? '').split('\n').filter(Boolean).map((l) => l.slice(3))
+    if (!changed.length) throw new CliError('no change in the bake repo to apply')
+    const outside = changed.filter((f) => f !== pr.target_path && !f.startsWith('evals/'))
+    if (outside.length) throw new CliError(`changes outside ${pr.target_path}: ${outside.join(', ')}`)
+    const hits = scanCore()
+    if (hits.length) throw new CliError(`check-core failed (A7): ${hits.map((h) => `${h.file}:${h.line} ${h.name}`).join('; ')}`)
+    run('git', ['add', '--', ...changed], { cwd: BAKE_ROOT })
+    const msg = `promote: ${pr.summary}\n\nCorrections: ${pr.correction_ids.join(', ')}\nRung: ${pr.rung}`
+    const c = run('git', ['commit', '-q', '-m', msg], { cwd: BAKE_ROOT })
+    if (c.code !== 0) throw new CliError(`commit failed: ${c.stderr}`)
+    const sha = headSha(BAKE_ROOT) ?? ''
+    markPromoted(p, pr.correction_ids, `${pr.target_path}@${sha.slice(0, 12)}`)
+    writeJsonAtomic(path.join(p.dirs.proposals, `${pr.id}.json`), { id: pr.id, layer: 'personal', correction_ids: pr.correction_ids, target: pr.target_path, commit: sha, status: 'applied', at: new Date().toISOString() })
+    out(`applied ${pr.id} as ${sha.slice(0, 12)}; corrections ${pr.correction_ids.join(', ')} promoted`)
+    return 0
+  }
+  if (sub === 'propose-start') {
+    const pr = findProposal(a, p)
+    if (pr.layer !== 'project') throw new CliError('propose-start is for project-layer proposals')
+    if (!p.mainWorktree) throw new CliError('project repository unknown')
+    const branch = flag(a, 'branch') ?? `bake/proposal-${pr.id}`
+    const wt = createWorktree(p.adapter, p.mainWorktree, `proposal-${pr.id}`, branch)
+    writeJsonAtomic(path.join(p.dirs.proposals, `${pr.id}.json`), { id: pr.id, layer: 'project', correction_ids: pr.correction_ids, target: pr.target_path, branch, worktree: wt, status: 'editing', at: new Date().toISOString() })
+    out(wt)
+    return 0
+  }
+  if (sub === 'propose-finish') {
+    const pr = findProposal(a, p)
+    const rec = readJson<{ branch: string; worktree: string }>(path.join(p.dirs.proposals, `${pr.id}.json`))
+    if (!rec) throw new CliError('run propose-start first')
+    const wt = rec.worktree
+    const changed = (git(wt, 'status', '--porcelain') ?? '').split('\n').filter(Boolean).map((l) => l.slice(3))
+    if (!changed.length) throw new CliError('no change in the proposal worktree')
+    const allowed = p.adapter.project_layer?.proposal_paths ?? []
+    const outside = changed.filter((f) => !matchesAny(f, allowed))
+    if (outside.length) throw new CliError(`changes outside project_layer.proposal_paths: ${outside.join(', ')}`)
+    run('git', ['add', '--', ...changed], { cwd: wt })
+    const subject = sanitize(flag(a, 'title') ?? `docs: ${pr.summary}`).text
+    const body = sanitize(`${pr.summary}\n\n${pr.change}\n\nbake corrections: ${pr.correction_ids.join(', ')}`).text
+    const c = run('git', ['commit', '-q', '-m', subject, '-m', body], { cwd: wt })
+    if (c.code !== 0) throw new CliError(`commit failed: ${c.stderr}`)
+    const remote = 'origin'
+    if (!(p.adapter.git?.allowed_remotes ?? ['origin']).includes(remote)) throw new CliError('origin is not an allowed remote')
+    const push = run('git', ['push', '-u', remote, `${rec.branch}:${rec.branch}`], { cwd: wt, timeoutMs: 5 * 60_000 })
+    if (push.code !== 0) throw new CliError(`push failed: ${push.stderr.trim()}`)
+    const base = p.adapter.git?.base ?? defaultBranch(wt) ?? 'main'
+    const prr = run('gh', ['pr', 'create', '--draft', '--base', base, '--head', rec.branch, '--title', subject, '--body', body], { cwd: wt, timeoutMs: 120_000 })
+    if (prr.code !== 0) throw new CliError(`gh pr create --draft failed: ${prr.stderr.trim()}`)
+    const url = prr.stdout.trim().split('\n').pop() ?? ''
+    writeJsonAtomic(path.join(p.dirs.proposals, `${pr.id}.json`), { ...rec, id: pr.id, layer: 'project', correction_ids: pr.correction_ids, target: pr.target_path, pr_url: url, status: 'draft', at: new Date().toISOString() })
+    markPromoted(p, pr.correction_ids, url)
+    createItem(p.key, { kind: 'project-proposal', task_id: null, title: `draft PR for ${pr.summary}`, body: `${url}\nReady for review and merge are yours (D33).`, created_by: 'retro' })
+    out(url)
+    return 0
+  }
+  if (sub === 'dismiss') {
+    const id = a._[1]
+    const c = loadCorrections(p.key).find((x) => x.id === id)
+    if (!c) throw new CliError(`no correction ${id}`)
+    updateCorrection(p.key, { ...c, status: 'dismissed' })
+    out(`dismissed ${id}`)
+    return 0
+  }
+  throw new CliError('bake retro prepare [--nominate id]... | validate --file <json> | apply --proposal id | propose-start --proposal id | propose-finish --proposal id | dismiss <correction-id>')
+}
+
+// ---------- failure collector (D8) ----------
+
+interface CollectorState {
+  last_sha?: string
+  seen_runs: number[]
+}
+
+export function collectProject(p: Project): Correction[] {
+  if (!p.mainWorktree) return []
+  const repo = p.mainWorktree
+  const state = readJson<CollectorState>(p.dirs.collector) ?? { seen_runs: [] }
+  const base = p.adapter.git?.base ?? defaultBranch(repo) ?? 'main'
+  const ref = git(repo, 'rev-parse', '--verify', '--quiet', `origin/${base}`) ? `origin/${base}` : base
+  const range = state.last_sha ? `${state.last_sha}..${ref}` : `${ref}~200..${ref}`
+  const log = git(repo, 'log', '--format=%H%x1f%s%x1f%b%x1e', range) ?? git(repo, 'log', '-200', '--format=%H%x1f%s%x1f%b%x1e', ref) ?? ''
+  const made: Correction[] = []
+  for (const rec of log.split('\x1e')) {
+    const [sha, subject, body] = rec.trim().split('\x1f')
+    if (!sha || !subject) continue
+    const revert = /^Revert "(.+)"/.exec(subject)
+    const regression = !revert && /regression|회귀/i.test(subject + ' ' + (body ?? '')) && /^(fix|hotfix)/i.test(subject)
+    if (!revert && !regression) continue
+    const reverted = /This reverts commit ([0-9a-f]{7,40})/.exec(body ?? '')?.[1]
+    const w = writeCorrection({
+      project: p.key,
+      stage: 'review',
+      target: revert ? `change "${revert[1]}"` : `change fixed by "${subject}"`,
+      source: revert ? 'revert' : 'regression-fix',
+      severity: 'major',
+      refs: [sha, ...(reverted ? [reverted] : [])],
+      produced: revert ? `Commit ${reverted ?? '?'} ("${revert[1]}") shipped and was reverted.` : `A regression shipped and needed the fix "${subject}".`,
+      corrected_to: revert ? 'The change should not have passed verification and review as it was.' : 'Verification and review should have caught the regression before merge.',
+      reason: (body ?? '').split('\n').find((l) => l.trim() && !l.startsWith('This reverts commit')) ?? 'collected from git log',
+      slug: `${revert ? 'revert' : 'regression'}-${sha.slice(0, 8)}`,
+    })
+    if (w.file) made.push(w.correction)
+  }
+  const tip = git(repo, 'rev-parse', ref)
+  // CI failures on bake task branches and the base branch.
+  const gh = run('gh', ['run', 'list', '--status', 'failure', '--limit', '50', '--json', 'databaseId,headBranch,headSha,workflowName,url,createdAt'], { cwd: repo, timeoutMs: 60_000 })
+  const seen = new Set(state.seen_runs)
+  if (gh.code === 0) {
+    let runs: { databaseId: number; headBranch: string; headSha: string; workflowName: string; url: string }[] = []
+    try {
+      runs = JSON.parse(gh.stdout)
+    } catch {
+      runs = []
+    }
+    for (const r of runs) {
+      if (seen.has(r.databaseId)) continue
+      seen.add(r.databaseId)
+      if (!(r.headBranch.startsWith('bake/') || r.headBranch === base)) continue
+      const w = writeCorrection({
+        project: p.key,
+        stage: 'verify',
+        target: `CI workflow ${r.workflowName}`,
+        source: 'ci',
+        severity: r.headBranch === base ? 'blocker' : 'major',
+        refs: [r.url, r.headSha],
+        produced: `${r.workflowName} failed on ${r.headBranch} at ${r.headSha.slice(0, 8)} after local verification passed.`,
+        corrected_to: `Local verification should run what ${r.workflowName} runs, so the failure shows before push.`,
+        reason: 'collected from gh run list',
+        slug: `ci-${r.databaseId}`,
+      })
+      if (w.file) made.push(w.correction)
+    }
+  }
+  writeJsonAtomic(p.dirs.collector, { last_sha: tip ?? state.last_sha, seen_runs: [...seen].slice(-500) })
+  return made
+}
+
+export function collect(a: Args): number {
+  const p = projectFor(a)
+  const made = collectProject(p)
+  out(made.length ? made.map((c) => `${c.id}  ${c.source}  ${c.target}`).join('\n') : 'collect: nothing new')
+  return 0
+}
+
+export { projectDirs }

@@ -1,0 +1,12 @@
+#!/bin/sh
+# bake launcher and command entry (D6). Without node, it still opens Claude Code with the plugin
+# and says so (§8): the hooks then end quietly and do not block work.
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+if command -v node >/dev/null 2>&1; then
+  exec node "$root/bin/bake.ts" "$@"
+fi
+echo "bake: node is not on PATH; hooks and commands are off for this session (they will not block work)." >&2
+case "${1:-}" in
+  ""|-*|--*) exec claude --plugin-dir "$root" "$@" ;;
+  *) echo "bake: '$1' needs node." >&2; exit 127 ;;
+esac
