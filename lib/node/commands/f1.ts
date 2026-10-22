@@ -784,7 +784,9 @@ export function handoff(a: Args): number {
   // The body file must come from the worktree; its text is sanitized and secret-scanned before it leaves (D19, D32).
   const bodyFile = flag(a, 'body-file')
   let body = `Opened by bake.\n\nVerification: ${v.command} exit 0, ${v.tests} tests.\nReview: ${review.lines.join(' / ')}`
-  if (bodyFile) {
+  const inline = flag(a, 'body')
+  if (inline) body = sanitize(inline).text
+  else if (bodyFile) {
     if (!isInside(bodyFile, cwd, cwd)) return block('failed', 'the PR body file is outside the worktree', `${bodyFile} was not used.`)
     body = sanitize(fs.readFileSync(path.resolve(cwd, bodyFile), 'utf8')).text
   }

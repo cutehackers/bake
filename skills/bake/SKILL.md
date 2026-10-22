@@ -98,7 +98,8 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    spec path. Its report ends with `판정:` and `민감 변경:` lines; bake records them for HEAD. Fix
    findings, verify, commit, and send the fix commit to the same reviewer with SendMessage, at most three
    rounds. After three, stop and report: bake makes it a blocking inbox item.
-5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body-file <file>`. It checks the
+5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
+   quotes; do not write a body file). It checks the
    branch, the verification (D25), the review record, the push gate and the remote, then pushes and
    opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
 
