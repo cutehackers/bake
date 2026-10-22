@@ -1,6 +1,6 @@
 {
   "name": "bake",
-  "version": "0.1.14",
+  "version": "0.1.18",
   "description": "private software factory: correction ledger, workflow pane, unattended queue, and skill loop",
   "author": {
     "name": "Junhyoung Lee"
