@@ -115,6 +115,11 @@ export function validateAdapter(value: unknown): ValidationError[] {
   }
   if (a.headless !== undefined && !Array.isArray(a.headless.allowed_tools)) {
     errs.push({ path: 'headless.allowed_tools', message: 'must be an array' })
+  } else if (a.headless) {
+    // Edit and Write are scoped by bake (worktree and specs, D41); a prefixed rule would escape that.
+    a.headless.allowed_tools.forEach((t, i) => {
+      if (/^(Edit|Write|MultiEdit|NotebookEdit)\(/.test(t)) errs.push({ path: `headless.allowed_tools[${i}]`, message: 'Edit and Write take no path here; bake scopes them to the worktree' })
+    })
   }
   if (a.limits !== undefined) {
     for (const k of ['concurrent', 'task_minutes', 'daily_tasks', 'daily_tokens'] as const) {

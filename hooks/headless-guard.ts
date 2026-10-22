@@ -67,6 +67,8 @@ function editProblem(tool: string, ti: Record<string, unknown>, cwd: string): st
   // /bake writes its spec and task files to the specs folder (§4.7); that is the one bake folder it may edit.
   const specs = specsDir()
   if (specs && isInside(f, specs, cwd)) return null
+  const wtRoot = taskWorktree()
+  if (wtRoot && isInside(f, `${wtRoot}/.claude`, cwd)) return 'edits Claude Code configuration (.claude/) in the worktree'
   if (isInside(f, bakeHome(), cwd) || isInside(f, BAKE_ROOT, cwd)) return 'writes into bake data or code'
   const wt = taskWorktree()
   if (wt && !isEditableIn(f, wt, cwd)) return 'edits outside the task worktree'

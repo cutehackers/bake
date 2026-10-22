@@ -7,6 +7,7 @@ import path from 'node:path'
 import { runHook } from '../lib/node/hookio.ts'
 import { resolveProject } from '../lib/node/project.ts'
 import { recordReview } from '../lib/node/reviews.ts'
+import { gitOps, readTrusted } from '../lib/node/trusted.ts'
 import { isReviewerAgent } from '../lib/review.ts'
 
 const REASON = 'Blocked by bake: bake data (reviews, verify records, answers, inbox, tasks, queue) is written only by bake commands and hooks (D19, D20). Use the bake command for it, e.g. dispatch bake-reviewer or run bake verify.'
@@ -16,15 +17,18 @@ const GUARDED = ['reviews', 'verify', 'answers', 'inbox', 'tasks', 'queue']
 await runHook((input) => {
   const cwd = input.cwd ?? process.cwd()
   const p = resolveProject(cwd)
+  // In an unattended run, git is read through the task's record made outside the sandbox (D41).
+  const t = process.env.BAKE_TASK_ID && process.env.BAKE_PROJECT ? readTrusted(process.env.BAKE_PROJECT, process.env.BAKE_TASK_ID) : null
+  const g = gitOps(cwd, t)
   if (input.hook_event_name === 'SubagentStop') {
-    if (isReviewerAgent(input.agent_type)) recordReview(p.dirs, cwd, input.last_assistant_message, input.agent_id ?? null)
+    if (isReviewerAgent(input.agent_type)) recordReview(p.dirs, cwd, input.last_assistant_message, input.agent_id ?? null, g)
     return
   }
   if (input.hook_event_name !== 'PreToolUse') return
   if (input.tool_name === 'SubagentHandback') {
     if (isReviewerAgent(input.agent_type)) {
       const msg = (input.tool_input as { message?: string } | undefined)?.message
-      recordReview(p.dirs, cwd, msg, input.agent_id ?? null)
+      recordReview(p.dirs, cwd, msg, input.agent_id ?? null, g)
     }
     return
   }

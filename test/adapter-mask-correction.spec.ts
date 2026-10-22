@@ -122,3 +122,8 @@ test('multi-line body round-trips', () => {
   assert.equal(back?.produced, 'a\nb')
   assert.equal(slugify('Enum Kind!!'), 'enum-kind')
 })
+
+test('adapters may not carry path-scoped Edit/Write rules for unattended runs (D41)', () => {
+  const a = { ...builtinAdapter('p'), headless: { allowed_tools: ['Read', 'Edit(src/**)'] } }
+  assert.ok(validateAdapter(a).some((e) => e.path === 'headless.allowed_tools[1]'))
+})

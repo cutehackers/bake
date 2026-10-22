@@ -93,8 +93,7 @@ async function main(): Promise<number> {
   // An unattended run may not approve, answer, promote or install (D10), nor override checks.
   if (process.env.BAKE_HEADLESS === '1') {
     if (!HEADLESS_BAKE.includes(cmd) && !(cmd === 'gates' && args._[0] === 'check')) throw new CliError(`bake ${cmd} is for the person, not an unattended run (D10)`, 3)
-    delete args.flags.command
-    delete args.flags.base
+    for (const k of ['command', 'base', 'project', 'remote']) delete args.flags[k]
   }
   return await COMMANDS[cmd](args)
 }

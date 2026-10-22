@@ -18,12 +18,14 @@ import { computeStatus, parseEvents } from '../../status.ts'
 import { gateRecords } from '../../gates.ts'
 import type { StageId } from '../../types.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
-import { currentBranch, defaultBranch, git, headSha, isClean, prState, run } from '../git.ts'
+import { defaultBranch, git, headSha, isClean, prState, remoteUrl, run } from '../git.ts'
 import { createWorktree, disposeWorktree, findWorktree, taskBranch } from '../worktree.ts'
+import type { Worktree } from '../worktree.ts'
 import { effectiveAllowed, allowedToolsArg, protectedBranches } from '../../headless.ts'
 import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { findSecrets, sanitize } from '../../mask.ts'
-import { isInside } from '../paths.ts'
+import { isInside, realish } from '../paths.ts'
+import { gitOps, readTrusted, trustedEnv } from '../trusted.ts'
 import { readReview } from '../reviews.ts'
 import { notify } from '../notify.ts'
 import { CliError, flag, has, out } from '../cli.ts'
@@ -35,7 +37,8 @@ const DEFAULT_TASK_MINUTES = 90
 const DEFAULT_DAILY = Number(process.env.BAKE_DAILY_TASKS ?? 10)
 
 function projectFor(a: Args): Project {
-  const key = flag(a, 'project')
+  // An unattended run works on its own project only.
+  const key = process.env.BAKE_HEADLESS === '1' ? process.env.BAKE_PROJECT : flag(a, 'project')
   if (key) {
     const p = resolveProjectByKey(key)
     if (!p) throw new CliError(`unknown project ${key}: run bake once inside its repository`)
@@ -381,7 +384,6 @@ export async function runTask(a: Args): Promise<number> {
   const claudeArgs = ['claude', '-p', prompt, '--plugin-dir', BAKE_ROOT, '--permission-mode', 'default', '--settings', settingsFile, '--output-format', 'json']
   if (reason === 'new' || !prev) claudeArgs.push('--session-id', sessionId)
   else claudeArgs.push('--resume', sessionId)
-  writeJsonAtomic(settingsFile, sandboxSettings(p, p.mainWorktree, allowed))
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     BAKE_WORKTREE: readJson<{ path: string }>(path.join(dir, 'worktree.json'))?.path ?? '',
@@ -389,7 +391,8 @@ export async function runTask(a: Args): Promise<number> {
     BAKE_TASK_ID: id,
     BAKE_PROJECT: p.key,
     BAKE_HOME: bakeHome(),
-    PATH: `${path.join(BAKE_ROOT, 'bin')}:${process.env.PATH ?? ''}`,
+    // bake's bin first and no relative entries, so `bake` is always this bake (D41).
+    PATH: [path.join(BAKE_ROOT, 'bin'), ...(process.env.PATH ?? '').split(':').filter((d) => d.startsWith('/'))].join(':'),
   }
   const child = spawn('perl', [FLOCK, 'run-fd', '3', '30', '--', ...(process.env.BAKE_CLAUDE_BIN ? [process.env.BAKE_CLAUDE_BIN, ...claudeArgs.slice(1)] : claudeArgs)], {
     cwd: p.mainWorktree,
@@ -410,10 +413,13 @@ export async function runTask(a: Args): Promise<number> {
   appendEvent(p.key, id, { type: 'started', at: now, session_id: sessionId, answer_id: answerId, reason })
   let cwd: string
   try {
-    const wt = createWorktree(p.adapter, p.mainWorktree, id, req.branch)
+    // The first record stays: on a resume the worktree's own metadata may have been changed from inside
+    // the sandbox, so it is not read again (D41).
+    const prior = readJson<Worktree>(path.join(dir, 'worktree.json'))
+    const wt = prior?.gitDir && fs.existsSync(prior.path) ? prior : createWorktree(p.adapter, p.mainWorktree, id, req.branch)
     cwd = wt.path
-    writeJsonAtomic(path.join(dir, 'worktree.json'), wt)
-    writeJsonAtomic(settingsFile, sandboxSettings(p, cwd, allowed))
+    if (wt !== prior) writeJsonAtomic(path.join(dir, 'worktree.json'), wt)
+    writeJsonAtomic(settingsFile, sandboxSettings(p, wt, allowed))
   } catch (e) {
     child.stdin?.end()
     child.kill()
@@ -442,15 +448,25 @@ export async function runTask(a: Args): Promise<number> {
 // D41: unattended runs are sandboxed. Bash writes only to the worktree and the git data it needs;
 // edits are scoped to the worktree by permission rules; no unsandboxed retry; bake ask and bake handoff
 // (bake's own code, no project code) run outside the sandbox because they write bake data and push.
-export function sandboxSettings(p: Project, worktree: string, allowed: string[]): Record<string, unknown> {
-  const common = git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir') ?? path.join(worktree, '.git')
-  const own = git(worktree, 'rev-parse', '--absolute-git-dir') ?? common
+export function sandboxSettings(p: Project, wt: Worktree, allowed: string[]): Record<string, unknown> {
+  const worktree = wt.path
+  const common = wt.commonDir ?? path.join(worktree, '.git')
+  const own = wt.gitDir ?? common
+  const base = p.adapter.git?.base ?? 'main'
+  const others = listDirs(path.join(common, 'worktrees')).map((d) => path.join(common, 'worktrees', d)).filter((d) => d !== own)
+  // Bake's private data: corrections, answers, records. The specs folder stays readable (§4.7).
+  const privateData = ['corrections', 'answers', 'inbox', 'tasks', 'queue', 'reviews', 'verify', 'retro', 'improve', 'holdout', 'proposals', 'archive', 'state']
+  const home = process.env.HOME ?? ''
+  const secretsDirs = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube'].map((d) => path.join(home, d))
   const specs = p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
   // Edits are allowed in the worktree and the specs folder only; anything else is not in the list, and a
   // -p session has no one to approve it.
   const scoped = allowed.flatMap((t) => (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(t) ? [`${t}(/${worktree}/**)`, `${t}(/${specs}/**)`] : [t]))
   return {
-    permissions: { allow: scoped },
+    permissions: {
+      allow: scoped,
+      deny: [...secretsDirs.map((d) => `Read(/${d}/**)`), ...privateData.map((d) => `Read(/${bakeHome()}/*/${d}/**)`)],
+    },
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
@@ -458,8 +474,17 @@ export function sandboxSettings(p: Project, worktree: string, allowed: string[])
       autoAllowBashIfSandboxed: false,
       excludedCommands: ['bake ask *', 'bake handoff', 'bake handoff *'],
       filesystem: {
-        allowWrite: [own, path.join(common, 'objects'), path.join(common, 'refs'), path.join(common, 'logs'), path.join(common, 'packed-refs')],
-        denyWrite: [path.join(common, 'config'), path.join(common, 'hooks')],
+        allowWrite: [own, path.join(common, 'objects'), path.join(common, 'refs', 'heads'), path.join(common, 'logs')],
+        // Git metadata bake's own (unsandboxed) git calls depend on, other tasks' worktrees, the main
+        // checkout's HEAD and index, the base branch ref, and the pointers that say where this worktree's
+        // git data is (D41; bake reads those from its own record anyway).
+        denyWrite: [
+          ...['config', 'hooks', 'info', 'packed-refs', 'HEAD', 'index', 'refs/remotes', 'refs/replace', `refs/heads/${base}`].map((x) => path.join(common, x)),
+          ...['commondir', 'gitdir', 'config.worktree'].map((x) => path.join(own, x)),
+          path.join(worktree, '.git'),
+          ...others,
+        ],
+        denyRead: [...secretsDirs, ...privateData.map((d) => path.join(bakeHome(), '*', d))],
       },
       network: { allowedDomains: p.adapter.headless?.allowed_domains ?? [] },
     },
@@ -666,17 +691,9 @@ export function verify(a: Args): number {
   const tests = countTests(output, p.adapter.verify?.test_count)
   const sha = headSha(cwd)
   const rec: VerifyRecord = { sha, at: new Date().toISOString(), command, code: r.code, tests, approved: Boolean(p.adapter.verify?.approved), dirty: !isClean(cwd) }
-  // In a sandboxed run $BAKE_HOME is not writable: the record goes to the worktree's git dir, and
-  // bake handoff (outside the sandbox) takes it from there (D41).
-  const gitDirForRecord = git(cwd, 'rev-parse', '--absolute-git-dir')
-  if (sha && gitDirForRecord) {
-    try {
-      writeJsonAtomic(path.join(gitDirForRecord, 'bake', `verify-${sha}.json`), rec)
-    } catch {
-      // no record
-    }
-  }
-  if (sha) {
+  // In an unattended (sandboxed) run the verify.record hook writes the record from this command's
+  // output, outside the sandbox (D41); nothing the sandbox can write is trusted as a record.
+  if (sha && process.env.BAKE_HEADLESS !== '1') {
     try {
       writeJsonAtomic(verifyFile(p, sha), rec)
       if (process.env.BAKE_TASK_ID) appendEvent(p.key, process.env.BAKE_TASK_ID, { type: 'verify', at: Date.now(), code: r.code, tests })
@@ -737,54 +754,63 @@ export function handoff(a: Args): number {
     out(`handoff stopped: ${title}`)
     return 2
   }
-  const branch = currentBranch(cwd)
+  // D10: bake's own changes are never pushed by a run.
+  if (p.mainWorktree && realish(p.mainWorktree) === realish(BAKE_ROOT)) return block('failed', 'refusing to hand off the bake repository itself', 'Changes to bake are committed by the person (D10).')
+  // In a task, git paths and the base commit come from the record made outside the sandbox (D41).
+  const trusted = taskId ? readTrusted(p.key, taskId) : null
+  if (taskId && !trusted) return block('failed', 'no trusted worktree record for this task', 'The worktree record is missing; continue by hand.')
+  const G = gitOps(cwd, trusted)
+  const env = trusted ? trustedEnv(trusted) : process.env
+  const branch = trusted ? trusted.branch : G.out('branch', '--show-current')
+  if (trusted && G.out('branch', '--show-current') !== trusted.branch) return block('failed', `HEAD is not on the task branch ${trusted.branch}`, 'Switch back to the task branch.')
   const base = p.adapter.git?.base ?? defaultBranch(cwd) ?? 'main'
   // (1) never the default or a protected branch.
   const isProtected = (b: string) => protectedBranches({ ...p.adapter.git, base }).some((pat) => new RegExp('^' + pat.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(b))
   if (!branch || isProtected(branch)) return block('failed', `refusing to hand off from ${branch ?? 'a detached HEAD'}`, 'bake commits, pushes and opens PRs only from feature branches (D19).')
-  if (!isClean(cwd)) return block('failed', 'working tree is not clean', 'Commit everything before the handoff.')
-  const sha = headSha(cwd)!
-  // (5) D25: weak verification means commit only.
-  const gd = git(cwd, 'rev-parse', '--absolute-git-dir')
-  const v = readJson<VerifyRecord>(verifyFile(p, sha)) ?? (gd ? readJson<VerifyRecord>(path.join(gd, 'bake', `verify-${sha}.json`)) : null)
-  if (v && taskId && !readJson(verifyFile(p, sha))) {
-    writeJsonAtomic(verifyFile(p, sha), v)
-    appendEvent(p.key, taskId, { type: 'verify', at: Date.now(), code: v.code, tests: v.tests })
-  }
+  if (G.out('status', '--porcelain') !== '') return block('failed', 'working tree is not clean', 'Commit everything before the handoff.')
+  const sha = G.out('rev-parse', 'HEAD')
+  if (!sha) return block('failed', 'no HEAD commit', 'Commit first.')
+  // (5) D25: weak verification means commit only. The record is written outside the sandbox (verify.record).
+  const v = readJson<VerifyRecord>(verifyFile(p, sha))
   // §8: three Changes-required rounds put a person in charge of this branch.
-  if (listItems(p.key).some((i) => i.id === `rework-${(branch ?? '').replace(/[^A-Za-z0-9._-]+/g, '-')}` && !answeredIds(p.key).has(i.id))) {
+  if (listItems(p.key).some((i) => i.id === `rework-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}` && !answeredIds(p.key).has(i.id))) {
     return block('failed', `${branch} is waiting for a person after three review rounds`, 'Resolve the rework item before the handoff (§8).')
   }
-  // The record must come from the adapter's own command on a clean tree (an override proves nothing).
   const sameCommand = Boolean(v && p.adapter.verify?.command && v.command === p.adapter.verify.command)
   if (!p.adapter.verify?.approved || !v || !sameCommand || v.dirty || v.code !== 0 || v.tests < 1) {
-    const why = !p.adapter.verify?.approved ? 'verify.approved is false' : !v ? 'no verification ran for this commit' : !sameCommand ? 'the verification did not run the adapter\'s verify.command' : v.dirty ? 'the verification ran on a dirty tree' : v.code !== 0 ? `verification failed (exit ${v.code})` : 'no test ran in this verification'
+    const why = !p.adapter.verify?.approved ? 'verify.approved is false' : !v ? 'no verification ran for this commit' : !sameCommand ? "the verification did not run the adapter's verify.command" : v.dirty ? 'the verification ran on a dirty tree' : v.code !== 0 ? `verification failed (exit ${v.code})` : 'no test ran in this verification'
     return block('verify-weak', `not pushing ${branch}: ${why}`, `The commit stays on ${branch}. Review it, then push by hand or approve the verify command (D25).`)
   }
   // (3) a bake-reviewer Ready record for HEAD.
   const review = readReview(p.dirs, sha)
   if (!review?.ready) return block('failed', `no bake-reviewer Ready record for ${sha.slice(0, 8)}`, 'Dispatch bake-reviewer on the committed HEAD first (D19 (3)).')
-  // (2) push gate over every commit in the range.
-  // The range is never taken from a flag: every commit not on the base is checked (D19 (2)).
-  const findings = pushGateFindings(p, cwd, baseRef(p, cwd))
+  // (2) push gate over every commit since the base. In a task the base commit was recorded outside the
+  // sandbox, so a moved remote-tracking ref cannot shrink the range.
+  const rangeBase = trusted?.base ?? baseRef(p, cwd)
+  if (trusted?.base && G.raw(['merge-base', '--is-ancestor', trusted.base, 'HEAD']).code !== 0) return block('push-gate', `HEAD does not descend from the recorded base ${trusted.base.slice(0, 8)}`, 'History was rewritten; push by hand after checking it.')
+  const log = G.raw(['log', '-p', '--format=', '--no-color', `${rangeBase}..HEAD`])
+  if (log.code !== 0) return block('failed', 'push gate could not read the commits', log.stderr.trim().slice(0, 400))
+  const findings = scan(parseDiff(log.stdout), p.adapter.git?.sensitive_paths ?? [])
   if (findings.length) return block('push-gate', `push gate found ${findings.length} finding(s) on ${branch}`, formatFindings(findings))
-  // (4) an allowed remote.
-  const remote = flag(a, 'remote') ?? 'origin'
+  // (4) an allowed remote, whose URL is the one the main checkout has.
+  const remote = process.env.BAKE_HEADLESS === '1' ? 'origin' : (flag(a, 'remote') ?? 'origin')
   if (!(p.adapter.git?.allowed_remotes ?? ['origin']).includes(remote)) return block('failed', `remote ${remote} is not in git.allowed_remotes`, 'Add it to the adapter or push by hand.')
+  const url = G.out('remote', 'get-url', remote)
+  if (p.mainWorktree && url !== remoteUrl(p.mainWorktree, remote)) return block('failed', `remote ${remote} points somewhere else in this worktree`, 'The task worktree and the main checkout disagree on the remote URL.')
   // A same-name remote branch that is not behind HEAD would need a force push (§8): stop instead.
-  const remoteSha = (run('git', ['ls-remote', '--heads', remote, branch], { cwd, timeoutMs: 60_000 }).stdout.split(/\s/)[0] ?? '').trim()
-  if (remoteSha && run('git', ['merge-base', '--is-ancestor', remoteSha, 'HEAD'], { cwd }).code !== 0) {
+  const remoteSha = (G.raw(['ls-remote', '--heads', remote, branch], 60_000).stdout.split(/\s/)[0] ?? '').trim()
+  if (remoteSha && G.raw(['merge-base', '--is-ancestor', remoteSha, 'HEAD']).code !== 0) {
     return block('failed', `remote branch ${branch} already exists and is not behind HEAD`, 'No force push (§8). Rename the branch or reconcile by hand.')
   }
   // Hooks off: handoff runs outside the sandbox, and a hook script in the worktree is the model's to edit.
-  const push = run('git', ['-c', 'core.hooksPath=/dev/null', 'push', '--no-verify', '-u', remote, `${branch}:${branch}`], { cwd, timeoutMs: 5 * 60_000 })
+  const push = G.raw(['-c', 'core.hooksPath=/dev/null', 'push', '--no-verify', '-u', remote, `${branch}:${branch}`], 5 * 60_000)
   if (push.code !== 0) return block('failed', `push of ${branch} failed`, `${push.stderr.trim().slice(0, 600)}\nNo retry and no force push (§8).`)
   if (taskId) appendEvent(p.key, taskId, { type: 'pushed', at: Date.now(), branch })
-  const title = flag(a, 'title') ?? git(cwd, 'log', '-1', '--format=%s') ?? branch
-  // The body file must come from the worktree; its text is sanitized and secret-scanned before it leaves (D19, D32).
-  const bodyFile = flag(a, 'body-file')
+  const title = sanitize(flag(a, 'title') ?? G.out('log', '-1', '--format=%s') ?? branch).text.split('\n')[0]
+  // PR text is sanitized and secret-scanned before it leaves (D19, D32). A body file must be in the worktree.
   let body = `Opened by bake.\n\nVerification: ${v.command} exit 0, ${v.tests} tests.\nReview: ${review.lines.join(' / ')}`
   const inline = flag(a, 'body')
+  const bodyFile = flag(a, 'body-file')
   if (inline) body = sanitize(inline).text
   else if (bodyFile) {
     if (!isInside(bodyFile, cwd, cwd)) return block('failed', 'the PR body file is outside the worktree', `${bodyFile} was not used.`)
@@ -793,21 +819,21 @@ export function handoff(a: Args): number {
   const leaked = findSecrets(title + '\n' + body)
   if (leaked.length) return block('push-gate', `the PR title or body matches a secret pattern (${leaked.join(', ')})`, 'The branch is pushed; write the PR by hand.')
   const prArgs = ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body]
-  let pr = run('gh', prArgs, { cwd, timeoutMs: 120_000 })
-  if (pr.code !== 0) pr = run('gh', prArgs, { cwd, timeoutMs: 120_000 })
+  let pr = run('gh', prArgs, { cwd, env, timeoutMs: 120_000 })
+  if (pr.code !== 0) pr = run('gh', prArgs, { cwd, env, timeoutMs: 120_000 })
   if (pr.code !== 0) return block('failed', `gh pr create failed for ${branch}`, `${pr.stderr.trim().slice(0, 600)}\nThe branch is pushed (§8).`)
-  const url = pr.stdout.trim().split('\n').pop() ?? ''
-  if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url })
-  const stat = git(cwd, 'diff', '--shortstat', `${baseRef(p, cwd)}...HEAD`) ?? ''
+  const prUrl = pr.stdout.trim().split('\n').pop() ?? ''
+  if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url: prUrl })
+  const stat = G.out('diff', '--shortstat', `${rangeBase}...HEAD`) ?? ''
   createItem(p.key, {
     kind: 'pr-ready',
     task_id: taskId,
     title: `PR ready to merge: ${title}`,
-    body: url,
-    details: { url, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings' },
+    body: prUrl,
+    details: { url: prUrl, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings' },
     created_by: 'handoff',
   })
   notify(`bake: ${p.key}`, `PR ready: ${title}`)
-  out(url)
+  out(prUrl)
   return 0
 }

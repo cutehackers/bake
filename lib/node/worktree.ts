@@ -32,6 +32,21 @@ export function findWorktree(repo: string, branch: string): string | null {
 export interface Worktree {
   path: string
   branch: string
+  // Recorded at creation, before any sandboxed code runs there (D41): see lib/node/trusted.ts.
+  gitDir?: string
+  commonDir?: string
+  base?: string | null
+}
+
+function describe(repo: string, wtPath: string, branch: string, baseRef: string): Worktree {
+  const real = (p: string | null) => (p ? fs.realpathSync(p) : undefined)
+  return {
+    path: wtPath,
+    branch,
+    gitDir: real(git(wtPath, 'rev-parse', '--absolute-git-dir')),
+    commonDir: real(git(wtPath, 'rev-parse', '--path-format=absolute', '--git-common-dir')),
+    base: git(repo, 'rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`),
+  }
 }
 
 // The branch a task gets: the adapter's template when its create command names the branch itself.
@@ -42,9 +57,10 @@ export function taskBranch(adapter: Adapter, taskId: string, fallback: string): 
 
 export function createWorktree(adapter: Adapter, repo: string, taskId: string, requested: string): Worktree {
   const branch = taskBranch(adapter, taskId, requested)
-  const existing = findWorktree(repo, branch)
-  if (existing) return { path: existing, branch }
   const base = adapter.git?.base ?? defaultBranch(repo) ?? 'HEAD'
+  const baseRef = git(repo, 'rev-parse', '--verify', '--quiet', `origin/${base}`) ? `origin/${base}` : base
+  const existing = findWorktree(repo, branch)
+  if (existing) return describe(repo, existing, branch, baseRef)
   const wtPath = defaultWorktreePath(repo, taskId)
   if (adapter.worktree?.create) {
     const cmd = fill(adapter.worktree.create, { branch, slug: slugOf(taskId), path: wtPath, base, task: taskId })
@@ -57,7 +73,7 @@ export function createWorktree(adapter: Adapter, repo: string, taskId: string, r
   }
   const found = findWorktree(repo, branch)
   if (!found) throw new Error(`worktree for ${branch} not found after create`)
-  return { path: found, branch }
+  return describe(repo, found, branch, baseRef)
 }
 
 // Only after the PR merged (§8). A dirty worktree is left in place.

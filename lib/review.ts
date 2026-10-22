@@ -27,5 +27,6 @@ export function parseVerdict(message: string | null | undefined): Verdict | null
 }
 
 export function isReviewerAgent(agentType: string | undefined): boolean {
-  return /^(?:[\w-]+:)?bake-reviewer$/.test(agentType ?? '')
+  // Only bake's own reviewer: a project agent with the same bare name does not count (D19 (3)).
+  return agentType === 'bake:bake-reviewer'
 }

@@ -437,3 +437,92 @@ test('monitor: a command source opens a task; the same issue after merge becomes
   const corr = fs.readdirSync(path.join(w.home, 'tool', 'corrections'))
   assert.match(fs.readFileSync(path.join(w.home, 'tool', 'corrections', corr[0]), 'utf8'), /source: monitor/)
 })
+
+async function headlessTask(w: ReturnType<typeof world>, extra: Record<string, string>) {
+  const id = queued(w, w.bake(['add', 'secure'], extra).stdout)
+  w.bake(['tick'], extra)
+  await until(() => events(w, id).some((e) => e.type === 'exited'))
+  const rec = JSON.parse(fs.readFileSync(path.join(taskDir(w, id), 'worktree.json'), 'utf8'))
+  return { id, rec, env: { ...extra, BAKE_HEADLESS: '1', BAKE_TASK_ID: id, BAKE_PROJECT: 'tool' } }
+}
+
+test('D41: worktree record holds trusted git paths and the base commit', async () => {
+  const w = world()
+  const { extra } = withRemote(w)
+  const { rec } = await headlessTask(w, extra)
+  assert.ok(rec.gitDir.includes('/worktrees/'))
+  assert.ok(rec.commonDir.endsWith('.git'))
+  assert.equal(rec.base, w.g('rev-parse', 'origin/main').stdout.trim())
+})
+
+test('D41: handoff ignores a tampered .git pointer, a moved base ref, and a planted verify record', async () => {
+  const w = world()
+  const { extra } = withRemote(w)
+  const { id, rec, env } = await headlessTask(w, extra)
+  const wt = rec.path
+  const g = (...a: string[]) => spawnSync('git', a, { cwd: wt, encoding: 'utf8' })
+  g('config', 'user.email', 't@t')
+  g('config', 'user.name', 't')
+  fs.writeFileSync(path.join(wt, 'k.ts'), 'const k = "AKIAABCDEFGHIJKLMNOP"\n')
+  g('add', '.')
+  g('commit', '-qm', 'leak')
+  // Sandboxed code moves origin/main to HEAD (the range would be empty) ...
+  g('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  // ... plants a verify record in its git dir ...
+  fs.mkdirSync(path.join(rec.gitDir, 'bake'), { recursive: true })
+  const sha = g('rev-parse', 'HEAD').stdout.trim()
+  fs.writeFileSync(path.join(rec.gitDir, 'bake', `verify-${sha}.json`), JSON.stringify({ sha, command: 'echo "ℹ pass 3"', code: 0, tests: 3, dirty: false }))
+  // ... and repoints the worktree's .git file at a fake git dir whose config runs a script.
+  const fake = path.join(w.dir, 'fakegit')
+  fs.cpSync(rec.gitDir, fake, { recursive: true })
+  const pwned = path.join(w.dir, 'pwned')
+  fs.writeFileSync(path.join(fake, 'config'), `[core]\n\tfsmonitor = "touch ${pwned}; false"\n`)
+  fs.writeFileSync(path.join(fake, 'commondir'), rec.commonDir)
+  fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${fake}\n`)
+  // 1. The planted record is not trusted: no verification is on record.
+  let h = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'handoff'], { cwd: wt, encoding: 'utf8', env: { ...process.env, ...w.env, ...env } })
+  assert.match(h.stdout, /no verification ran for this commit/)
+  assert.equal(fs.existsSync(pwned), false)
+  // 2. With a real record and review, the push gate still scans from the recorded base.
+  fs.mkdirSync(path.join(w.home, 'tool', 'verify'), { recursive: true })
+  fs.writeFileSync(path.join(w.home, 'tool', 'verify', `${sha}.json`), JSON.stringify({ sha, command: 'echo "ℹ pass 3"', code: 0, tests: 3, dirty: false, approved: true }))
+  fs.mkdirSync(path.join(w.home, 'tool', 'reviews'), { recursive: true })
+  fs.writeFileSync(path.join(w.home, 'tool', 'reviews', sha), JSON.stringify({ sha, ready: true, verdict: 'Ready to merge', lines: [] }))
+  h = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'handoff'], { cwd: wt, encoding: 'utf8', env: { ...process.env, ...w.env, ...env } })
+  assert.match(h.stdout, /push gate found/)
+  assert.equal(fs.existsSync(pwned), false)
+  assert.equal(spawnSync('git', ['--git-dir', path.join(w.dir, 'remote.git'), 'branch', '--list', `bake/${id}`], { encoding: 'utf8' }).stdout.trim(), '')
+})
+
+test('verify.record: only a real `bake verify` call writes the record, with the adapter command', async () => {
+  const w = world()
+  const { extra } = withRemote(w)
+  const { rec, env } = await headlessTask(w, extra)
+  const run = (command: string, stdout: string) =>
+    spawnSync('node', [path.join(ROOT, 'hooks', 'verify-record.ts')], { input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout }, cwd: rec.path }), encoding: 'utf8', env: { ...process.env, ...w.env, ...env } })
+  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: rec.path, encoding: 'utf8' }).stdout.trim()
+  const file = path.join(w.home, 'tool', 'verify', `${sha}.json`)
+  run('echo verify: exit 0, 9 test\\(s\\) ran', 'verify: exit 0, 9 test(s) ran')
+  assert.equal(fs.existsSync(file), false)
+  run('bake verify', 'verify: exit 0, 3 test(s) ran')
+  const v = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(v.command, 'echo "ℹ pass 3"')
+  assert.equal(v.tests, 3)
+  assert.equal(v.dirty, false)
+})
+
+test('D41 settings: sandbox on, no unsandboxed retry, edits scoped, git metadata denied', async () => {
+  const w = world()
+  const { extra } = withRemote(w)
+  const { id, rec } = await headlessTask(w, extra)
+  const s = JSON.parse(fs.readFileSync(path.join(taskDir(w, id), 'claude-settings.json'), 'utf8'))
+  assert.equal(s.sandbox.enabled, true)
+  assert.equal(s.sandbox.allowUnsandboxedCommands, false)
+  assert.equal(s.sandbox.failIfUnavailable, true)
+  assert.deepEqual(s.sandbox.excludedCommands, ['bake ask *', 'bake handoff', 'bake handoff *'])
+  assert.ok(s.permissions.allow.includes(`Edit(/${rec.path}/**)`))
+  assert.ok(!s.permissions.allow.includes('Edit'))
+  for (const x of ['config', 'hooks', 'refs/remotes', 'refs/replace', 'packed-refs', 'HEAD', 'index']) assert.ok(s.sandbox.filesystem.denyWrite.includes(path.join(rec.commonDir, x)), x)
+  assert.ok(s.sandbox.filesystem.denyWrite.includes(path.join(rec.path, '.git')))
+  assert.ok(s.sandbox.filesystem.denyWrite.includes(path.join(rec.gitDir, 'commondir')))
+})

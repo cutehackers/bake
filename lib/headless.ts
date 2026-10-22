@@ -261,7 +261,7 @@ export function checkPart(part: string, ctx: PolicyContext): Verdict {
   if (w[0] === 'bake' || /\/bake(\.ts)?$/.test(w[0] ?? '')) {
     const sub = w[1] ?? 'help'
     if (!HEADLESS_BAKE.includes(sub) && !(sub === 'gates' && w[2] === 'check')) return { ok: false, reason: `bake ${sub} is for the person, not an unattended run (D10)` }
-    if ((sub === 'verify' && w.some((x) => x.startsWith('--command'))) || (sub === 'handoff' && w.some((x) => x.startsWith('--base')))) return { ok: false, reason: `bake ${sub} with an override flag` }
+    if (w.some((x) => /^--(command|base|project|remote)(=|$)/.test(x))) return { ok: false, reason: `bake ${sub} with an override flag` }
     return { ok: true }
   }
   if (w[0] !== 'git') return { ok: true }

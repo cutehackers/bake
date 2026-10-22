@@ -5,7 +5,8 @@ import path from 'node:path'
 import { parseVerdict } from '../review.ts'
 import type { Verdict } from '../review.ts'
 import { appendJsonl, readJson, readJsonl, writeTextAtomic } from './fsx.ts'
-import { currentBranch, headSha, isClean } from './git.ts'
+import { gitOps } from './trusted.ts'
+import type { GitOps } from './trusted.ts'
 import { createItem } from './inbox.ts'
 import type { ProjectDirs } from './home.ts'
 
@@ -19,13 +20,14 @@ export interface ReviewRecord extends Verdict {
 
 // Records the verdict for HEAD. A review of a dirty tree records nothing and removes any record for HEAD,
 // because the pull request would not carry what the reviewer saw.
-export function recordReview(dirs: ProjectDirs, cwd: string, message: string | null | undefined, agentId: string | null): ReviewRecord | null {
+// `g`: the task's trusted git in an unattended run (D41), plain git otherwise.
+export function recordReview(dirs: ProjectDirs, cwd: string, message: string | null | undefined, agentId: string | null, g: GitOps = gitOps(cwd, null)): ReviewRecord | null {
   const v = parseVerdict(message)
   if (!v) return null
-  const sha = headSha(cwd)
+  const sha = g.out('rev-parse', 'HEAD')
   if (!sha) return null
   const file = path.join(dirs.reviews, sha)
-  if (!isClean(cwd)) {
+  if (g.out('status', '--porcelain') !== '') {
     try {
       fs.rmSync(file)
     } catch {
@@ -36,7 +38,7 @@ export function recordReview(dirs: ProjectDirs, cwd: string, message: string | n
   const rec: ReviewRecord = { ...v, sha, at: new Date().toISOString(), agent_id: agentId }
   writeTextAtomic(file, JSON.stringify(rec, null, 2) + '\n')
   // §8: after three "Changes required" rounds on one branch, a person takes over.
-  const branch = currentBranch(cwd) ?? sha
+  const branch = g.out('branch', '--show-current') || sha
   appendJsonl(path.join(dirs.reviews, 'log.jsonl'), { at: Date.now(), branch, sha, ready: v.ready })
   if (!v.ready) {
     const rounds = readJsonl<{ branch: string; ready: boolean }>(path.join(dirs.reviews, 'log.jsonl')).filter((r) => r.branch === branch && !r.ready).length
