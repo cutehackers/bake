@@ -1,0 +1,5 @@
+{
+  "extends": "../.claude-plugin/types/tsconfig.json",
+  "compilerOptions": { "allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "noUncheckedIndexedAccess": false },
+  "include": ["register.ts", "../lib/*.ts"]
+}

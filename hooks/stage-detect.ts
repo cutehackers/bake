@@ -1,0 +1,13 @@
+// stage.detect (PreToolUse, PostToolUse): tool event -> stage, written to state/<session-id>.json.
+// The end of an AskUserQuestion clears the waiting mark.
+
+import { runHook, toEvent } from '../lib/node/hookio.ts'
+import { resolveProject } from '../lib/node/project.ts'
+import { applyEvent } from '../lib/node/stagefile.ts'
+
+await runHook((input) => {
+  const ev = toEvent(input)
+  if (!ev || ev.kind !== 'tool' || !input.session_id) return
+  const p = resolveProject(input.cwd ?? process.cwd())
+  applyEvent(p, input.session_id, ev, Date.now(), input.tool_use_id)
+})

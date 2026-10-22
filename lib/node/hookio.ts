@@ -1,0 +1,69 @@
+// Hook entry helpers. A hook never blocks work on its own failure (§8, A4): any error ends with exit 0
+// and no output, unless the hook's purpose is to block (headless.guard).
+
+import fs from 'node:fs'
+import { homeWritable } from './home.ts'
+import type { BakeEvent } from '../types.ts'
+
+export interface HookInput {
+  session_id?: string
+  cwd?: string
+  hook_event_name?: string
+  tool_name?: string
+  tool_input?: Record<string, unknown>
+  tool_use_id?: string
+  tool_response?: unknown
+  agent_id?: string
+  agent_type?: string
+  prompt?: string
+  last_assistant_message?: string | null
+  transcript_path?: string
+  stop_hook_active?: boolean
+  permission_mode?: string
+}
+
+export function readStdin(): string {
+  try {
+    return fs.readFileSync(0, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+export function parseInput(text: string): HookInput | null {
+  try {
+    const v = JSON.parse(text) as HookInput
+    return v && typeof v === 'object' ? v : null
+  } catch {
+    return null
+  }
+}
+
+// Runs a hook body: silent exit 0 on any failure or when $BAKE_HOME is not writable.
+export async function runHook(body: (input: HookInput) => Promise<string | void> | string | void): Promise<void> {
+  try {
+    const input = parseInput(readStdin())
+    if (!input || !homeWritable()) process.exit(0)
+    const out = await body(input)
+    if (out) process.stdout.write(out)
+  } catch (e) {
+    if (process.env.BAKE_DEBUG === '1') process.stderr.write(`bake hook error: ${String((e as Error).stack ?? e)}\n`)
+  }
+  process.exit(0)
+}
+
+export function toEvent(input: HookInput): BakeEvent | null {
+  const ev = input.hook_event_name
+  if (ev === 'UserPromptSubmit') return { kind: 'prompt', text: String(input.prompt ?? '') }
+  if (ev === 'PreToolUse' || ev === 'PostToolUse') {
+    return {
+      kind: 'tool',
+      phase: ev === 'PreToolUse' ? 'pre' : 'post',
+      tool: String(input.tool_name ?? ''),
+      input: (input.tool_input ?? {}) as Record<string, unknown>,
+      agentId: input.agent_id || undefined,
+    }
+  }
+  if (ev === 'SubagentStop') return { kind: 'subagent_stop', agentType: String(input.agent_type ?? '') }
+  return null
+}

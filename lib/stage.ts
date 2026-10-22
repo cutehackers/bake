@@ -122,6 +122,7 @@ export function detect(adapter: Adapter, state: StageState, ev: BakeEvent, now: 
 
   if (rule.stage && rule.stage !== next.stage) {
     if (next.stage && !next.done.includes(next.stage)) next.done.push(next.stage)
+    for (const ps of rule.passes ?? []) if (ps !== rule.stage && !next.done.includes(ps)) next.done.push(ps)
     next.stage = rule.stage
     next.waiting = false
     next.uncertain = false

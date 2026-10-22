@@ -46,6 +46,8 @@ export interface StageRule {
   uncertain?: boolean
   // Display name of who is working, e.g. "specifier".
   actor?: string
+  // Stages this event proves were passed without their own event (e.g. triage when a route starts).
+  passes?: StageId[]
 }
 
 export interface GraphNode {

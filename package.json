@@ -6,8 +6,10 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
-    "check": "npm run typecheck && npm test && node bin/bake.ts check-core"
+    "test": "node --test --test-reporter=spec 'test/**/*.spec.ts'",
+    "typecheck:mod": "tsc -p mod/tsconfig.json",
+    "test:mod": "claude plugin test .",
+    "check": "npm run typecheck && npm test && npm run test:mod && node bin/bake.ts check-core"
   },
   "devDependencies": {
     "typescript": "5.9.3",
