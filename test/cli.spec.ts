@@ -502,13 +502,27 @@ test('verify.record: only a real `bake verify` call writes the record, with the 
     spawnSync('node', [path.join(ROOT, 'hooks', 'verify-record.ts')], { input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout }, cwd: rec.path }), encoding: 'utf8', env: { ...process.env, ...w.env, ...env } })
   const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: rec.path, encoding: 'utf8' }).stdout.trim()
   const file = path.join(w.home, 'tool', 'verify', `${sha}.json`)
-  run('echo verify: exit 0, 9 test\\(s\\) ran', 'verify: exit 0, 9 test(s) ran')
+  run('echo verify: exit 0, 9 test\\(s\\) ran', `verify: exit 0, 9 test(s) ran at ${sha} clean`)
   assert.equal(fs.existsSync(file), false)
-  run('bake verify', 'verify: exit 0, 3 test(s) ran')
+  // A run on another commit or reported state does not count.
+  run('bake verify', `verify: exit 0, 3 test(s) ran at ${'0'.repeat(40)} clean`)
+  assert.equal(fs.existsSync(file), false)
+  run('bake verify', `verify: exit 0, 3 test(s) ran at ${sha} clean`)
   const v = JSON.parse(fs.readFileSync(file, 'utf8'))
   assert.equal(v.command, 'echo "ℹ pass 3"')
   assert.equal(v.tests, 3)
   assert.equal(v.dirty, false)
+})
+
+test('push gate reads text even when .gitattributes marks files binary', () => {
+  const w = world()
+  const { extra } = withRemote(w)
+  w.g('switch', '-q', '-c', 'bake/attr')
+  fs.writeFileSync(path.join(w.repo, '.gitattributes'), '* -diff\n')
+  fs.writeFileSync(path.join(w.repo, 'k.ts'), 'const k = "AKIAABCDEFGHIJKLMNOP"\n')
+  w.g('add', '.')
+  w.g('commit', '-qm', 'hide')
+  assert.equal(w.bake(['push-gate'], extra).status, 1)
 })
 
 test('D41 settings: sandbox on, no unsandboxed retry, edits scoped, git metadata denied', async () => {

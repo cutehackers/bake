@@ -289,7 +289,7 @@ export function retro(a: Args): number {
     // The push gate's secret scan covers proposals too; their paths are expected to be policy files (D19 (2)).
     const baseName = p.adapter.git?.base ?? defaultBranch(wt) ?? 'main'
     const baseRefName = git(wt, 'rev-parse', '--verify', '--quiet', `origin/${baseName}`) ? `origin/${baseName}` : baseName
-    const secrets = scan(parseDiff(run('git', ['log', '-p', '--format=', '--no-color', `${baseRefName}..HEAD`], { cwd: wt }).stdout), []).filter((f) => f.category === 'secret')
+    const secrets = scan(parseDiff(run('git', ['log', '-p', '--text', '--no-textconv', '--no-ext-diff', '--format=', '--no-color', `${baseRefName}..HEAD`], { cwd: wt }).stdout), []).filter((f) => f.category === 'secret')
     if (secrets.length) throw new CliError(`push gate: ${formatFindings(secrets)}; not pushing`)
     const push = run('git', ['push', '-u', remote, `${rec.branch}:${rec.branch}`], { cwd: wt, timeoutMs: 5 * 60_000 })
     if (push.code !== 0) throw new CliError(`push failed: ${push.stderr.trim()}`)

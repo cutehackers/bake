@@ -186,6 +186,16 @@ export const BAKE_GRAPH: Graph = {
 
 const AGENT = (name: string): string => `^(?:[\\w-]+:)?${name}$`
 
+// A bake command at the start of the command line (optionally `node <path>/bake.ts`), so text inside a
+// quoted argument such as a question never matches.
+const BAKE_CMD = '^\\s*(?:node\\s+\\S*/)?(?:\\S*/)?bake(?:\\.ts)?\\s+'
+
+// Unattended questions (D26) wait the same way for every skill.
+export const ASK_RULES: StageRule[] = [
+  { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}ask(?:\\s|$)`, wait: 'start' },
+  { on: 'prompt', match: '^Answer to your question', wait: 'end' },
+]
+
 // The /bake skill announces each stage with `bake stage <id>`, so the map is exact.
 export const BAKE_STAGE_MAP: StageRule[] = [
   { on: 'prompt', match: '^/(?:bake:)?bake(?:\\s|$)', stage: 'intake', reset: true },
@@ -195,21 +205,20 @@ export const BAKE_STAGE_MAP: StageRule[] = [
       on: 'pre',
       tool: 'Bash',
       field: 'command',
-      match: `bake(?:\\.ts)? stage ${id.replace('-', '\\-')}(?:\\s|$)`,
+      match: `${BAKE_CMD}stage ${id.replace('-', '\\-')}(?:\\s|$)`,
       stage: id,
     }),
   ),
-  { on: 'pre', tool: 'Bash', field: 'command', match: 'bake(?:\\.ts)? route (direct|design-first|research-first)', route: '$1', force_route: true },
+  { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}route (direct|design-first|research-first)(?:\\s|$)`, route: '$1', force_route: true },
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-specifier'), stage: 'spec', actor: 'bake-specifier' },
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-tasker'), stage: 'slice', actor: 'bake-tasker' },
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-implementer'), stage: 'implement', actor: 'bake-implementer' },
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
   // Actions that prove a stage even when its announcement was skipped.
   { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['intake', 'triage', 'plan'], stage: 'implement', passes: ['triage'] },
-  { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? verify(?:\\s|$)', stage: 'verify' },
-  { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? handoff(?:\\s|$)', stage: 'handoff' },
-  { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? ask(?:\\s|$)', wait: 'start' },
-  { on: 'prompt', match: '^Answer to your question', wait: 'end' },
+  { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}verify(?:\\s|$)`, stage: 'verify' },
+  { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}handoff(?:\\s|$)`, stage: 'handoff' },
+  ...ASK_RULES,
   { on: 'pre', tool: 'AskUserQuestion', wait: 'start' },
   { on: 'post', tool: 'AskUserQuestion', wait: 'end' },
 ]
@@ -226,7 +235,7 @@ export function builtinAdapter(project: string): Adapter {
 // The adapter used for stage detection: the selected adapter when it names a skill,
 // otherwise the built-in /bake adapter merged with whatever F1 fields the selected adapter carries.
 export function effectiveAdapter(selected: Adapter | null, project: string): Adapter {
-  if (selected?.skill) return selected
+  if (selected?.skill) return { ...selected, stage_map: [...ASK_RULES, ...selected.stage_map] }
   const base = builtinAdapter(project)
   if (!selected) return base
   return { ...selected, stage_map: [...selected.stage_map, ...BAKE_STAGE_MAP], graph: selected.graph?.nodes?.length ? selected.graph : BAKE_GRAPH }

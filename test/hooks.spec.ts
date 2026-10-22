@@ -233,6 +233,17 @@ test('guard: edits only inside the task worktree, case-insensitively, never .git
   assert.match(edit(path.join(os.homedir(), '.zshrc')), /continue/)
 })
 
+test('guard: a bake ask that fails does not end the session', () => {
+  const s = sandbox('https://github.com/me/tool.git')
+  const { env } = taskEnv(s, 'tool')
+  const r = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'bake ask' } }, env)
+  const o = JSON.parse(r.out)
+  assert.equal(o.continue, undefined)
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /bake ask failed/)
+  const ok = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'bake ask --question "pow or power?" --option "pow (Recommended)" --option power' } }, env)
+  assert.equal(JSON.parse(ok.out).continue, false)
+})
+
 test('guard: the specs folder is the one bake folder an unattended run may edit (§4.7)', () => {
   const s = sandbox('https://github.com/me/tool.git')
   const { env } = taskEnv(s, 'tool')

@@ -18,7 +18,7 @@ import { computeStatus, parseEvents } from '../../status.ts'
 import { gateRecords } from '../../gates.ts'
 import type { StageId } from '../../types.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
-import { defaultBranch, git, headSha, isClean, prState, remoteUrl, run } from '../git.ts'
+import { defaultBranch, git, headSha, isClean, prState, remoteUrl, run, topLevel } from '../git.ts'
 import { createWorktree, disposeWorktree, findWorktree, taskBranch } from '../worktree.ts'
 import type { Worktree } from '../worktree.ts'
 import { effectiveAllowed, allowedToolsArg, protectedBranches } from '../../headless.ts'
@@ -684,7 +684,8 @@ export function verifyFile(p: Project, sha: string): string {
 
 export function verify(a: Args): number {
   const p = projectFor(a)
-  const cwd = process.cwd()
+  // Always the repository's top level, so a nested folder with easy tests is not what gets verified.
+  const cwd = topLevel(process.cwd()) ?? process.cwd()
   const command = flag(a, 'command') ?? p.adapter.verify?.command
   if (!command) throw new CliError('no verify.command in the adapter; pass --command or set one with bake adapter infer')
   const r = run('/bin/sh', ['-c', command], { cwd, timeoutMs: 60 * 60_000 })
@@ -711,7 +712,7 @@ export function verify(a: Args): number {
       // no log
     }
   }
-  out(`verify: exit ${r.code}, ${tests} test(s) ran${rec.approved ? '' : ' (verify.approved is false)'}`)
+  out(`verify: exit ${r.code}, ${tests} test(s) ran at ${sha ?? 'none'} ${rec.dirty ? 'dirty' : 'clean'}${rec.approved ? '' : ' (verify.approved is false)'}`)
   return r.code === 0 ? 0 : 1
 }
 
@@ -719,7 +720,7 @@ export function verify(a: Args): number {
 
 export function pushGateFindings(p: Project, cwd: string, base: string) {
   const range = `${base}..HEAD`
-  const log = run('git', ['log', '-p', '--format=', '--no-color', range], { cwd })
+  const log = run('git', ['log', '-p', '--text', '--no-textconv', '--no-ext-diff', '--format=', '--no-color', range], { cwd })
   if (log.code !== 0) throw new CliError(`push gate: git log ${range} failed: ${log.stderr.trim()}`)
   return scan(parseDiff(log.stdout), p.adapter.git?.sensitive_paths ?? [])
 }
@@ -789,7 +790,8 @@ export function handoff(a: Args): number {
   // sandbox, so a moved remote-tracking ref cannot shrink the range.
   const rangeBase = trusted?.base ?? baseRef(p, cwd)
   if (trusted?.base && G.raw(['merge-base', '--is-ancestor', trusted.base, 'HEAD']).code !== 0) return block('push-gate', `HEAD does not descend from the recorded base ${trusted.base.slice(0, 8)}`, 'History was rewritten; push by hand after checking it.')
-  const log = G.raw(['log', '-p', '--format=', '--no-color', `${rangeBase}..HEAD`])
+  // --text and no textconv/ext diff: .gitattributes in the branch cannot hide content from the scan.
+  const log = G.raw(['log', '-p', '--text', '--no-textconv', '--no-ext-diff', '--format=', '--no-color', `${rangeBase}..${sha}`])
   if (log.code !== 0) return block('failed', 'push gate could not read the commits', log.stderr.trim().slice(0, 400))
   const findings = scan(parseDiff(log.stdout), p.adapter.git?.sensitive_paths ?? [])
   if (findings.length) return block('push-gate', `push gate found ${findings.length} finding(s) on ${branch}`, formatFindings(findings))
@@ -804,8 +806,11 @@ export function handoff(a: Args): number {
     return block('failed', `remote branch ${branch} already exists and is not behind HEAD`, 'No force push (§8). Rename the branch or reconcile by hand.')
   }
   // Hooks off: handoff runs outside the sandbox, and a hook script in the worktree is the model's to edit.
-  const push = G.raw(['-c', 'core.hooksPath=/dev/null', 'push', '--no-verify', '-u', remote, `${branch}:${branch}`], 5 * 60_000)
+  // Push the commit that was checked, never whatever the branch points at by now.
+  const push = G.raw(['-c', 'core.hooksPath=/dev/null', 'push', '--no-verify', remote, `${sha}:refs/heads/${branch}`], 5 * 60_000)
   if (push.code !== 0) return block('failed', `push of ${branch} failed`, `${push.stderr.trim().slice(0, 600)}\nNo retry and no force push (§8).`)
+  const landed = (G.raw(['ls-remote', '--heads', remote, branch], 60_000).stdout.split(/\s/)[0] ?? '').trim()
+  if (landed !== sha) return block('failed', `the remote ${branch} is not the checked commit after the push`, `Expected ${sha.slice(0, 12)}, found ${landed.slice(0, 12) || 'nothing'}. No PR was opened.`)
   if (taskId) appendEvent(p.key, taskId, { type: 'pushed', at: Date.now(), branch })
   const title = sanitize(flag(a, 'title') ?? G.out('log', '-1', '--format=%s') ?? branch).text.split('\n')[0]
   // PR text is sanitized and secret-scanned before it leaves (D19, D32). A body file must be in the worktree.
@@ -814,8 +819,12 @@ export function handoff(a: Args): number {
   const bodyFile = flag(a, 'body-file')
   if (inline) body = sanitize(inline).text
   else if (bodyFile) {
-    if (!isInside(bodyFile, cwd, cwd)) return block('failed', 'the PR body file is outside the worktree', `${bodyFile} was not used.`)
-    body = sanitize(fs.readFileSync(path.resolve(cwd, bodyFile), 'utf8')).text
+    // Read the committed blob through git, never the file system (no symlink race, nothing outside the repo).
+    const rel = path.relative(trusted?.worktree ?? cwd, path.resolve(cwd, bodyFile))
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return block('failed', 'the PR body file is outside the worktree', `${bodyFile} was not used.`)
+    const blob = G.raw(['show', `${sha}:${rel}`])
+    if (blob.code !== 0) return block('failed', 'the PR body file is not committed', `${bodyFile} must be in the commit.`)
+    body = sanitize(blob.stdout).text
   }
   const leaked = findSecrets(title + '\n' + body)
   if (leaked.length) return block('push-gate', `the PR title or body matches a secret pattern (${leaked.join(', ')})`, 'The branch is pushed; write the PR by hand.')

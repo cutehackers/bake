@@ -41,7 +41,9 @@ test('validateAdapter reports bad fields', () => {
 
 test('effectiveAdapter keeps a skill adapter and adds the /bake map otherwise', () => {
   const withSkill = { ...builtinAdapter('p'), skill: 'ship', stage_map: [] }
-  assert.equal(effectiveAdapter(withSkill, 'p'), withSkill)
+  // A skill adapter keeps its own map, plus the unattended-question rules (D26).
+  assert.equal(effectiveAdapter(withSkill, 'p').skill, 'ship')
+  assert.equal(effectiveAdapter(withSkill, 'p').stage_map.length, 2)
   const noSkill = { ...builtinAdapter('p'), stage_map: [] }
   assert.ok(effectiveAdapter(noSkill, 'p').stage_map.length > 0)
   assert.equal(effectiveAdapter(null, 'q').project, 'q')

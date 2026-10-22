@@ -124,9 +124,14 @@ function guard(input: HookInput): string | void {
   if (tool === 'Bash') {
     const priv = privilegedBake(String(ti.command ?? ''))
     if (priv) {
-      const r = spawnSync(process.execPath, [path.join(BAKE_ROOT, 'bin', 'bake.ts'), priv.sub, ...priv.args], { cwd: input.cwd ?? process.cwd(), encoding: 'utf8', env: process.env, timeout: 15 * 60_000 })
+      // Well under the hook's own 900 s limit, so a slow push never leaves the hook cut off midway.
+      const r = spawnSync(process.execPath, [path.join(BAKE_ROOT, 'bin', 'bake.ts'), priv.sub, ...priv.args], { cwd: input.cwd ?? process.cwd(), encoding: 'utf8', env: process.env, timeout: 12 * 60_000 })
       const said = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(0, 1500)
-      if (priv.sub === 'ask') return stop(`bake ask: ${said || 'question sent'}. The session ends here; the answer resumes it.`)
+      if (priv.sub === 'ask') {
+        // Only a question that reached the inbox ends the session; a malformed one is the model's to fix.
+        if (r.status !== 0) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `bake ask failed: ${said}` } })
+        return stop(`bake ask: ${said || 'question sent'}. The session ends here; the answer resumes it.`)
+      }
       return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `bake handoff ran outside the sandbox (exit ${r.status}): ${said}` } })
     }
     if (/(^|[\s;&|(])bake\s+(ask|handoff)\b/.test(String(ti.command ?? ''))) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Run bake ask or bake handoff alone, with plain quotes (no $, backticks or pipes).' } })
