@@ -1,0 +1,22 @@
+---
+name: bake-setup
+description: Finish setting up bake on this machine after installing the plugin, or remove it. Use when the user runs /bake-setup, asks to set up bake, enable bake from the terminal, or uninstall or remove bake.
+---
+
+# /bake-setup: set up or remove bake
+
+## Set up (default)
+
+Run `bake setup`. It makes the terminal command `~/.local/bin/bake` and, when this session is in a git
+repository on macOS, the launchd agent that runs this project's queued tasks. Report each line it prints.
+If it says `~/.local/bin` is not on PATH, tell the person the line to add to their shell profile:
+`export PATH="$HOME/.local/bin:$PATH"`. Do not edit their profile yourself.
+
+To run another project's tasks unattended, the person runs `bake agent install` in that project.
+
+## Remove
+
+Only when the person asked to remove or uninstall bake. Ask first whether to keep the data in `~/.bake`
+(corrections, task history). Then run `bake remove`, or `bake remove --purge` to delete the data too.
+It removes every launchd agent, the terminal command, and the launcher, then uninstalls the plugin. Tell
+the person to restart open Claude Code sessions.

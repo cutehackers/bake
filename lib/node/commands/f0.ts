@@ -1,113 +1,18 @@
-// F0 commands: launcher, Desktop install and sync (D6), /bake-note writer, stage/route announcements,
-// the A7 core check, and doctor.
+// F0 commands: /bake-note writer, stage/route announcements, the A7 core check, and doctor.
+// Install, setup and removal are in setup.ts (D42).
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { BAKE_ROOT, bakeHome, homeWritable } from '../home.ts'
 import { resolveProject, loadAdapters, rememberProject } from '../project.ts'
-import { git, run } from '../git.ts'
-import { readJson, writeJsonAtomic } from '../fsx.ts'
 import { writeCorrection } from '../corrections.ts'
 import { buildCorrection, serializeCorrection } from '../../correction.ts'
 import type { DraftInput } from '../../correction.ts'
 import { STAGE_IDS } from '../../types.ts'
-import { CliError, flag, has, out, err } from '../cli.ts'
+import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { agentStatus } from './launchd.ts'
-
-export const MARKETPLACE = 'bake-local'
-export const PLUGIN_ID = `bake@${MARKETPLACE}`
-
-function installsFile(): string {
-  return path.join(bakeHome(), 'installs.json')
-}
-
-function readInstalls(): string[] {
-  return readJson<string[]>(installsFile()) ?? []
-}
-
-// `bake [claude args...]`: opens Claude Code with the plugin for this session only (D6).
-export function launch(argv: string[]): number {
-  const cwd = process.cwd()
-  if (!homeWritable()) err(`bake: ${bakeHome()} is not writable; hooks will end quietly and record nothing.`)
-  const p = resolveProject(cwd)
-  if (p.mainWorktree) {
-    rememberProject(p)
-    if (process.platform === 'darwin' && !agentStatus(p.key).loaded) {
-      err(`bake: no launchd agent for ${p.key}; unattended tasks will not run. Install with: bake agent install`)
-    }
-  }
-  const r = spawnSync('claude', ['--plugin-dir', BAKE_ROOT, ...argv], { stdio: 'inherit', env: process.env })
-  if (r.error) throw new CliError(`bake: could not start claude: ${String(r.error)}`, 127)
-  return r.status ?? 1
-}
-
-function repoRootOf(dir: string): string {
-  const top = git(dir, 'rev-parse', '--show-toplevel')
-  if (!top) throw new CliError(`bake install: ${dir} is not a git repository`)
-  return top
-}
-
-// Desktop: local-scope install into one project (D6). Refuses when the project does not ignore
-// .claude/settings.local.json, so the team repo's git status never shows bake.
-export function install(a: Args): number {
-  const dir = path.resolve(a._[0] ?? process.cwd())
-  const top = repoRootOf(dir)
-  const ignored = run('git', ['check-ignore', '-q', '.claude/settings.local.json'], { cwd: top }).code === 0
-  if (!ignored) throw new CliError(`bake install: ${top} does not gitignore .claude/settings.local.json; not installing (D6)`)
-  const m = run('claude', ['plugin', 'marketplace', 'add', BAKE_ROOT, '--scope', 'local'], { cwd: top, timeoutMs: 120_000 })
-  if (m.code !== 0 && !/already/i.test(m.stdout + m.stderr)) throw new CliError(`bake install: marketplace add failed: ${m.stderr || m.stdout}`)
-  const i = run('claude', ['plugin', 'install', PLUGIN_ID, '--scope', 'local'], { cwd: top, timeoutMs: 120_000 })
-  if (i.code !== 0 && !/already/i.test(i.stdout + i.stderr)) throw new CliError(`bake install: install failed: ${i.stderr || i.stdout}`)
-  const list = new Set(readInstalls())
-  list.add(top)
-  writeJsonAtomic(installsFile(), [...list].sort())
-  const p = resolveProject(top)
-  rememberProject(p)
-  out(`bake: installed for ${p.key} at ${top} (local scope). New Desktop sessions in this project load bake.`)
-  return 0
-}
-
-export function uninstall(a: Args): number {
-  const dir = path.resolve(a._[0] ?? process.cwd())
-  const top = repoRootOf(dir)
-  run('claude', ['plugin', 'uninstall', PLUGIN_ID, '--scope', 'local'], { cwd: top, timeoutMs: 120_000 })
-  run('claude', ['plugin', 'marketplace', 'remove', MARKETPLACE, '--scope', 'local'], { cwd: top, timeoutMs: 120_000 })
-  writeJsonAtomic(installsFile(), readInstalls().filter((d) => d !== top))
-  out(`bake: removed from ${top}`)
-  return 0
-}
-
-export function nextVersion(current: string, commits: number): string {
-  const m = /^(\d+)\.(\d+)\./.exec(current)
-  const major = m ? m[1] : '0'
-  const minor = m ? m[2] : '1'
-  return `${major}.${minor}.${commits}`
-}
-
-// Installed copies are cached by version: give the plugin the commit count as its patch version,
-// commit that, and update every local install.
-export function sync(): number {
-  const manifest = path.join(BAKE_ROOT, '.claude-plugin', 'plugin.json')
-  const m = JSON.parse(fs.readFileSync(manifest, 'utf8')) as { version?: string }
-  const count = Number(git(BAKE_ROOT, 'rev-list', '--count', 'HEAD') ?? '0') + 1
-  const version = nextVersion(m.version ?? '0.1.0', count)
-  if (m.version !== version) {
-    m.version = version
-    fs.writeFileSync(manifest, JSON.stringify(m, null, 2) + '\n')
-    run('git', ['add', '.claude-plugin/plugin.json'], { cwd: BAKE_ROOT })
-    run('git', ['commit', '-q', '-m', `chore(release): bake ${version}`, '--', '.claude-plugin/plugin.json'], { cwd: BAKE_ROOT })
-  }
-  const installs = readInstalls().filter((d) => fs.existsSync(d))
-  for (const dir of installs) {
-    run('claude', ['plugin', 'marketplace', 'update', MARKETPLACE], { cwd: dir, timeoutMs: 120_000 })
-    const u = run('claude', ['plugin', 'update', PLUGIN_ID, '--scope', 'local'], { cwd: dir, timeoutMs: 120_000 })
-    out(`${dir}: ${u.code === 0 ? 'updated' : 'update failed: ' + (u.stderr || u.stdout).trim()}`)
-  }
-  out(`bake: version ${version}; ${installs.length} install(s). Open sessions pick it up after /reload-plugins or a restart.`)
-  return 0
-}
+import { launcherPath } from './setup.ts'
 
 function readDraft(a: Args): DraftInput & { project?: string } {
   const file = flag(a, 'json')
@@ -250,7 +155,7 @@ export function doctor(): number {
     `remote: ${p.remote ?? 'none'}`,
     `launchd agent: ${process.platform === 'darwin' ? (agentStatus(p.key).loaded ? 'loaded' : 'not loaded') : 'n/a'}`,
     `specs: ${p.adapter.specs_dir ?? p.dirs.specs}`,
-    `installs: ${readInstalls().join(', ') || 'none'}`,
+    `setup: ${fs.existsSync(launcherPath()) ? 'done (launcher ' + launcherPath() + ')' : 'not yet: run /bake-setup or bake setup'}`,
   ]
   out(lines.join('\n'))
   return 0

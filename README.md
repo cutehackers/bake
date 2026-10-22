@@ -9,27 +9,26 @@ private software factory. 내 Claude Code 작업에 붙는 플러그인으로, �
 팀 저장소의 스킬과 설정은 고치지 않고, 데이터는 `~/.bake`에만 쓴다. 설계와 결정은 [docs/SPEC.md](docs/SPEC.md), ship과의 연결은
 [docs/bake-ship-map.html](docs/bake-ship-map.html)에 있다.
 
-## 켜기
+## 설치
 
 ```bash
-~/workspace/bake/bin/bake
+claude plugin install bake --marketplace cutehackers/bake
 ```
 
-터미널에서 이 세션에만 bake를 켜서 Claude Code를 연다.
+모든 프로젝트에서 bake가 켜진다. 한 프로젝트에서만 쓰려면 그 저장소에서 `--scope local`을 붙여 설치한다.
+macOS와 node 24 이상이 필요하다.
 
-```bash
-~/workspace/bake/bin/bake install ~/workspace/<project>
-```
+설치한 뒤 Claude Code 세션에서 한 번 `/bake-setup`을 실행한다. 터미널 명령 `bake`(`~/.local/bin/bake`)를 만들고,
+그 프로젝트의 무인 실행(launchd)을 준비한다. 다른 프로젝트에서 무인 실행을 쓰려면 그 저장소에서 `bake agent install`을 실행한다.
 
-Desktop에서 쓸 프로젝트마다 한 번 설치한다. 그 프로젝트의 `.claude/settings.local.json`이 gitignore돼 있어야 한다.
+| 할 일 | 명령 |
+|---|---|
+| 업데이트 | `claude plugin update bake@bake` |
+| 잠시 끄기 | `claude plugin disable bake@bake` |
+| 삭제 | `bake remove` |
+| 기록까지 삭제 | `bake remove --purge` |
 
-```bash
-~/workspace/bake/bin/bake agent install
-```
-
-무인 실행을 쓸 프로젝트에서 한 번 실행한다. launchd가 대기열을 지켜본다.
-
-bake를 고친 뒤에는 `bin/bake sync`로 설치본을 갱신한다.
+`bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
 
 ## 기능
 
@@ -64,5 +63,8 @@ npm run check
 ```
 
 `check`는 타입 검사, node 테스트, mod 테스트(`claude plugin test`), core 검사(core에 프로젝트 이름이 없는지)를 돌린다.
+고친 bake를 바로 써 보려면 `bin/bake dev`로 Claude Code를 연다. 설치본 대신 이 checkout이 실린다.
+배포는 `.claude-plugin/plugin.json`의 `version`을 올려 push하면 되고, 사용자는 `claude plugin update`로 받는다.
+
 작업 규칙은 [CLAUDE.md](CLAUDE.md), 완료 조건 검증 기록은 [docs/acceptance.md](docs/acceptance.md), 지난 기록은
 [docs/history/](docs/history/)에 있다.

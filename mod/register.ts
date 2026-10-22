@@ -204,6 +204,10 @@ function linesTree(Box: any, Text: any, lines: TermLine[]): unknown {
   })
 }
 
+// A pane failure never blocks the prompt, the tool call or the close: pass the event on, or keep the result
+// next already gave (mods events: "Handle a hook that fails").
+const passOn = async (_$: any, e: any, next: any) => next(e)
+
 export function register(on: any): void {
   on('session.start', async ($: any, e: any, next: any) => {
     await $.command.register({ name: 'bake-pane', description: 'Show the bake workflow pane for this session', immediate: true })
@@ -235,7 +239,7 @@ export function register(on: any): void {
   on('prompt.submit', async ($: any, e: any, next: any) => {
     if (e.origin?.kind === 'composer' && typeof e.text === 'string') await apply($, { kind: 'prompt', text: e.text })
     return next(e)
-  })
+  }).catch(passOn)
 
   on('tool.call', async ($: any, e: any, next: any) => {
     if (e.agentId) return next(e)
@@ -246,7 +250,7 @@ export function register(on: any): void {
     const result = await next(e)
     await apply($, { kind: 'tool', phase: 'post', tool: 'AskUserQuestion', input })
     return result
-  })
+  }).catch(passOn)
 
   on('turn.complete', async ($: any, e: any, next: any) => {
     if (view === 'floor') await refreshFloor($)
@@ -260,7 +264,7 @@ export function register(on: any): void {
       view = 'session'
     }
     return next(e)
-  })
+  }).catch(passOn)
 
   on('ui.render', { component: 'Pane' }, async ($: any, e: any, next: any) => {
     if (e.requestId !== PANE) return next(e)

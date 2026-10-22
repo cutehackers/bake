@@ -1,6 +1,6 @@
 # bake — private software factory
 
-상태: 구현 완료(2026-10-22). F0–F4를 모두 구현했고 완료 조건 A1–A19를 충족했다(검증 기록 [acceptance.md](acceptance.md)). 지금은 개선 단계다: 동작을 바꾸려면 이 문서를 먼저 고치고, 새 결정은 §5에 D 번호로 덧붙인다. 열린 결정은 없다. 남은 위험은 §9에 있다.
+상태: 구현 완료(2026-10-22). F0–F4를 모두 구현했고 완료 조건 A1–A20을 충족했다(검증 기록 [acceptance.md](acceptance.md)). 지금은 개선 단계다: 동작을 바꾸려면 이 문서를 먼저 고치고, 새 결정은 §5에 D 번호로 덧붙인다. 열린 결정은 없다. 남은 위험은 §9에 있다.
 
 주장 표시: `[확인]` 파일을 열어 읽음, `[결정]` 이 대화에서 사용자가 정함, `[리뷰]` 리뷰 지적을 반영해 정함
 (사용자가 다시 볼 수 있다), `[가정]` 확인하지 못함, `[외부]` 이 저장소 밖의 사실(출처를 적음).
@@ -112,9 +112,9 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
 ### 4.4 Data layout
 
 ```
-  /HOME/workspace/bake/              plugin code (git, local only)
-    .claude-plugin/plugin.json
-    .claude-plugin/marketplace.json  local marketplace for Desktop installs (D6)
+  bake repository                    plugin code (git, cutehackers/bake)
+    .claude-plugin/plugin.json       plugin manifest; version is what users update to (D42)
+    .claude-plugin/marketplace.json  marketplace `bake` with this one plugin (D42)
     skills/  agents/  hooks/
     adapters/<project>.json          how bake drives one project (schema: 4.9)
     lib/*.ts                         pure modules, imported by hooks, bin and the mod:
@@ -122,7 +122,7 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
                                      pushgate, mask, correction, retro, gates, metrics, headless
     lib/node/                        file, git, lock, inbox and task helpers (node only, never the mod)
     mod/                             workflow pane (Claude Code mod module) and its tests
-    bin/bake, bin/bake.ts            launcher and every command (help: bake help)
+    bin/bake, bin/bake.ts            every command (help: bake help); on the session Bash PATH
     bin/flock.pl                     flock(2) helper: macOS has no flock(1), node has no flock (D37)
     evals/                           regression cases (claude plugin eval)
     test/                            node:test suites
@@ -132,7 +132,8 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     .wake                            file run-task touches on exit;
                                      every project's agent watches it
     launch.lock                      held by tick while counting and launching
-    installs.json                    projects with a Desktop install (bake install)
+    bin/bake                         fixed launcher for the terminal and launchd (D42)
+    plugin-root                      installed plugin folder the launcher runs (setup.refresh)
     notifications.jsonl              every notification sent (D27)
 
   $BAKE_HOME/<project>/
@@ -329,7 +330,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D3 | 승격 경로 | 두 갈래. 내 층(프로젝트를 모르는 것)은 승인 후 바로 반영한다. 프로젝트에 매인 규칙은 팀 프로젝트든 개인 프로젝트든 그 프로젝트 안에 두고, 승인 뒤 draft PR로만 낸다(D33). bake에는 프로젝트별 규칙을 두지 않는다 [결정] [결정 2026-10-22: 프로젝트 규칙은 프로젝트에] | 팀 계약을 혼자 바꿀 수 없다. 프로젝트 규칙이 프로젝트에 있어야 팀, lint, Codex, bake를 켜지 않은 세션도 같이 배운다 |
 | D4 | 승격 우선순위 | 가장 기계적인 층부터 | 프롬프트가 불어나는 것을 막고, Codex 같은 다른 런타임도 같이 배운다 |
 | D5 | 데이터 위치 | 저장소 밖 `$BAKE_HOME`, 기본값 `/HOME/.bake`. 프로젝트마다 `/HOME/.bake/<project>/` [결정] | 교정 기록과 실행 기록은 개인의 작업 기록이라 팀 저장소에 두지 않는다. 회사 코드는 여기에도 두지 않는다(D32). `wt dispose` 때 워크트리와 함께 지워지지도 않는다. 끝난 평가 장비인 `harness-eval`과 수명이 달라 그 안에 두지 않는다 |
-| D6 | 켜는 방법 | 터미널과 무인 실행: 실행 명령 `bake`가 `claude --plugin-dir /HOME/workspace/bake`로 세션을 연다. Desktop: bake 저장소를 로컬 marketplace로 등록하고, 쓸 프로젝트마다 **local scope**로 설치한다(`bake install`). 쓰는 설정은 그 프로젝트의 `.claude/settings.local.json` 하나이고, 그 파일을 gitignore하지 않는 프로젝트에는 설치하지 않는다. 설치본은 버전별로 캐시되므로 `bake sync`가 버전을 올리고 설치본을 갱신한다. 사용자 설정(`~/.claude/settings.json`)은 건드리지 않는다 [결정] [결정 2026-10-22: Desktop은 local scope 설치] | Desktop에는 `--plugin-dir`을 넘길 수 없고, 환경 변수 `CLAUDE_CODE_PLUGIN_DIRS`는 프로젝트·local 설정으로 넣을 수 없다 [외부: code.claude.com/docs/en/plugins/create]. local scope는 그 프로젝트에만 켜지고 팀 저장소의 `git status`에 나타나지 않는다(sgp-981-app은 `.claude/settings.local.json`을 gitignore한다 [확인 `git check-ignore`]). 동료 환경과 다른 프로젝트에는 영향이 없다. 기존 `cld` 같은 별칭과 섞지 않는다 |
+| D6 | 켜는 방법 | marketplace에서 설치한다(D42). 기본은 user 범위라 모든 프로젝트의 터미널·Desktop 세션에서 켜지고, 프로젝트 하나에만 쓰려면 `--scope local`로 설치한다. 설정 파일은 사람이 실행한 `claude plugin` 명령이 쓰고, bake 코드는 Claude Code 설정 파일(`~/.claude/settings.json`, `.claude/settings*.json`)을 쓰지 않는다. 무인 실행(`run-task`, `bake open`)은 자기를 실행한 설치본을 `--plugin-dir`로 넘겨 같은 버전을 싣는다. bake를 고치는 사람은 `bake dev`로 checkout을 싣는다 [결정] [결정 2026-10-22: marketplace 배포, user 범위 기본] | 한 줄로 설치해야 쓰기 쉽다. `--plugin-dir`로 실은 플러그인이 같은 이름의 설치본을 대신한다 [확인 2.1.307: 설치본과 `--plugin-dir`을 함께 주면 `--plugin-dir` 쪽 hook만 돌았다]. 기존 `cld` 같은 별칭과 섞지 않는다 |
 | D7 | 실행 위치와 무인 실행 구조 | 로컬만 [결정]. 무인 실행은 세 부분으로 나눈다 [결정: 이벤트 기반 감독] [리뷰]. **(1) 감독 `bake tick`**: 작업 상태(`tasks/<task-id>/status.json`)를 쓰는 유일한 주체다. 이벤트 기록에서 상태를 계산하는 규칙은 §8.1의 표 하나다. 계산한 상태가 직전과 다를 때만 쓴다. 대기열에서 작업을 골라 `run-task`를 띄우고, 답이 온 작업을 재개하고, 죽은 작업을 찾고, 병합된 작업을 보관한다. **(2) 작업 실행기 `bake run-task <id>`**: 작업 하나마다 하나씩 뜬다. 먼저 `tasks/<task-id>/run.lock`을 `flock`으로 잡고, 잡은 뒤에야 `started` 이벤트(재개라면 사용한 답의 id `answer_id` 포함)를 남긴다. 그다음 `claude -p --plugin-dir`(재개는 `--resume`)을 띄우는데, 잠금 fd를 자식에게 물려준다. 그래서 잠금은 실행기와 `claude`가 둘 다 끝나야 풀린다. 끝나면 종료 코드를 `exited` 이벤트로 남기고, PC 전체에 하나뿐인 깨우기 전용 빈 파일 `$BAKE_HOME/.wake`를 건드린다. 모든 프로젝트의 launchd 에이전트가 이 파일을 지켜보므로, 어느 프로젝트의 작업이 끝나도 상한 때문에 기다리던 다른 프로젝트의 작업이 바로 시작되고 실패 알림도 늦지 않는다. **(3) 깨우기**: 프로젝트마다 macOS launchd 사용자 에이전트(job) 하나가 `WatchPaths`로 자기 프로젝트의 `queue/`(새 작업 요청)와 `answers/`(내 답), 그리고 `$BAKE_HOME/.wake`만 지켜보다가 바뀌면 `tick`을 띄운다. `tick`과 실행기와 hook이 쓰는 `tasks/`와 `inbox/`는 지켜보지 않으므로 `tick`이 스스로를 깨우지 않는다. 이벤트가 없는 일(PR 병합 확인, 죽은 작업 찾기)을 위해 15분 주기 실행(`StartInterval`)을 안전망으로 둔다. launchd는 같은 job을 동시에 하나만 띄운다(§9). 손으로 `bake tick`을 부를 때를 위해 `$BAKE_HOME/<project>/tick.lock`도 둔다 | 클라우드 예약 실행은 GitHub을 새로 clone하고 로컬 저장소를 못 본다 [외부: code.claude.com/docs/en/routines]. Desktop 예약 작업은 앱이 켜져 있을 때만 돈다. 상태를 쓰는 쪽이 하나뿐이라 hook과 감독 사이의 경쟁이 없다. 파일 변경으로 깨우므로 답을 넣은 뒤 재개까지 기다리지 않는다. 늘 떠 있는 데몬은 죽었을 때의 복구와 업데이트를 따로 관리해야 해서 쓰지 않는다 |
 | D8 | 교정 기록 방식 | 교정이 있을 때만 한 건에 파일 하나를 쓴다. 사람의 교정은 `/bake-note`, 기계 교정(CI 실패, revert, regression-fix)은 failure collector(F2)만 쓴다. hook은 교정을 쓰지 않는다 [리뷰] | 교정이 없는 실행은 아무것도 남기지 않는다. 쓰는 주체가 둘뿐이라 기록이 어디서 왔는지 분명하다 |
 | D9 | 과적합 방지 | observer는 같은 패턴 2건 이상이거나 blocker 1건일 때만 스스로 제안한다. 단, `/bake-retro`에서 사람이 특정 교정을 직접 지목하면 1건이라도 제안한다 [리뷰] | 한 번의 교정은 우연일 수 있다. 사람이 지목한 교정은 우연이 아니라고 사람이 판단한 것이다. 첫 이정표의 enum `Kind` 교정(severity `major`)은 이 경로로 돈다 |
@@ -359,12 +360,13 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D33 | 프로젝트 층 제안 | 프로젝트에 매인 승격(표준, lint, ADR, 팀 스킬)은 사람이 승인하면 bake가 그 프로젝트에 기능 브랜치를 만들어 `project_layer.proposal_paths` 안의 파일만 고치고 draft PR을 연다. ready for review와 병합은 사람이 정한다. 팀이 없는 개인 프로젝트도 같은 경로를 쓴다. `proposals/`에는 근거 교정 id, PR 링크, 상태만 남긴다 [결정 2026-10-22] | 경로가 하나라 단순하고, 병합이 마지막 확인이 된다. 내용은 프로젝트 저장소에만 있다(D32) |
 | D34 | 구현 언어 | hook, `lib/`, mod, `bin/`은 TypeScript로 쓴다. 타입 표기만 지워지는 문법만 쓴다(TS `enum`, `namespace`, parameter property 금지). 빌드 없이 `node`가 `.ts`를 바로 실행하고 mod도 `.ts`를 읽는다. 검사는 `tsc --noEmit`(개발 의존성 `typescript` 하나), 테스트는 `node:test`와 `claude plugin test`. `lib/`의 단계 규칙은 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다 [결정 2026-10-22: TypeScript 선호, 에이전트가 이해하고 유지보수하기 쉬운 쪽] | 타입이 있으면 에이전트와 사람이 이벤트 필드를 덜 틀린다. `node` v26이 `.ts`와 `.ts` 확장자 import를 바로 실행한다 [확인 scratch 실행]. 빌드 단계가 없어 hook 실행 경로가 단순하다 |
 | D35 | `/bake-note` 흐름 | 대화에서 `target`, `stage`, `produced`, `corrected_to`, `severity`, 참조를 채운 초안을 보여 주고 한 번 확인받은 뒤 쓴다. `reason`은 사람이 한 말 그대로 둔다 [결정 2026-10-22] | 교정 기록은 skill loop의 원재료라 틀린 기록이 승격까지 간다. 확인 한 번이면 비용이 작다 |
-| D36 | bake 구현 커밋 | 사람이 시킨 bake 구현 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다. push는 하지 않는다(remote 없음). 하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 여전히 D10을 따른다 [결정 2026-10-22: 자동 커밋 허용] | 구현 중 커밋마다 묻는 것은 병목이다. 커밋은 되돌릴 수 있다 |
+| D36 | bake 구현 커밋 | 사람이 시킨 bake 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다. push는 사람이 시킬 때만 한다(remote `cutehackers/bake`). 하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 여전히 D10을 따른다 [결정 2026-10-22: 자동 커밋 허용] | 구현 중 커밋마다 묻는 것은 병목이다. 커밋은 되돌릴 수 있다. push는 배포가 된다(D42) |
 | D37 | 잠금 구현 | `flock(2)`는 macOS에 기본으로 있는 perl로 잡는다(`bin/flock.pl`). macOS에는 `flock(1)`이 없고 node에는 flock API가 없다. `run-task`는 `run.lock`을 직접 열고, 그 fd를 helper에 넘긴다. helper는 fd를 잠그고 `LOCKED`를 알린 뒤 `GO <worktree>`를 받으면 그 디렉터리로 옮겨 `claude`로 exec한다. 그래서 잠금은 `run-task`의 fd와 `claude`의 fd가 모두 닫혀야 풀린다(§8.1). `tick`의 확인은 `flock.pl try`(non-blocking), `tick.lock`과 `launch.lock`은 `flock.pl hold`다 [결정 2026-10-22: 구현] [확인 `test/lock.spec.ts`: exec한 자식만 남아도, 실행기만 남아도 잠금 유지] | SPEC이 요구한 잠금 수명을 그대로 지킨다. perl은 macOS 기본 구성이라 새 의존성이 아니다 |
 | D38 | 무인 실행의 기본 허용 | `headless.allowed_tools`에 core의 읽기 전용 명령 집합(읽기만 하는 git 하위 명령, `cat`·`head`·`tail`·`grep` 같은 출력 필터, `cd`)과 meta 도구(`ToolSearch`, `TodoWrite`)를 늘 더한다. 명령은 따옴표, heredoc, 명령 치환을 알고 나눠, 나뉜 명령 하나하나가 허용돼야 한다(`$(...)` 안의 명령도 따로 검사한다). `git -C <dir>`는 비교 전에 떼고 읽기 하위 명령에만 허용한다. 읽기 전용 명령이라도 쓰는 리다이렉트(`> file`, `/dev/null`과 스트림 합치기는 예외), 프로세스 치환, 앞의 환경 변수, git 전역 옵션(`-C`는 읽기 하위 명령에만), `--output`·`--ext-diff`·`--textconv` 같은 옵션, `sort -o`, 브랜치를 바꾸는 `git branch`는 막는다. `bake`는 `stage`·`route`·`ask`·`verify`·`handoff`·`doctor`·`paths`·`push-gate`·`help`·`gates check`만 허용하고 `--command`·`--base` 같은 덮어쓰기 플래그는 받지 않는다(D10: 무인 실행은 자기 승인·답·승격을 하지 못한다). bake 데이터와 코드에 쓰는 편집도 막는다. guard는 오류가 나면 세션을 멈춘다(fail closed) [결정 2026-10-22: 구현과 독립 리뷰] [확인 실제 무인 `/bake` 실행: `node --test 2>&1 \| tail`, 여러 줄 커밋 메시지, reviewer의 `git -C ... diff`, `-p`에서 지연 로딩되는 `AskUserQuestion`의 `ToolSearch`가 막혀 작업이 대화형으로 넘어갔다] | 읽기 전용 명령은 기계 방어선을 약하게 하지 않는다. 막혀야 할 것(쓰기, 네트워크, push)은 그대로 막힌다 |
 | D39 | `/bake` 단계 알림 | `/bake` 스킬은 단계를 시작할 때 `bake stage <id>`, 경로를 정하면 `bake route <id>`를 Bash로 부른다. hook과 mod는 이 명령으로 단계를 판별한다. 알림을 건너뛰어도 행동으로 단계를 정한다: triage 뒤의 첫 편집은 implement, `bake verify`는 verify, `bake handoff`는 handoff [결정 2026-10-22: 구현] [확인 실제 무인 실행에서 모델이 implement 알림을 건너뛴 사례] | 도구를 고치지 않고 정확한 단계를 얻는다(D15). 알림만 믿으면 모델이 건너뛸 때 단계가 멈춘다 |
 | D40 | 검증·리뷰 기록 | `bake verify`는 adapter의 `verify.command`를 돌리고, `verify.test_count`(없으면 core 패턴)로 실행된 테스트 수를 세어 `verify/<HEAD sha>.json`에 쓴다. D25의 "이번 실행에서 테스트를 1개 이상"은 HEAD에 대한 이 기록으로 판단한다. `handoff`는 그 기록이 adapter의 `verify.command`로, 깨끗한 작업 트리에서 돌았을 때만 받는다. push gate의 범위는 플래그로 받지 않고 기준 브랜치에서 계산한다. `review.record`는 `SubagentStop`의 `last_assistant_message`와 `PreToolUse(SubagentHandback)`의 `message` 둘 다에서 `판정:` 줄을 읽는다 [결정 2026-10-22: 구현] [확인 spike 발견 4: 판정이 `SubagentHandback`에만 있었다] | 커밋 뒤에 다시 검증하지 않으면 기록이 HEAD와 맞지 않는다. 판정이 한쪽에만 와도 PR이 열린다 |
 | D41 | 무인 실행의 경계 | 무인 실행(`run-task`)은 Claude Code sandbox 안에서 돈다. `--settings`로 그 세션에만 준다(설정 파일을 쓰지 않음): `enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false`, `autoAllowBashIfSandboxed: false`(허용 목록이 그대로 적용), `excludedCommands` 없음(sandbox 밖으로 나가는 명령이 없다). Bash는 worktree와 그 worktree의 git 디렉터리, 공용 `objects`·`refs/heads`·`logs`에 쓴다. 공용 `config`·`hooks`·`info`·`packed-refs`·`HEAD`·`index`·`refs/remotes`·`refs/replace`, 기준 브랜치의 ref, 다른 worktree의 git 디렉터리, worktree의 `.git` 파일과 그 git 디렉터리의 `commondir`·`gitdir`·`config.worktree`는 쓰지 못한다. 자격 증명 폴더(`~/.ssh` 등)와 `$BAKE_HOME`의 개인 데이터는 읽지 못한다(specs 폴더는 읽고 쓴다). 네트워크는 adapter `headless.allowed_domains`뿐이다. Edit·Write는 permission 규칙으로 worktree와 specs 폴더에만 허용하고, `headless.guard`도 실제 경로(대소문자 무시)로 같은 범위와 `.git`·`.claude` 금지를 검사한다. bake 데이터를 쓰거나 push해야 하는 `bake ask`와 `bake handoff`는 sandbox 안에서 돌지 않는다: 정확히 그 명령 하나가 평범한 따옴표로 오면 `headless.guard`(sandbox 밖의 hook)가 셸 없이 argv로 bake를 직접 실행하고, 원래 도구 호출은 실행되지 않는다. sandbox 밖에서 bake가 부르는 git(`handoff`, `review.record`, `verify.record`)은 worktree를 만들 때 sandbox 밖에서 기록한 git 경로와 기준 커밋(`tasks/<task-id>/worktree.json`)만 쓰고(`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`), fsmonitor·hook·replace 객체·graft를 끈다. push gate는 기록한 기준 커밋부터 검사한 커밋까지를 `--text --no-textconv --no-ext-diff`로 읽어 검사한다(`.gitattributes`로 가릴 수 없다). push는 검사한 커밋 그대로(`<sha>:refs/heads/<branch>`) 하고, 원격 브랜치가 그 커밋인지 확인한 뒤에만 PR을 연다. PR 본문 파일은 커밋된 blob에서 읽는다. 검증 기록은 실제 `bake verify` 호출의 출력에서 `verify.record` hook(sandbox 밖)만 쓴다: 그 호출이 worktree에서 돌았고, 출력이 밝힌 커밋과 작업 트리 상태가 hook이 신뢰할 git으로 본 것과 같을 때만. `bake verify`는 늘 저장소 최상위에서 돈다. 질문이 잘못 써져 `bake ask`가 실패하면 세션을 끝내지 않고 고치게 한다. `handoff`는 git hook을 끄고(`core.hooksPath=/dev/null`, `--no-verify`) push하고, worktree의 remote URL이 주 checkout의 것과 같을 때만 push한다. 무인 ship의 push는 sandbox 네트워크에 막혀 사람에게 넘어간다 [결정 2026-10-22: 2·3·4차 독립 리뷰] [확인 실제 무인 실행: 밖에 쓰기 거부, sandbox 예외 없이 PR까지; 테스트: `.git` 포인터 변조, 기준 ref 이동, 심은 검증 기록이 모두 무시됨] | 문자열 검사(`headless.guard`)만으로는 셸의 우회(heredoc 확장, 대소문자, 인터프리터)를 다 막지 못하고, sandbox 안에서 바뀐 git 메타데이터를 sandbox 밖의 git이 읽으면 경계가 무너진다. 운영체제가 막는 경계와 신뢰할 기록이 있어야 D10과 D19가 실제로 지켜진다. guard는 그 위의 작업 규칙 층이다. 남는 위험: 테스트 코드는 프로젝트 코드라 스스로 통과를 꾸밀 수 있다(검증 기록은 "검증 명령이 돌았다"는 증거이지 증명이 아니다) |
+| D42 | 배포, 설치, 삭제 | 이 저장소가 marketplace `bake`이고 플러그인 id는 `bake@bake`다. **설치**: `claude plugin install bake --marketplace cutehackers/bake` 한 줄. **설정**: 첫 세션에서 `/bake-setup`이 `bake setup`을 돌려 터미널 명령 `~/.local/bin/bake`(고정 launcher `$BAKE_HOME/bin/bake`로 가는 링크)를 만들고, 그 세션이 git 저장소 안이면(macOS) 그 프로젝트의 launchd 에이전트도 만든다. 설치본은 버전마다 다른 폴더에 있으므로 플러그인 밖에서 bake를 부르는 것(터미널 명령, launchd)은 고정 launcher를 거치고, launcher는 `$BAKE_HOME/plugin-root`가 가리키는 설치본을 실행한다. `setup.refresh` hook이 세션을 시작할 때마다 그 값을 지금 실린 설치본으로 맞춘다(setup을 한 뒤에만). **삭제**: `bake remove`가 모든 프로젝트의 launchd 에이전트, 터미널 명령, launcher를 지우고 `claude plugin uninstall bake@bake`와 `claude plugin marketplace remove bake`까지 한다. 데이터(`$BAKE_HOME`)는 남기고, `--purge`면 함께 지운다. **배포 버전**: `plugin.json`의 `version`을 올려 push해야 사용자가 `claude plugin update`로 받는다 [결정 2026-10-22] | Claude Code에는 설치·삭제 때 도는 hook이 없어서, 플러그인 밖에 만든 것(launchd, 링크)은 bake가 지워야 한다 [외부: hooks 문서]. 설치본 경로 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`에는 버전이 들어가고 옛 버전 폴더는 업데이트 뒤 지워진다 [외부: plugins/loading]. 플러그인의 `bin/`은 세션의 Bash 도구에서만 PATH에 있다 [외부: plugins/manifest-reference] |
 
 D17은 D6에 합쳤다.
 
@@ -378,7 +380,7 @@ F0–F4는 bake를 만든 순서이고, 모두 구현했다(2026-10-22). 아래 
 
 | 단계 | 목표 | 만드는 것 |
 |---|---|---|
-| F0 | 기록과 표시 | 플러그인 뼈대, `bake` 실행 명령과 `bake install`·`bake sync`(D6), sgp-981-app adapter의 F0 필드(D14), `/bake-note`, `run.record`, `stage.detect`, `stage.prompt`, workflow mod pane(Desktop, D21) |
+| F0 | 기록과 표시 | 플러그인 뼈대, `bake` 실행 명령과 `bake install`·`bake sync`(D6, 지금은 D42의 marketplace 설치로 바뀜), sgp-981-app adapter의 F0 필드(D14), `/bake-note`, `run.record`, `stage.detect`, `stage.prompt`, workflow mod pane(Desktop, D21) |
 | F1 | 사람 없이 돌리기 | adapter 나머지 필드, queue와 inbox, `bake tick`, `bake run-task`, `bake answer`, `bake open`, launchd 에이전트, factory floor 보기(D27), 동시 실행 상한(D28), push gate(D19), `review.record`, `/bake` 직행 경로(D22), 터미널 pane |
 | F2 | 교정에서 배우기 | observer, `/bake-retro`, 두 갈래 승격, failure collector, `retro.remind`, `/bake` 설계 먼저·조사 먼저 경로(D22) |
 | F3 | 개선 증명 | 회귀 사례(`claude plugin eval`), holdout 사례(D24), 지표, self-improvement(D23), gate 줄이기(D29) |
@@ -401,12 +403,13 @@ bake의 hook은 Claude Code 이벤트 이름으로 부르지 않는다. `<area>.
 | `verify.record` | 무인 세션의 실제 `bake verify` 호출 출력으로 `verify/<sha>.json`과 `verify` 이벤트를 씀(D41) | `PostToolUse(Bash)` | F1 |
 | `read.log` | observer 실행 중 파일 읽기 경로를 `reads.jsonl`에 남기고 holdout 경로를 막음(A18 확인용) | `PreToolUse` | F3 |
 | `retro.remind` | 처리하지 않은 교정이 쌓이면 회고를 알림 | `Stop` | F2 |
+| `setup.refresh` | `bake setup`을 한 PC에서 `$BAKE_HOME/plugin-root`를 지금 실린 설치본으로 맞춤(D42) | `SessionStart` | 배포 |
 
 ### 6.1 Components (구성 요소)
 
 | 구성 요소 | 하는 일 | 단계 |
 |---|---|---|
-| `bake` launcher | D6의 방식으로 Claude Code를 연다. `bake install <project>`는 그 프로젝트에 local scope로 설치하고(gitignore 확인 포함), `bake sync`는 버전을 올려 설치본을 갱신한다 | F0 |
+| `bake setup`, `bake remove`, `/bake-setup` | 설치 뒤 한 번 터미널 명령과 launchd를 준비하고, 삭제할 때 bake가 만든 것을 모두 지운다(D42). `bake dev`는 checkout을 실어 Claude Code를 연다(bake 개발용) | 배포 |
 | `/bake-note` skill | 대화 중 교정 한 건을 §7 형식의 초안으로 보여 주고 확인받은 뒤 `corrections/`에 쓴다(D35). 쓰기 전에 비밀값 패턴을 가리고 코드 블록을 참조로 바꾼다(D32) | F0 |
 | `run.record` hook | 끝난 서브에이전트의 `agent_type`, `agent_id`, 시각, 브랜치를 `runs.jsonl`에 쓴다 [외부: hooks 문서. 이 입력이 있음을 확인] | F0 |
 | `stage.detect`, `stage.prompt` hooks | `Skill`, `Agent`(subagent_type), `AskUserQuestion`, `Bash`(명령) 이벤트와 슬래시 명령을 `stage_map`으로 stage id에 맞춰 `state/<session-id>.json`에 쓴다 | F0 |
@@ -563,9 +566,9 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - factory floor 보기는 `$.clock.every(10000)`로 `queue/`, `tasks/`, `inbox/`, `state/`, `answers/`의 수정 시각을 본다
   [외부: mods api]. 실제 창에서의 10초 갱신은 눈으로 확인하지 않았다. 안 되더라도 내 세션의 `turn.complete` 때 갱신된다.
 - 대화 중 교정은 사람이 `/bake-note`를 불러야 남는다. 잊으면 가장 중요한 신호를 놓친다.
-- `--plugin-dir`을 빼고 세션을 열면 bake가 꺼진 채로 일하게 되고, 그동안의 교정은 남지 않는다.
-- local scope로 설치한 bake를 Desktop Code 탭 세션이 싣는다: hook이 상태를 쓰고 mod가 이벤트를 받았다 [확인 `bake install` 뒤
-  Desktop 세션]. `bake sync` 뒤 새 세션은 새 버전을 싣는다. 이미 열린 세션은 `/reload-plugins`나 재시작이 필요하다.
+- bake를 끈 세션(`claude plugin disable bake@bake`, local 범위로 설치하지 않은 프로젝트)에서는 교정이 남지 않는다.
+- marketplace로 설치한 bake를 Desktop Code 탭 세션이 싣는다: hook이 상태를 쓰고 mod가 이벤트를 받았다 [확인 local 범위 설치 뒤
+  Desktop 세션]. `claude plugin update` 뒤 새 세션은 새 버전을 싣는다. 이미 열린 세션은 `/reload-plugins`나 재시작이 필요하다.
   창에 붙지 않은 세션(누가 보고 있지 않은 세션)에는 그릴 곳이 없어 pane이 열리지 않는다(`$.ui.open`이 "no surface"를
   돌려준다). Desktop 창에 띄운 세션에서는 pane이 Svg로 그려졌다 [확인 render log `surface: desktop`, `kind: svg`, mod 테스트].
 - 회사 코드를 두지 않는다는 원칙(D32)은 `/bake-note`가 코드 블록을 참조로 바꾸는 데 기댄다. 모델이 산문에 코드를 섞어 적으면
@@ -579,7 +582,7 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 
 - A1. `bake`로 연 sgp-981-app 세션(기능 worktree 포함)에서 `/bake-note`를 부르면, §7 형식의 파일 하나가 `$BAKE_HOME/sgp-981-app/corrections/`에 생긴다. 비밀값 패턴은 가려진 채 저장된다.
 - A2. 서브에이전트가 끝나면 `runs.jsonl`에 `agent_type`이 담긴 줄 하나가 추가된다.
-- A3. bake가 켜지지 않은 세션(`bake` 없이 연 터미널 세션, `bake install`하지 않은 프로젝트의 Desktop 세션)에서는 bake hook 출력이 없고, `$BAKE_HOME`에 새 파일이 생기지 않는다. 팀 저장소의 `git status`에도 bake 파일이 나타나지 않는다.
+- A3. bake가 켜지지 않은 세션(bake를 설치하지 않았거나 끈 세션, local 범위로 설치하지 않은 프로젝트의 세션)에서는 bake hook 출력이 없고, `$BAKE_HOME`에 새 파일이 생기지 않는다. 팀 저장소의 `git status`에도 bake 파일이 나타나지 않는다.
 - A4. `$BAKE_HOME`을 쓸 수 없거나 `node`가 없어도 hook이 작업을 막지 않는다.
 - A5. `/bake-retro`에서 enum `Kind` 교정을 지목하면(D9), observer가 승격 층과 근거 교정 id를 담은 제안을 낸다. 승인한 내 층 변경만 반영되고, 프로젝트 층 변경은 승인 뒤 sgp-981-app의 draft PR로만 나간다(D33). bake에는 PR 링크만 남는다.
 - A6. `bake`로 연 세션에서 ship이 specifier, spec-review gate, implementer, `tools/verify.sh`, reviewer를 지나면 Desktop mod pane의 다이어그램에서 현재 위치가 그 순서대로 옮겨 가고, 고른 경로(예: Design-first)가 표시되며, gate 동안에는 해당 단계에 사람을 기다린다고 표시되고 답한 뒤에는 그 표시가 사라진다.
@@ -603,6 +606,10 @@ F3:
 
 - A18. 승격된 내 층 변경마다 회귀 사례가 있고, `claude plugin eval`로 통과한다. observer 에이전트 정의의 읽기 허용 범위에 `holdout/`이 없고, observer 실행 중 `PreToolUse` 읽기 기록에 `holdout/` 경로가 한 번도 나오지 않는다(D24).
 - A19. gate 자동 승인 전환 제안에 D29의 하한 gate는 한 번도 나오지 않는다.
+
+배포(D42):
+
+- A20. `claude plugin install bake --marketplace <repo>` 한 줄로 설치되고, `bake setup` 뒤 터미널의 `bake`와 그 프로젝트의 launchd `tick`이 설치본으로 돈다. `bake remove --purge` 뒤에는 launchd 에이전트, `~/.local/bin/bake`, `$BAKE_HOME`, 설정의 bake 플러그인·marketplace 항목이 남지 않는다.
 
 ## 11. Done when (첫 이정표, 달성)
 

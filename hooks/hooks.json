@@ -1,7 +1,10 @@
 {
-  "description": "bake: stage tracking, run and review records, headless guard, retro reminder, observer read log",
+  "description": "bake: setup refresh, stage tracking, run and review records, headless guard, retro reminder, observer read log",
   "modules": ["../mod/register.ts"],
   "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/setup-refresh.ts\" 2>/dev/null || true" }] }
+    ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-prompt.ts\" 2>/dev/null || true" }] }
     ],

@@ -1,20 +1,21 @@
-// bake command dispatcher. `bake` with no command (or with claude flags) is the launcher (D6).
+// bake command dispatcher. `bake` with no command prints help.
 
 import { CliError, err, out, parseArgs } from '../lib/node/cli.ts'
 import { HEADLESS_BAKE } from '../lib/headless.ts'
 import * as f0 from '../lib/node/commands/f0.ts'
 import * as f1 from '../lib/node/commands/f1.ts'
 import { agentCmd } from '../lib/node/commands/launchd.ts'
+import * as setup from '../lib/node/commands/setup.ts'
 import * as f2 from '../lib/node/commands/f2.ts'
 import * as f3 from '../lib/node/commands/f3.ts'
 import * as f4 from '../lib/node/commands/f4.ts'
 
 const HELP = `bake: private software factory
 
-  bake [claude args]            open Claude Code with bake for this session (terminal)
-  bake install [dir]            Desktop: install bake into one project (local scope)
-  bake uninstall [dir]          remove that install
-  bake sync                     bump the plugin version and update every install
+  install: claude plugin install bake --marketplace cutehackers/bake
+  bake setup [--no-agent]       once: terminal command ~/.local/bin/bake, launchd for this project
+  bake remove [--purge]         remove everything bake made, uninstall the plugin (--purge: data too)
+  bake dev [claude args]        open Claude Code with this checkout (developing bake)
   bake doctor | paths           show what bake sees here (paths: JSON for skills)
 
   bake note --json <file|->     write one correction (used by /bake-note); --dry-run to preview
@@ -40,9 +41,8 @@ const HELP = `bake: private software factory
 `
 
 const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Promise<number>> = {
-  install: f0.install,
-  uninstall: f0.uninstall,
-  sync: () => f0.sync(),
+  setup: setup.setup,
+  remove: setup.remove,
   note: f0.note,
   stage: f0.stage,
   route: f0.route,
@@ -73,21 +73,19 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   monitor: f4.monitor,
 }
 
-const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline']
+const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge']
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)
   const cmd = argv[0]
-  if (cmd === 'help' || cmd === '-h' || cmd === '--help') {
+  if (cmd === undefined || cmd === 'help' || cmd === '-h' || cmd === '--help') {
     out(HELP)
     return 0
   }
-  if (cmd === undefined || cmd.startsWith('-') || !(cmd in COMMANDS)) {
-    if (cmd !== undefined && !cmd.startsWith('-') && /^[a-z-]+$/.test(cmd)) {
-      err(`bake: unknown command "${cmd}"\n${HELP}`)
-      return 2
-    }
-    return f0.launch(argv)
+  if (cmd === 'dev' && process.env.BAKE_HEADLESS !== '1') return setup.dev(argv.slice(1))
+  if (!(cmd in COMMANDS)) {
+    err(`bake: unknown command "${cmd}"\n${HELP}`)
+    return 2
   }
   const args = parseArgs(argv.slice(1), BOOLEANS)
   // An unattended run may not approve, answer, promote or install (D10), nor override checks.

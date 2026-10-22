@@ -1,8 +1,16 @@
 {
   "name": "bake",
-  "version": "0.1.18",
-  "description": "private software factory: correction ledger, workflow pane, unattended queue, and skill loop",
+  "version": "0.2.0",
+  "description": "private software factory: workflow pane, unattended task queue, and corrections that become rules",
   "author": {
     "name": "Junhyoung Lee"
-  }
+  },
+  "homepage": "https://github.com/cutehackers/bake",
+  "repository": "https://github.com/cutehackers/bake",
+  "keywords": [
+    "workflow",
+    "automation",
+    "unattended",
+    "retrospective"
+  ]
 }

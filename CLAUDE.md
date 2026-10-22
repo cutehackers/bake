@@ -5,10 +5,10 @@ SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 
 ## 개선 단계
 
-SPEC의 기능은 모두 구현했고 완료 조건 A1–A19를 충족했다([docs/acceptance.md](docs/acceptance.md)). 이제 하는 일은 개선이다.
+SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([docs/acceptance.md](docs/acceptance.md)). 이제 하는 일은 개선이다.
 
 - 동작을 바꾸는 변경은 SPEC부터 고친다. 새 결정은 §5에 D 번호로 덧붙이고, 확인한 사실은 §9에 반영한다.
-- 고친 동작에는 테스트를 먼저 붙인다. 완료 조건 A1–A19를 깨는 변경은 하지 않는다.
+- 고친 동작에는 테스트를 먼저 붙인다. 완료 조건 A1–A20를 깨는 변경은 하지 않는다.
 - 실제 `claude`로만 확인할 수 있는 변경(무인 실행, launchd, pane)은 scratch 저장소에서 돌려 보고, 결과를 acceptance 기록에 남긴다.
 - 지난 기록(F0 spike 등)은 [docs/history/](docs/history/)에 둔다. 지금 동작의 기준은 SPEC이다.
 
@@ -23,9 +23,9 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A19를 충족했다([do
 - **회사 코드를 두지 않는다.** 이 저장소와 `$BAKE_HOME` 어디에도 프로젝트 소스 코드를 복사하지 않는다.
   코드는 참조(`path:line-range@sha`)로만 가리킨다(D32).
 - **프로젝트 규칙은 프로젝트에.** 프로젝트에 매인 규칙은 bake에 두지 않고, 승인 뒤 그 프로젝트에 draft PR로 낸다(D3, D33).
-- **사용자 설정을 건드리지 않는다.** `~/.claude/settings.json`에 쓰지 않는다. 터미널은 `claude --plugin-dir`, Desktop은
-  프로젝트별 local scope 설치(`.claude/settings.local.json`, gitignore된 프로젝트만)로 켠다(D6).
-- **커밋.** bake 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다(D36). push하지 않는다(remote 없음).
+- **사용자 설정을 건드리지 않는다.** bake 코드는 Claude Code 설정 파일을 쓰지 않는다. 설치와 삭제는 사람이 실행한
+  `claude plugin` 명령이 설정을 바꾼다(D6, D42).
+- **커밋.** bake 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다(D36). push는 사람이 시킬 때만 한다(remote `cutehackers/bake`, push가 곧 배포다).
   하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 사람이 승인한다(D10). 이 저장소에는 D19를 적용하지 않는다.
 
 ## 용어와 이름
@@ -57,7 +57,9 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A19를 충족했다([do
 
 ## 확인 방법
 
-- 플러그인을 켜고 열기: `bin/bake`(터미널), `bin/bake install <project>`(Desktop). 명령 목록은 `bin/bake help`.
+- 고친 bake를 실어 열기: `bin/bake dev`(설치본 대신 이 checkout을 싣는다). 명령 목록은 `bin/bake help`.
+- 설치·삭제(D42)를 바꿨으면 임시 `HOME`과 `CLAUDE_CONFIG_DIR`로 `claude plugin install bake --marketplace <checkout>`부터
+  `bake remove --purge`까지 돌려 본다. 사용자 설정에는 설치하지 않는다.
 - core 변경마다 `bin/bake check-core`(A7)로 프로젝트 이름이 섞이지 않았는지 본다(`npm run check`에 들어 있다).
 - `npm run check`: 타입 검사, `test/*.spec.ts`(node:test), `mod/tests/*.test.ts`(`claude plugin test`), core 검사.
   모두 통과해야 커밋한다(D36). mod 타입 검사는 `npm run typecheck:mod`(대화형 세션이 만든 타입이 있을 때).

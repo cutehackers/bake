@@ -66,7 +66,7 @@ test('review bypasses are closed: redirects, process substitution, env, git -c, 
 test('bake subcommands: only what an unattended run needs (D10)', () => {
   const A = DEFAULT_ALLOWED_TOOLS
   for (const c of ['bake stage spec', 'bake route direct', 'bake ask --question q', 'bake verify', 'bake handoff --title t', 'bake gates check slice', 'bake doctor']) assert.equal(isAllowed(A, 'Bash', { command: c }), true, c)
-  for (const c of ['bake answer gate-1 --option 1', 'bake adapter approve --verify', 'bake gates accept slice', 'bake retro apply --proposal p', 'bake improve accept x', 'bake verify --command "echo # pass 3"', 'bake handoff --base HEAD~1', 'bake install .']) {
+  for (const c of ['bake answer gate-1 --option 1', 'bake adapter approve --verify', 'bake gates accept slice', 'bake retro apply --proposal p', 'bake improve accept x', 'bake verify --command "echo # pass 3"', 'bake handoff --base HEAD~1', 'bake setup', 'bake remove --purge']) {
     const v = explain(A, 'Bash', { command: c })
     assert.equal(v.ok, false, c)
   }

@@ -1,13 +1,14 @@
 {
-  "name": "bake-local",
+  "name": "bake",
+  "description": "bake, a Claude Code plugin: a private software factory for one developer",
   "owner": {
-    "name": "JunHyoung Lee"
+    "name": "Junhyoung Lee"
   },
   "plugins": [
     {
       "name": "bake",
       "source": "./",
-      "description": "private software factory"
+      "description": "private software factory: workflow pane, unattended task queue, and corrections that become rules"
     }
   ]
 }

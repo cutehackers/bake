@@ -1,8 +1,8 @@
 # bake 완료 조건 검증 기록
 
-기준: [SPEC.md](SPEC.md) §10(A1–A19), §8, §8.1, D1–D41. 날짜 2026-10-22, Claude Code 2.1.307, node v26.10.0.
+기준: [SPEC.md](SPEC.md) §10(A1–A20), §8, §8.1, D1–D42. 날짜 2026-10-22, Claude Code 2.1.307, node v26.10.0.
 
-- **자동 테스트**: `npm run check`. node:test 117개, `claude plugin test`(mod) 2개, 타입 검사, core 검사(A7).
+- **자동 테스트**: `npm run check`. node:test 124개, `claude plugin test`(mod) 2개, 타입 검사, core 검사(A7).
 - **실제 실행**: 실제 `claude`로 돌렸다. 무인 실행은 scratch 저장소 `calc`에서 했다(로컬 bare remote, `gh` shim). 팀 저장소에는 bake
   파일이 생기지 않았다.
 - **독립 리뷰**: SPEC 의도와 맞는지 4번 받았다(general-purpose subagent). 지적 51건을 모두 고치고 각각 테스트를 붙였다. 마지막
@@ -31,6 +31,7 @@
 | A17 tick 겹침, 같은 답 두 번 재개 없음, 실행기만/둘 다 죽임, 자기 깨우기 없음 | 충족 | `cli.spec`(늦은 실행기, 실패한 실행 고정, 재실행 이유 유지 포함), `lock.spec`. plist는 `tasks/`·`inbox/`를 보지 않는다 |
 | A18 회귀 사례 `claude plugin eval` 통과, observer는 holdout을 못 읽음 | 충족 | 실제 `bake eval`, `bake eval --holdout`, `bake improve evaluate`. observer 도구는 `SendMessage` 하나다. `read.log` |
 | A19 gate 자동 승인 제안에 하한 gate 없음 | 충족 | `gate-retro-metrics.spec`, `retro.spec`. 질문 문장 없는 spec gate는 늘 사람에게 묻는다 |
+| A20 한 줄 설치, `bake setup`, `bake remove --purge`가 흔적을 남기지 않음 | 충족 | `setup.spec`. 실제 실행(임시 `HOME`·`CLAUDE_CONFIG_DIR`, 2.1.307): `claude plugin install bake --marketplace <checkout>`가 user 범위로 설치했고, 설치본의 `bake setup`이 `~/.local/bin/bake`와 launchd 에이전트를 만들었다. launchd가 고정 launcher로 띄운 `tick`이 exit 0. `bake remove --purge` 뒤 launchd 에이전트, 터미널 명령, `$BAKE_HOME`, 설정의 `enabledPlugins`·`extraKnownMarketplaces` 항목이 비었다. 설치본 폴더는 Claude Code가 `.orphaned_at`으로 표시해 나중에 지운다 |
 
 ## 남은 위험(SPEC §9, D41)
 
