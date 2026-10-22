@@ -36,6 +36,8 @@ interface Toolchain {
   file: string
   verify: string
   tool: string
+  // The language runtime the project's code runs on, allowed in unattended runs (D41).
+  runtime?: string
 }
 
 export function detectToolchain(dir: string): Toolchain | null {
@@ -43,16 +45,15 @@ export function detectToolchain(dir: string): Toolchain | null {
   if (has('package.json')) {
     const pkg = readJson<{ scripts?: Record<string, string> }>(path.join(dir, 'package.json'))
     const pm = has('pnpm-lock.yaml') ? 'pnpm' : has('yarn.lock') ? 'yarn' : has('bun.lockb') || has('bun.lock') ? 'bun' : 'npm'
-    if (pkg?.scripts?.test) return { file: 'package.json', verify: `${pm} test`, tool: pm }
-    return { file: 'package.json', verify: `${pm} test`, tool: pm }
+    return { file: 'package.json', verify: `${pm} test`, tool: pm, runtime: pm === 'bun' ? 'bun' : 'node' }
   }
   if (has('pubspec.yaml')) {
     const flutter = /\bflutter\s*:/.test(fs.readFileSync(path.join(dir, 'pubspec.yaml'), 'utf8'))
-    return { file: 'pubspec.yaml', verify: flutter ? 'flutter test' : 'dart test', tool: flutter ? 'flutter' : 'dart' }
+    return { file: 'pubspec.yaml', verify: flutter ? 'flutter test' : 'dart test', tool: flutter ? 'flutter' : 'dart', runtime: 'dart' }
   }
   if (has('Cargo.toml')) return { file: 'Cargo.toml', verify: 'cargo test', tool: 'cargo' }
-  if (has('pyproject.toml')) return { file: 'pyproject.toml', verify: 'pytest', tool: 'pytest' }
-  if (has('go.mod')) return { file: 'go.mod', verify: 'go test ./...', tool: 'go' }
+  if (has('pyproject.toml')) return { file: 'pyproject.toml', verify: 'pytest', tool: 'pytest', runtime: 'python3' }
+  if (has('go.mod')) return { file: 'go.mod', verify: 'go test ./...', tool: 'go', runtime: 'go' }
   if (has('Makefile') && /^test:/m.test(fs.readFileSync(path.join(dir, 'Makefile'), 'utf8'))) return { file: 'Makefile', verify: 'make test', tool: 'make' }
   return null
 }
@@ -74,7 +75,8 @@ export function inferAdapter(p: Project): Adapter {
       allowed_remotes: ['origin'],
       sensitive_paths: ['.github/**', '.claude/**', 'CLAUDE.md', 'AGENTS.md', '.env*', '*.pem', '*.p12', '*.key', '*.keystore', '*.jks'],
     },
-    headless: { allowed_tools: [...DEFAULT_ALLOWED_TOOLS, ...(first ? [`Bash(${first}:*)`] : [])] }, // plus the read-only set (D31)
+    // The verify command and the project's own runtime; the sandbox (D41) is the boundary for what they run.
+    headless: { allowed_tools: [...DEFAULT_ALLOWED_TOOLS, ...(first ? [`Bash(${first}:*)`] : []), ...(tc?.runtime ? [`Bash(${tc.runtime}:*)`] : [])] },
     limits: { concurrent: 2, task_minutes: 60, daily_tasks: 5 },
     project_layer: { proposal_paths: ['CLAUDE.md', 'AGENTS.md', 'docs/**', '.eslintrc*', 'eslint.config.*', 'analysis_options.yaml', '.claude/skills/**', '.claude/agents/**'] },
     retro: { remind_after: 5 },
