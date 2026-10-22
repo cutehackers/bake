@@ -17,7 +17,12 @@ export interface GateRecord {
   waited_ms: number
 }
 
-const BOUNDARY = /boundary|contract|public api|경계|계약|공개/i
+// A spec gate that sets a new boundary or public contract is a floor gate (D29).
+export const BOUNDARY = /boundary|contract|public api|interface|경계|계약|공개|인터페이스/i
+
+export function isFloorSpecGate(text: string): boolean {
+  return BOUNDARY.test(text)
+}
 
 export function gateKind(stage: StageId | null): GateKind | 'other' {
   if (stage === 'spec-review' || stage === 'slice' || stage === 'plan' || stage === 'interview' || stage === 'triage') return stage

@@ -163,7 +163,7 @@ export function route(a: Args): number {
   return 0
 }
 
-const CORE_DIRS = ['skills', 'agents', 'hooks', 'lib', 'mod', 'bin']
+const CORE_DIRS = ['skills', 'agents', 'hooks', 'lib', 'mod', 'bin', 'evals']
 
 // A7: core code and prompts name no project, team skill, or project path.
 export function forbiddenNames(): string[] {
@@ -171,6 +171,9 @@ export function forbiddenNames(): string[] {
   for (const { adapter } of loadAdapters()) {
     names.add(adapter.project)
     if (adapter.skill) names.add(adapter.skill)
+    // A project's own base branch name is a project fact; common names are not.
+    const base = adapter.git?.base
+    if (base && !['main', 'master', 'develop', 'trunk'].includes(base)) names.add(base)
     const remote = adapter.match?.remote
     if (remote) {
       const parts = remote.split('/').filter((x) => x && !x.includes('*'))

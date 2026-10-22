@@ -73,17 +73,21 @@ export function isClean(cwd: string): boolean {
 export function defaultBranch(cwd: string): string | null {
   const ref = git(cwd, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD')
   if (ref) return ref.replace(/^refs\/remotes\/origin\//, '')
-  for (const b of ['main', 'master', 'sprint', 'develop']) {
+  for (const b of ['main', 'master', 'develop']) {
     if (git(cwd, 'rev-parse', '--verify', '--quiet', `refs/heads/${b}`)) return b
   }
   return null
 }
 
-export type PrState = 'open' | 'merged' | 'closed' | 'none'
+export type PrState = 'open' | 'merged' | 'closed' | 'none' | 'error'
+
+// A transient gh failure (network, timeout, auth, rate limit) is 'error': decide nothing now (§8).
+// Any other failure means gh has no pull request for the branch.
+const TRANSIENT = /timed? ?out|timeout|connection|network|could not connect|ENOTFOUND|ECONNRE|HTTP 5\d\d|rate limit|authenticat|gh auth login|token/i
 
 export function prState(cwd: string, branch: string): { state: PrState; url: string | null } {
   const r = run('gh', ['pr', 'view', branch, '--json', 'state,url'], { cwd, timeoutMs: 30_000 })
-  if (r.code !== 0) return { state: 'none', url: null }
+  if (r.code !== 0) return { state: r.code === 127 || !TRANSIENT.test(r.stderr + r.stdout) ? 'none' : 'error', url: null }
   try {
     const v = JSON.parse(r.stdout) as { state: string; url: string }
     const s = v.state.toLowerCase()

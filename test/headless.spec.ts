@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandParts, isAllowed, effectiveAllowed } from '../lib/headless.ts'
+import { commandParts, isAllowed, effectiveAllowed, explain, writesByRedirect } from '../lib/headless.ts'
 const DEFAULT_ALLOWED_TOOLS = effectiveAllowed(undefined)
 
 test('commandParts splits on operators outside quotes only', () => {
@@ -28,7 +28,7 @@ test('isAllowed: plain tools, prefixes, env prefixes, chains', () => {
   assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'WebFetch', {}), false)
   assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: 'git add a && git commit -q -m "feat: x\n\nbody"' }), true)
   assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: 'git push origin x' }), false)
-  assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: 'FOO=1 git status' }), true)
+  assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: 'FOO=1 git status' }), false)
   assert.equal(isAllowed(['Bash(python3 tools/:*)'], 'Bash', { command: 'python3 tools/ci/x.py check' }), true)
   assert.equal(isAllowed(['Bash(git status:*)'], 'Bash', { command: 'git statusx' }), false)
   assert.equal(isAllowed(['mcp__x__*'], 'mcp__x__y', {}), true)
@@ -40,4 +40,48 @@ test('isAllowed: plain tools, prefixes, env prefixes, chains', () => {
   assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'ToolSearch', { query: 'select:AskUserQuestion' }), true)
   // The adapter list can only add; the read-only set is always there.
   assert.equal(isAllowed(effectiveAllowed([]), 'Bash', { command: 'git ls-files' }), true)
+})
+
+test('review bypasses are closed: redirects, process substitution, env, git -c, --output, ext diff', () => {
+  const A = DEFAULT_ALLOWED_TOOLS
+  const no = (command: string) => assert.equal(isAllowed(A, 'Bash', { command }), false, command)
+  const yes = (command: string) => assert.equal(isAllowed(A, 'Bash', { command }), true, command)
+  no('echo x > file')
+  no('echo x >> file')
+  no('cat <(touch /tmp/x)')
+  no('GIT_EXTERNAL_DIFF=/tmp/e.sh git diff')
+  no('git -c core.fsmonitor=/tmp/x status')
+  no('git diff --output=/tmp/o')
+  no('git diff --ext-diff')
+  no('sort -o out.txt in.txt')
+  no('git -C /main/worktree commit -am x')
+  no('git branch -D feature')
+  yes('node_modules_missing=0 || true'.replace(/^.*$/, 'git status 2>&1'))
+  yes('ls > /dev/null 2>&1')
+  yes('echo "a > b"')
+  yes('git -C /x diff main...HEAD')
+  assert.equal(writesByRedirect('cmd 2>&1 | tail'), false)
+})
+
+test('bake subcommands: only what an unattended run needs (D10)', () => {
+  const A = DEFAULT_ALLOWED_TOOLS
+  for (const c of ['bake stage spec', 'bake route direct', 'bake ask --question q', 'bake verify', 'bake handoff --title t', 'bake gates check slice', 'bake doctor']) assert.equal(isAllowed(A, 'Bash', { command: c }), true, c)
+  for (const c of ['bake answer gate-1 --option 1', 'bake adapter approve --verify', 'bake gates accept slice', 'bake retro apply --proposal p', 'bake improve accept x', 'bake verify --command "echo # pass 3"', 'bake handoff --base HEAD~1', 'bake install .']) {
+    const v = explain(A, 'Bash', { command: c })
+    assert.equal(v.ok, false, c)
+  }
+})
+
+test('pushes: never forced, deleting, bulk, or to the base or a protected branch', () => {
+  const A = effectiveAllowed(['Bash(git push -u origin:*)'])
+  const ctx = { protected: ['sprint', 'main', 'release/*'] }
+  const ok = (c: string) => assert.equal(isAllowed(A, 'Bash', { command: c }, ctx), true, c)
+  const no = (c: string) => assert.equal(isAllowed(A, 'Bash', { command: c }, ctx), false, c)
+  ok('git push -u origin feat/jh/x:feat/jh/x')
+  no('git push -u origin HEAD:sprint')
+  no('git push -u origin feat:main')
+  no('git push -u origin --force feat:feat')
+  no('git push -u origin +feat:feat')
+  no('git push -u origin feat:release/1.2')
+  no('git push -u origin')
 })

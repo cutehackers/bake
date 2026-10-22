@@ -77,7 +77,7 @@ export interface Adapter {
   stage_map: StageRule[]
   graph: Graph
   verify?: { command: string; approved: boolean; test_count?: string }
-  git?: { allowed_remotes: string[]; sensitive_paths: string[]; base?: string }
+  git?: { allowed_remotes: string[]; sensitive_paths: string[]; base?: string; protected?: string[] }
   // `branch`: the branch `create` makes, when the command names it itself (e.g. a team wrapper).
   worktree?: { create: string; dispose: string; branch?: string }
   headless?: { allowed_tools: string[] }

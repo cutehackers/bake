@@ -22,9 +22,10 @@ decision, the recommended option first with "(Recommended)" in its label. In an 
 AskUserQuestion does not exist: run `bake ask --question "<question>" --option "<label> (Recommended)"
 --option "<label>"` instead and end your turn. The answer comes back as the next message ("Answer to your
 question ..."); record it and continue from the gate. Before each gate run
-`bake gates check <kind>` (kind: interview, triage, spec-review, slice, plan; add `--boundary` for a
-spec gate that sets a new boundary or public contract). If it prints `auto`, take the recommended
-option, say so in one line, and continue. Otherwise ask. Write every answer into the spec or task file
+`bake gates check <kind> --text "<question>"` (kind: interview, triage, spec-review, slice, plan; add
+`--boundary` for a spec gate that sets a new boundary or public contract). If it prints `auto`, take the recommended
+option, say so in one line, and continue. Otherwise ask. Pass the question with `--text "<question>"`;
+for a spec gate, bake keeps asking whenever the question sets a boundary or public contract. Write every answer into the spec or task file
 before you continue.
 
 ## 1. Intake

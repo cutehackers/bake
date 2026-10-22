@@ -69,7 +69,9 @@ export function readStatus(project: string, id: string): StatusFile | null {
 // Only tick calls this (D7). Writes only when the value changed.
 export function writeStatus(project: string, id: string, sf: StatusFile): boolean {
   const cur = readStatus(project, id)
-  if (cur && cur.status === sf.status && cur.launched_at === sf.launched_at && cur.launch_attempts === sf.launch_attempts) return false
+  const same = (a: StatusFile, b: StatusFile) =>
+    a.status === b.status && a.launched_at === b.launched_at && a.launch_attempts === b.launch_attempts && a.reason === b.reason && a.answer_id === b.answer_id && a.launch_failed === b.launch_failed
+  if (cur && same(cur, sf)) return false
   writeJsonAtomic(statusFile(project, id), { ...sf, updated_at: Date.now() })
   return true
 }

@@ -30,6 +30,11 @@ export interface StatusFile {
   status: TaskStatus
   launched_at?: number
   launch_attempts?: number
+  // What the launch was for, so a 2-minute relaunch repeats it (an answer resume stays an answer resume).
+  reason?: 'new' | 'answer' | 'dead'
+  answer_id?: string
+  // Set when a launch never produced `started` twice: the failure stays until the person acts (§8).
+  launch_failed?: boolean
   updated_at?: number
 }
 
@@ -50,8 +55,9 @@ export interface StatusInput {
 export type TaskAction =
   | { kind: 'archive' }
   | { kind: 'wait' }
-  | { kind: 'relaunch'; attempts: number }
+  | { kind: 'relaunch'; attempts: number; reason: 'new' | 'answer' | 'dead'; answer_id?: string }
   | { kind: 'fail'; reason: string }
+  | { kind: 'fail-launch'; reason: string }
   | { kind: 'none' }
   | { kind: 'ensure-interactive-item'; item_id: string }
   | { kind: 'resume'; answer_id: string }
@@ -84,9 +90,15 @@ export function computeStatus(input: StatusInput): StatusResult {
     if (!startedAfter) {
       const attempts = sf.launch_attempts ?? 1
       if (now - launchedAt < LAUNCH_TIMEOUT_MS) return { status: 'launching', action: { kind: 'wait' } }
-      if (attempts < 2) return { status: 'launching', action: { kind: 'relaunch', attempts: attempts + 1 } }
-      return { status: 'failed', action: { kind: 'fail', reason: 'runner did not start twice (no started event within 2 minutes)' } }
+      if (attempts < 2) return { status: 'launching', action: { kind: 'relaunch', attempts: attempts + 1, reason: sf.reason ?? 'new', answer_id: sf.answer_id } }
+      return { status: 'failed', action: { kind: 'fail-launch', reason: 'runner did not start twice (no started event within 2 minutes)' } }
     }
+  }
+
+  // A failed launch stays failed: the queue request alone must not relaunch it (§8).
+  if (sf?.status === 'failed' && sf.launch_failed) {
+    const startedAfter = events.some((e) => e.type === 'started' && e.at >= (sf.launched_at ?? 0))
+    if (!startedAfter) return { status: 'failed', action: { kind: 'none' } }
   }
 
   if (events.some((e) => e.type === 'opened')) return { status: 'manual', action: { kind: 'none' } }

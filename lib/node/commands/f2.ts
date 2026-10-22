@@ -15,7 +15,7 @@ import type { Adapter, Correction } from '../../types.ts'
 import { DEFAULT_ALLOWED_TOOLS } from '../../headless.ts'
 import { validateProposals, PERSONAL_PATHS, RUNG_ORDER } from '../../retro.ts'
 import type { Proposal } from '../../retro.ts'
-import { matchesAny } from '../../pushgate.ts'
+import { matchesAny, parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { sanitize } from '../../mask.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
@@ -190,7 +190,8 @@ function readProposals(a: Args, p: Project): Proposal[] {
   const text = file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8')
   const m = /\[[\s\S]*\]/.exec(text)
   if (!m) throw new CliError('no JSON array of proposals found')
-  const list = JSON.parse(m[0]) as Proposal[]
+  // Observer text is stored in $BAKE_HOME: no code, no secrets (D32).
+  const list = (JSON.parse(m[0]) as Proposal[]).map((x) => ({ ...x, summary: sanitize(String(x.summary ?? '')).text, change: sanitize(String(x.change ?? '')).text }))
   if (file === '-' || flag(a, 'file')) writeJsonAtomic(path.join(retroDir(p), 'proposals.json'), list)
   return list
 }
@@ -285,6 +286,11 @@ export function retro(a: Args): number {
     if (c.code !== 0) throw new CliError(`commit failed: ${c.stderr}`)
     const remote = 'origin'
     if (!(p.adapter.git?.allowed_remotes ?? ['origin']).includes(remote)) throw new CliError('origin is not an allowed remote')
+    // The push gate's secret scan covers proposals too; their paths are expected to be policy files (D19 (2)).
+    const baseName = p.adapter.git?.base ?? defaultBranch(wt) ?? 'main'
+    const baseRefName = git(wt, 'rev-parse', '--verify', '--quiet', `origin/${baseName}`) ? `origin/${baseName}` : baseName
+    const secrets = scan(parseDiff(run('git', ['log', '-p', '--format=', '--no-color', `${baseRefName}..HEAD`], { cwd: wt }).stdout), []).filter((f) => f.category === 'secret')
+    if (secrets.length) throw new CliError(`push gate: ${formatFindings(secrets)}; not pushing`)
     const push = run('git', ['push', '-u', remote, `${rec.branch}:${rec.branch}`], { cwd: wt, timeoutMs: 5 * 60_000 })
     if (push.code !== 0) throw new CliError(`push failed: ${push.stderr.trim()}`)
     const base = p.adapter.git?.base ?? defaultBranch(wt) ?? 'main'

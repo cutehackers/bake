@@ -178,3 +178,43 @@ test('retro.remind: once a day after enough open corrections', () => {
   assert.match(JSON.parse(r.out).systemMessage, /5 open corrections/)
   assert.equal(hook('retro-remind', { session_id: 'S', cwd: s.repo, hook_event_name: 'Stop' }, env).out, '')
 })
+
+test('guard fails closed: unwritable BAKE_HOME or garbage input stops the session (review 6)', () => {
+  const s = sandbox()
+  const env = { BAKE_HEADLESS: '1', BAKE_TASK_ID: 'T', BAKE_PROJECT: 'sgp-981-app' }
+  const r1 = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {} }, { ...env, BAKE_HOME: '/dev/null/x' })
+  assert.equal(JSON.parse(r1.out).continue, false)
+  const r2 = spawnSync('node', [path.join(ROOT, 'hooks', 'headless-guard.ts')], { input: 'garbage', encoding: 'utf8', env: { ...process.env, ...env, BAKE_HOME: s.home } })
+  assert.equal(JSON.parse(r2.stdout).continue, false)
+})
+
+test('guard: an unattended run cannot write bake data or code (D10)', () => {
+  const s = sandbox('https://github.com/me/tool.git')
+  const { env } = taskEnv(s, 'tool')
+  const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse' }
+  const w = hook('headless-guard', { ...base, tool_name: 'Write', tool_input: { file_path: path.join(s.home, 'tool', 'answers', 'gate-1.json'), content: '{}' } }, env)
+  assert.equal(JSON.parse(w.out).continue, false)
+  const b = hook('headless-guard', { ...base, tool_name: 'Bash', tool_input: { command: 'bake answer gate-1 --option 1' } }, env)
+  assert.equal(JSON.parse(b.out).continue, false)
+})
+
+test('data write guard covers verify records and answers in any session', () => {
+  const s = sandbox()
+  for (const d of ['verify/abc.json', 'answers/x.json', 'inbox/y.json']) {
+    const r = hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: `${s.home}/sgp-981-app/${d}` } }, { BAKE_HOME: s.home })
+    assert.match(r.out, /deny/, d)
+  }
+})
+
+test('review.record: three Changes-required rounds on a branch -> one blocking item (§8)', () => {
+  const s = sandbox()
+  const env = { BAKE_HOME: s.home }
+  for (let i = 0; i < 3; i++) {
+    fs.writeFileSync(path.join(s.repo, 'a.txt'), String(i))
+    s.git('commit', '-qam', `r${i}`)
+    hook('review-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: 'bake:bake-reviewer', last_assistant_message: '판정: Changes required\n민감 변경: 없음' }, env)
+  }
+  const items = fs.readdirSync(path.join(s.home, 'sgp-981-app', 'inbox'))
+  assert.equal(items.length, 1)
+  assert.match(items[0], /^rework-/)
+})

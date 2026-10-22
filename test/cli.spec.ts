@@ -119,6 +119,22 @@ test('A11 shape: asked -> waiting -> bake answer -> resumes the same session onc
   w.bake(['tick'])
   w.bake(['tick'])
   assert.equal(events(w, id).filter((e) => e.type === 'started').length, 2)
+  // The unattended answer is a gate record too (D29).
+  const gates = fs.readFileSync(path.join(w.home, 'tool', 'gates.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(gates.length, 1)
+  assert.equal(gates[0].answer, 'A (Recommended)')
+  assert.equal(gates[0].recommended, 'A (Recommended)')
+})
+
+test('a late runner from an earlier launch leaves no event (§8.1)', async () => {
+  const w = world()
+  const id = queued(w, w.bake(['add', 'late']).stdout)
+  fs.mkdirSync(taskDir(w, id), { recursive: true })
+  const launchedAt = Date.now() - 1000
+  fs.writeFileSync(path.join(taskDir(w, id), 'events.jsonl'), JSON.stringify({ type: 'started', at: launchedAt + 10, session_id: 's' }) + '\n' + JSON.stringify({ type: 'exited', at: launchedAt + 20, code: 0 }) + '\n')
+  const r = w.bake(['run-task', '--project', 'tool', id, '--reason', 'new', '--launched-at', String(launchedAt)])
+  assert.equal(r.status, 0)
+  assert.equal(events(w, id).length, 2)
 })
 
 test('A15/D28 shape: a third task waits while two run, and starts after one ends', async () => {
@@ -162,6 +178,24 @@ test('D28: the daily token cap holds new tasks and says why', async () => {
   queued(w, w.bake(['add', 'second'], extra).stdout)
   const t = w.bake(['tick'], extra)
   assert.match(t.stdout, /held: daily token limit 100/)
+})
+
+test('a launch that never starts fails once and stays failed until bake retry (§8)', async () => {
+  const w = world()
+  const id = queued(w, w.bake(['add', 'never starts']).stdout)
+  // Simulate two launches that never produced `started`.
+  fs.mkdirSync(taskDir(w, id), { recursive: true })
+  fs.writeFileSync(path.join(taskDir(w, id), 'status.json'), JSON.stringify({ status: 'launching', launched_at: Date.now() - 3 * 60_000, launch_attempts: 2, reason: 'new' }))
+  assert.match(w.bake(['tick']).stdout, /launch failed/)
+  assert.equal(status(w, id), 'failed')
+  w.bake(['tick'])
+  w.bake(['tick'])
+  assert.equal(status(w, id), 'failed')
+  assert.equal(events(w, id).length, 0)
+  assert.equal(fs.readdirSync(path.join(w.home, 'tool', 'inbox')).length, 1)
+  assert.equal(w.bake(['retry', id]).status, 0)
+  w.bake(['tick'])
+  await until(() => events(w, id).some((e) => e.type === 'started'))
 })
 
 test('A17 shape: overlapping ticks start a task once; killing both runner and claude -> dead; runner only -> running', async () => {
@@ -258,8 +292,16 @@ test('A10: no test ran -> commit stays, no push, blocking verify-weak item', () 
   fs.writeFileSync(path.join(w.repo, 'a.txt'), 'a\n')
   w.g('add', '.')
   w.g('commit', '-qm', 'feat: a')
-  const v = w.bake(['verify', '--command', 'true'], extra)
+  // The adapter's own verify command runs, but no test runs.
+  const af = path.join(extra.BAKE_ADAPTERS_DIR, 'tool.json')
+  fs.writeFileSync(af, JSON.stringify({ ...JSON.parse(fs.readFileSync(af, 'utf8')), verify: { command: 'true', approved: true } }))
+  const v = w.bake(['verify'], extra)
   assert.match(v.stdout, /0 test\(s\) ran/)
+  // An override command is never accepted by handoff.
+  const fake = w.bake(['verify', '--command', 'echo "ℹ pass 9"'], extra)
+  assert.match(fake.stdout, /9 test\(s\) ran/)
+  assert.match(w.bake(['handoff'], extra).stdout, /did not run the adapter's verify.command/)
+  w.bake(['verify'], extra)
   reviewReady(w, extra)
   const h = w.bake(['handoff'], extra)
   assert.equal(h.status, 2)

@@ -152,12 +152,17 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     tasks/<task-id>/run.lock         held by run-task and its claude child
     tasks/<task-id>/worktree.json    where the task's worktree is (beside the repo, not here)
     tasks/<task-id>/usage.jsonl      turns, cost and token counts of each run (numbers only)
+    tasks/<task-id>/runner.log       the runner's own stderr (launch failures)
     inbox/<item-id>.json             item (written once by its creator)
     tick.lock                        guards a manual "bake tick"
     archive/YYYY-MM/<task-id>/       finished tasks with their items and answers
     proposals/                       proposal records: correction ids, draft PR link or bake
                                      commit, status only, no file content (F2, D33)
     retro/                           the last retro packet and observer output (F2)
+    retro-remind.json                the day retro.remind last spoke (F2)
+    gates-enabled.json               when each gate kind became automatic (D29)
+    state/<session-id>.asks/         open gate questions, for their wait time (D29)
+    reviews/log.jsonl                every verdict per branch, for the rework cap (§8)
     collector.json, monitor.json     what the failure collector and monitor have seen (F2, F4)
     specs/                           /bake specs and tasks by default (F1)
     holdout/                         eval-only cases, hidden from observer (F3)
@@ -301,6 +306,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `verify.command`, `verify.approved` | 최종 검증 명령과 승인 여부(D25) | F1 |
 | `verify.test_count` | 검증 출력에서 실행된 테스트 수를 읽는 정규식(첫 캡처 그룹). 없으면 core의 일반 패턴(flutter, node, jest, pytest, cargo 등) | F1 |
 | `git.base` | 기능 브랜치의 기준 브랜치. 없으면 `origin/HEAD` 또는 main·master | F1 |
+| `git.protected` | 커밋·push하지 않을 브랜치 패턴. 없으면 main·master·develop·production·release/*. `git.base`는 늘 포함 | F1 |
 | `git.allowed_remotes` | push할 수 있는 remote(D19) | F1 |
 | `git.sensitive_paths` | push gate가 막는 경로 패턴(D19) | F1 |
 | `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령. `{branch}`, `{slug}`, `{path}`, `{task}`를 채운다(sgp-981-app은 `wt new {slug}`). 없으면 저장소 옆 `<repo>.bake-worktrees/<task>`에 `git worktree add` | F1 |
@@ -334,16 +340,16 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D15 | 단계 판별 | 팀 스킬을 고치지 않는다. hook이 도구 이벤트(어떤 스킬·서브에이전트·명령이 불렸는지)와 사용자 프롬프트의 슬래시 명령을 보고 adapter `stage_map`으로 단계를 추정한다 | 스킬이 단계를 직접 알리게 하려면 ship을 고쳐야 한다(D2 위반) |
 | D16 | 단계 표시 | 한 줄짜리 상태 줄이 아니라 **workflow 다이어그램 위에 현재 위치를 표시**한다. 다이어그램은 bake 플러그인이 함께 싣는 **Claude Code mod의 pane**에 그린다. 자기 세션 보기는 타이머 없이, 자기 세션 이벤트(`session.start`, `tool.call`, `turn.complete`)를 받았을 때만 단계를 다시 계산하고 **단계가 바뀌었을 때만** `$.ui.invalidate`로 다시 그린다. factory floor 보기(D27)만 예외다 [결정: 다이어그램 방식, 이벤트 기반 갱신. 사용자 제안: mod] [외부: code.claude.com/docs/en/plugins/mods] | 대화 옆에 바로 보이고 따로 띄울 프로그램이나 서버가 없다. mod는 플러그인의 일부라 D6의 `--plugin-dir` 하나로 함께 켜진다. 자기 세션 안에서 돌아서 어느 세션을 그릴지 헷갈리지 않는다 |
 | D18 | 단계 판별 위치 | 이벤트를 단계로 바꾸는 규칙은 TS 모듈 하나(`lib/stage.ts`)에만 둔다. hook(`node`로 실행)은 이 모듈로 판별해 상태 파일에 쓰고, mod는 같은 모듈로 자기 세션 이벤트를 판별해 그린다. 자기 세션 보기에서 mod는 상태 파일을 읽지 않는다 | mod hook은 `claude -p`, Agent SDK, 클라우드 세션에서도 돌지만, 그리지는 못한다 [외부: mods overview "Where mods run"] [확인 spike, `claude -p`에서 `isInteractive: false`로 mod 이벤트 수신, 2.1.307]. 그래서 무인 실행에서 mod가 할 수 있는 일은 상태 기록뿐이고, 그 일은 hook에 둔다. 상태 파일을 쓰는 쪽을 하나로 두고(D20), 임시 파일에 쓴 뒤 이름을 바꿔 교체하는 규칙(§8)을 지키기 위해서다. mod의 `$.fs.write`는 원자적이지 않다 [외부: mods reference]. mod는 무인 실행에서도 돌지만 상태 파일을 쓰지 않는다. 자기 세션 보기가 상태 파일을 읽지 않으므로 hook과 mod의 실행 순서에 기대지 않는다. `node`는 이 PC에 있다 [확인 `node --version` v26.10.0] |
-| D19 | 커밋·push·PR | 기본값은 자동이다. 검증을 통과하면 기능 브랜치에 커밋하고 push한 뒤 PR을 연다 [결정: 사람이 병목이 되지 않게]. 기계 방어선: (1) 기본 브랜치와 보호 브랜치에는 커밋하지 않고, 병합하지 않고, force push하지 않는다. (2) push 전에 범위 안 모든 커밋을 검사하는 push gate를 돌린다. 비밀값 패턴은 bake core가, 민감 경로는 adapter `git.sensitive_paths`가 정한다. 걸리면 그 작업만 inbox로 보내고 나머지는 계속 간다. (3) PR은 `reviews/<HEAD sha>`에 `bake-reviewer` 통과 기록이 있어야 연다. 기록은 `review.record` hook만 쓴다. hook은 `SubagentStop` 입력의 `last_assistant_message`에서 `판정:` 줄을 읽는다 [외부: hooks 문서] (sgp-981-app `record-review.sh`와 같은 방식 [확인 `.claude/hooks/record-review.sh`]). (4) push할 remote는 `git.allowed_remotes`에 있어야 한다. (5) 검증이 약하면 push하지 않는다(D25). 프로젝트 스킬(ship)이 자기 규칙으로 커밋·push하면 그 규칙을 따른다 | 사람의 판단을 단계마다가 아니라 PR 병합 한 곳으로 모은다. sgp-981-app이 `ADR-20261021-007`로 같은 모델을 쓰고 있다. 그 push gate의 비밀값 **패턴**은 프로젝트와 무관해서 가져온다. 제외 경로와 테스트 경로 규칙은 프로젝트에 맞춰져 있어 가져오지 않는다 [확인 `tools/check_push_gate.sh` `secret_findings`]. 검증만으로는 비밀값 유출, 엉뚱한 remote, 범위 이탈을 막지 못한다 |
+| D19 | 커밋·push·PR | 기본값은 자동이다. 검증을 통과하면 기능 브랜치에 커밋하고 push한 뒤 PR을 연다 [결정: 사람이 병목이 되지 않게]. 기계 방어선: (1) 기본 브랜치와 보호 브랜치(adapter `git.base`와 `git.protected`, 없으면 core 기본값 main·master·develop·production·release/*)에는 커밋하지 않고, 병합하지 않고, force push하지 않는다. 무인 실행의 push는 `headless.guard`가 모양까지 검사한다: force, `+` refspec, 삭제, 일괄 push, 기준·보호 브랜치로의 push는 막는다(D38). (2) push 전에 범위 안 모든 커밋을 검사하는 push gate를 돌린다. 비밀값 패턴은 bake core가, 민감 경로는 adapter `git.sensitive_paths`가 정한다. 걸리면 그 작업만 inbox로 보내고 나머지는 계속 간다. (3) PR은 `reviews/<HEAD sha>`에 `bake-reviewer` 통과 기록이 있어야 연다. 기록은 `review.record` hook만 쓴다. hook은 `SubagentStop` 입력의 `last_assistant_message`에서 `판정:` 줄을 읽는다 [외부: hooks 문서] (sgp-981-app `record-review.sh`와 같은 방식 [확인 `.claude/hooks/record-review.sh`]). (4) push할 remote는 `git.allowed_remotes`에 있어야 한다. (5) 검증이 약하면 push하지 않는다(D25). 프로젝트 스킬(ship)이 자기 규칙으로 커밋·push하면 그 규칙을 따른다 | 사람의 판단을 단계마다가 아니라 PR 병합 한 곳으로 모은다. sgp-981-app이 `ADR-20261021-007`로 같은 모델을 쓰고 있다. 그 push gate의 비밀값 **패턴**은 프로젝트와 무관해서 가져온다. 제외 경로와 테스트 경로 규칙은 프로젝트에 맞춰져 있어 가져오지 않는다 [확인 `tools/check_push_gate.sh` `secret_findings`]. 검증만으로는 비밀값 유출, 엉뚱한 remote, 범위 이탈을 막지 못한다 |
 | D20 | queue와 inbox | F1에 둔다 [결정]. 항목 하나가 파일 하나다(`queue/<task-id>.json`, `inbox/<item-id>.json`). 파일마다 쓰는 쪽은 하나다: 작업 요청(`queue/<task-id>.json`)은 `bake add`가 한 번 쓰고, 작업 상태(`tasks/<task-id>/status.json`)는 `tick`만 쓰고, 작업 이벤트 기록(`tasks/<task-id>/events.jsonl`)에는 실행기, hook, `bake open`이 한 줄씩 덧붙이기만 하고, inbox 항목은 만든 쪽이 새 파일로 한 번 쓰고, 답은 `bake answer`가 `answers/<item-id>.json`이라는 새 파일로 쓴다 [리뷰]. inbox 항목은 막는 것(gate 질문, push gate 경고, 실패해서 멈춘 작업, 대화형으로 넘길 작업)과 막지 않는 것(병합 대기 PR, 승격 제안, 팀 제안서)으로 나눈다. 막힌 작업은 그 작업만 멈추고 다른 작업은 계속 간다. 병합 대기 PR 항목에는 검증 결과, 리뷰 판정, diff 크기, push gate 결과를 함께 담는다 | 자동 push 뒤 병목은 PR 병합으로 옮겨 간다. 항목마다 파일을 따로 쓰면 동시에 도는 작업끼리 같은 파일을 고치지 않는다 |
 | D21 | F0에서 그릴 화면 | Desktop(`Svg`)을 먼저 그리고, 터미널(`Box`/`Text`)은 F1에 더한다 [결정] | 평소 Desktop에서 일한다. 두 화면은 같은 단계 정보를 쓰므로 터미널은 나중에 더하기 쉽다 |
 | D22 | `/bake` 스킬 범위 | F1에 직행 경로만, F2에 설계 먼저와 조사 먼저 경로를 만든다 [결정] | 첫 이정표는 ship 위에서 돈다. 직행만으로도 adapter가 없는 프로젝트에서 교정 기록과 pane이 동작하는지 확인된다 |
 | D23 | self-improvement 시점 | F3에서 회귀 사례·지표와 함께 붙인다 [결정] | 지표와 holdout 사례 없이 스스로 고치면 개선인지 확인할 수 없다 |
 | D24 | holdout 사례 위치 | `$BAKE_HOME/<project>/holdout/`에 두고, observer 에이전트 정의의 읽기 허용 범위에서 뺀다. 평가 실행기만 읽는다 [결정]. 구현: observer의 도구는 `SendMessage` 하나라 파일을 읽지 못하고, 필요한 교정은 `bake retro prepare`가 프롬프트로 넘긴다. `read.log`가 그래도 읽기를 남기고 holdout 경로를 막는다 [확인 `TodoWrite`만 둔 정의는 도구 0개로 실행이 거부됐다] | bake 저장소에 두면 observer가 코드를 읽다가 사례를 볼 수 있고, 그러면 개선이 사례에만 맞춰진다 |
 | D25 | 검증이 약할 때 | adapter `verify.approved`가 참이고 이번 실행에서 테스트를 1개 이상 실제로 돌렸을 때만 push한다. 아니면 커밋까지만 하고 inbox에 막는 항목으로 올린다 [결정] | 자동 push(D19)의 근거가 검증이다. 처음 보는 프로젝트에서 추론한 검증은 비어 있을 수 있으므로, 검증이 없는 곳에서만 사람이 개입한다 |
-| D26 | 무인 실행 중 gate | 무인 실행(`claude -p`)에서는 `AskUserQuestion`이 답을 받을 수 없다 [확인 sgp-981-app harness eval spec §4]. `/bake`는 무인 실행에서 gate를 만나면 질문을 inbox에 쓰고 세션을 끝낸다. 답이 오면 `tick`이 `bake run-task`로 `claude -p --resume <session>`을 띄워 답을 넘긴다. `tick`은 어떤 `started` 이벤트의 `answer_id`에도 없는 답만 새 답으로 보므로, 같은 답으로 두 번 재개하지 않는다. ship은 무인 실행에서 직행 경로로 판정된 작업만 돌린다. 그래도 ship이 사용자에게 묻는 순간(plan gate, 설계 먼저로의 승격, push gate의 확인 요청)은 올 수 있다. 이 순간은 `headless.guard` hook이 잡는다. `run-task`가 띄운 세션에서만(`BAKE_HEADLESS=1`) 켜지는 이 hook은 `PreToolUse`에서 `AskUserQuestion`을 막고, 질문 내용을 inbox 항목으로 쓰고, 작업 이벤트 기록에 `asked`(`/bake` gate) 또는 `needs_interactive`(ship의 질문)를 덧붙인 뒤 세션을 멈춘다(hook 출력 `continue: false`). 그 뒤로 같은 세션의 도구 호출은 모두 막는다. `tick`은 이 이벤트로 작업 상태를 `waiting` 또는 `interactive`로 계산한다. `waiting`은 `bake answer`의 답으로 재개하고, `interactive`는 "대화형으로 넘김" 항목이 되어 나는 `bake open <task>`로 그 세션을 대화형으로 이어 간다. `bake open`은 `opened` 이벤트를 남기고, 그 뒤로 `tick`은 그 작업을 띄우거나 재개하지 않고 병합 뒤 보관만 한다. 세션의 종료 코드나 모델의 말이 아니라 이 hook이 남긴 이벤트가 판별 근거다 [결정] [리뷰: 판별 신호] | tmux로 화면을 읽어 대신 답하는 방식은 화면 문자열에 기대서 깨지기 쉽다. ship은 고칠 수 없으므로(D2) 묻는 순간을 대화형으로 넘기는 것이 유일하게 안전한 처리다 |
+| D26 | 무인 실행 중 gate | 무인 실행(`claude -p`)에서는 `AskUserQuestion`이 답을 받을 수 없다 [확인 sgp-981-app harness eval spec §4]. `/bake`는 무인 실행에서 gate를 만나면 질문을 inbox에 쓰고 세션을 끝낸다. 답이 오면 `tick`이 `bake run-task`로 `claude -p --resume <session>`을 띄워 답을 넘긴다. `tick`은 어떤 `started` 이벤트의 `answer_id`에도 없는 답만 새 답으로 보므로, 같은 답으로 두 번 재개하지 않는다. ship은 무인 실행에서 직행 경로로 판정된 작업만 돌린다. 그래도 ship이 사용자에게 묻는 순간(plan gate, 설계 먼저로의 승격, push gate의 확인 요청)은 올 수 있다. 이 순간은 `headless.guard` hook이 잡는다. 다만 `claude -p`에는 `AskUserQuestion`이 없으므로(§9) 무인 실행의 질문은 `bake ask`로 보낸다: `/bake`면 gate 항목과 `asked`, 프로젝트 스킬이면 "대화형으로 넘김" 항목과 `needs_interactive`를 남기고, 그 뒤 도구 호출은 `headless.guard`가 막는다. 무인 작업 프롬프트와 `/bake` 스킬이 이를 지시한다. `run-task`가 띄운 세션에서만(`BAKE_HEADLESS=1`) 켜지는 이 hook은 `PreToolUse`에서 `AskUserQuestion`을 막고, 질문 내용을 inbox 항목으로 쓰고, 작업 이벤트 기록에 `asked`(`/bake` gate) 또는 `needs_interactive`(ship의 질문)를 덧붙인 뒤 세션을 멈춘다(hook 출력 `continue: false`). 그 뒤로 같은 세션의 도구 호출은 모두 막는다. `tick`은 이 이벤트로 작업 상태를 `waiting` 또는 `interactive`로 계산한다. `waiting`은 `bake answer`의 답으로 재개하고, `interactive`는 "대화형으로 넘김" 항목이 되어 나는 `bake open <task>`로 그 세션을 대화형으로 이어 간다. `bake open`은 `opened` 이벤트를 남기고, 그 뒤로 `tick`은 그 작업을 띄우거나 재개하지 않고 병합 뒤 보관만 한다. 세션의 종료 코드나 모델의 말이 아니라 이 hook이 남긴 이벤트가 판별 근거다 [결정] [리뷰: 판별 신호] | tmux로 화면을 읽어 대신 답하는 방식은 화면 문자열에 기대서 깨지기 쉽다. ship은 고칠 수 없으므로(D2) 묻는 순간을 대화형으로 넘기는 것이 유일하게 안전한 처리다 |
 | D27 | inbox를 보는 곳 | workflow mod pane에 "factory floor" 보기를 더한다. 대기열의 모든 작업 위치와 inbox를 함께 보여 준다. 이 보기는 다른 세션의 상태 파일을 읽어야 하므로, 이 보기가 열려 있는 동안에만 10초 간격으로 `queue/`, `tasks/`, `inbox/`, `state/`의 수정 시각을 보고 바뀐 것이 있을 때만 다시 그린다. 막는 항목이 생겼다는 macOS 알림은 그 항목을 만든 쪽(`headless.guard`, push gate, 작업 실행기, `tick`)이 만든 즉시 보낸다 [결정] [리뷰: 갱신과 알림 경로] | 무인 작업은 내 세션 이벤트를 만들지 않으므로, 자기 세션 이벤트만으로는 factory floor를 갱신할 수 없다. 만든 쪽이 바로 알리면 다음 `tick`을 기다리지 않고, 내가 세션을 열어 두지 않아도 알 수 있다 |
-| D28 | 동시 실행 상한 | 동시 작업 2개, 작업당 시간 상한, 하루 작업 수 상한. 동시 작업 수는 PC 전체의 상한이다. 각 프로젝트의 `tick`은 PC 전체 잠금 `$BAKE_HOME/launch.lock`을 잡은 채로, 모든 프로젝트에서 잡혀 있는 `run.lock`과 `launching` 상태인 작업을 더해 세고, 상한 안이면 `launching`을 기록하고 실행기를 띄운 뒤 잠금을 푼다 [리뷰]. 넘으면 대기열에서 기다린다. adapter `limits`는 그 프로젝트의 값을 더 낮출 수만 있다. 토큰 상한은 토큰 수를 얻는 방법을 확인한 뒤에 더한다(§9) [결정] [리뷰: 토큰 대신 시간과 작업 수] | 다른 세션과 CPU를 나눠 쓰면 로컬 명령이 느려졌다 [확인 sgp-981-app harness eval spec D9]. 토큰 수는 아직 믿을 만한 출처가 없다 |
+| D28 | 동시 실행 상한 | 동시 작업 2개, 작업당 시간 상한, 하루 작업 수 상한. 동시 작업 수는 PC 전체의 상한이다. 각 프로젝트의 `tick`은 PC 전체 잠금 `$BAKE_HOME/launch.lock`을 잡은 채로, 모든 프로젝트에서 잡혀 있는 `run.lock`과 `launching` 상태인 작업을 더해 세고, 상한 안이면 `launching`을 기록하고 실행기를 띄운 뒤 잠금을 푼다 [리뷰]. 넘으면 대기열에서 기다린다. adapter `limits`는 그 프로젝트의 값을 더 낮출 수만 있다. 하루 토큰 상한은 `limits.daily_tokens`로 둔다(`claude -p` 결과의 `usage`, §9). core 기본값은 작업당 90분, 하루 10건이고 adapter는 이 값을 낮추기만 한다 [결정] [리뷰: 토큰 대신 시간과 작업 수] [결정 2026-10-22: 토큰 수를 확인해 상한 추가] | 다른 세션과 CPU를 나눠 쓰면 로컬 명령이 느려졌다 [확인 sgp-981-app harness eval spec D9]. 토큰 수는 아직 믿을 만한 출처가 없다 |
 | D29 | gate 줄이기 | self-improvement(F3)가 gate 종류별로 "추천안을 그대로 고른 비율"을 잰다. 비율이 높으면 그 gate를 자동 승인으로 바꾸자고 제안하고(D10에 따라 사람이 승인), 빠져나간 결함이 늘면 되돌리자고 제안한다. 다음은 자동 승인으로 바꿀 수 없다: PR 병합, push gate 경고, 새 경계나 공개 계약을 정하는 spec gate, 팀 층 제안서 제출 [결정] [리뷰: 하한] | 자동 push로 Handoff 병목을 없애면 다음 병목은 gate다. 하한이 없으면 승인을 거듭하다 사람의 판단이 모두 사라질 수 있다 |
 | D30 | 프로젝트 키 | `<project>`는 adapter의 `project` 값이다. adapter를 고를 때는 `origin` URL을 `match.remote`와 맞춘다. 맞는 adapter가 없으면 `origin` URL의 저장소 이름, `origin`이 없으면 주 worktree(`git rev-parse --git-common-dir`의 상위) 폴더 이름을 쓴다 [리뷰] | 같은 저장소의 worktree(`.worktrees/feat-jh-personal-factory`)가 같은 키로 모여야 A1의 경로가 맞는다 |
 | D31 | 무인 실행 권한 | 무인 실행은 `--permission-mode default`에 adapter `headless.allowed_tools`를 `--allowedTools`로 넘긴다. 권한을 건너뛰는 옵션은 쓰지 않는다. 허용 목록 밖의 도구 호출은 권한 시스템에 맡기지 않고 `headless.guard`가 먼저 잡아, D26과 같은 방식으로 막고 "대화형으로 넘김" 항목과 `needs_interactive` 이벤트를 쓴 뒤 세션을 멈춘다 [리뷰] | 너무 넓게 허용하면 기계 방어선이 무력해지고, 너무 좁으면 커밋·push에서 멈춘다. 막히면 멈추고 넘기는 쪽이 안전하다 |
@@ -354,9 +360,9 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D35 | `/bake-note` 흐름 | 대화에서 `target`, `stage`, `produced`, `corrected_to`, `severity`, 참조를 채운 초안을 보여 주고 한 번 확인받은 뒤 쓴다. `reason`은 사람이 한 말 그대로 둔다 [결정 2026-10-22] | 교정 기록은 skill loop의 원재료라 틀린 기록이 승격까지 간다. 확인 한 번이면 비용이 작다 |
 | D36 | bake 구현 커밋 | 사람이 시킨 bake 구현 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다. push는 하지 않는다(remote 없음). 하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 여전히 D10을 따른다 [결정 2026-10-22: 자동 커밋 허용] | 구현 중 커밋마다 묻는 것은 병목이다. 커밋은 되돌릴 수 있다 |
 | D37 | 잠금 구현 | `flock(2)`는 macOS에 기본으로 있는 perl로 잡는다(`bin/flock.pl`). macOS에는 `flock(1)`이 없고 node에는 flock API가 없다. `run-task`는 `run.lock`을 직접 열고, 그 fd를 helper에 넘긴다. helper는 fd를 잠그고 `LOCKED`를 알린 뒤 `GO <worktree>`를 받으면 그 디렉터리로 옮겨 `claude`로 exec한다. 그래서 잠금은 `run-task`의 fd와 `claude`의 fd가 모두 닫혀야 풀린다(§8.1). `tick`의 확인은 `flock.pl try`(non-blocking), `tick.lock`과 `launch.lock`은 `flock.pl hold`다 [결정 2026-10-22: 구현] [확인 `test/lock.spec.ts`: exec한 자식만 남아도, 실행기만 남아도 잠금 유지] | SPEC이 요구한 잠금 수명을 그대로 지킨다. perl은 macOS 기본 구성이라 새 의존성이 아니다 |
-| D38 | 무인 실행의 기본 허용 | `headless.allowed_tools`에 core의 읽기 전용 명령 집합(읽기만 하는 git 하위 명령, `cat`·`head`·`tail`·`grep` 같은 출력 필터, `cd`)과 meta 도구(`ToolSearch`, `TodoWrite`)를 늘 더한다. 명령은 따옴표, heredoc, 명령 치환을 알고 나눠, 나뉜 명령 하나하나가 허용돼야 한다(`$(...)` 안의 명령도 따로 검사한다). `git -C <dir>`와 앞의 `VAR=값`은 비교 전에 뗀다. `AskUserQuestion`은 여전히 `headless.guard`가 막는다 [결정 2026-10-22: 구현] [확인 실제 무인 `/bake` 실행: `node --test 2>&1 \| tail`, 여러 줄 커밋 메시지, reviewer의 `git -C ... diff`, `-p`에서 지연 로딩되는 `AskUserQuestion`의 `ToolSearch`가 막혀 작업이 대화형으로 넘어갔다] | 읽기 전용 명령은 기계 방어선을 약하게 하지 않는다. 막혀야 할 것(쓰기, 네트워크, push)은 그대로 막힌다 |
+| D38 | 무인 실행의 기본 허용 | `headless.allowed_tools`에 core의 읽기 전용 명령 집합(읽기만 하는 git 하위 명령, `cat`·`head`·`tail`·`grep` 같은 출력 필터, `cd`)과 meta 도구(`ToolSearch`, `TodoWrite`)를 늘 더한다. 명령은 따옴표, heredoc, 명령 치환을 알고 나눠, 나뉜 명령 하나하나가 허용돼야 한다(`$(...)` 안의 명령도 따로 검사한다). `git -C <dir>`는 비교 전에 떼고 읽기 하위 명령에만 허용한다. 읽기 전용 명령이라도 쓰는 리다이렉트(`> file`, `/dev/null`과 스트림 합치기는 예외), 프로세스 치환, 앞의 환경 변수, git 전역 옵션(`-C`는 읽기 하위 명령에만), `--output`·`--ext-diff`·`--textconv` 같은 옵션, `sort -o`, 브랜치를 바꾸는 `git branch`는 막는다. `bake`는 `stage`·`route`·`ask`·`verify`·`handoff`·`doctor`·`paths`·`push-gate`·`gates check`만 허용하고 `--command`·`--base` 같은 덮어쓰기 플래그는 받지 않는다(D10: 무인 실행은 자기 승인·답·승격을 하지 못한다). bake 데이터와 코드에 쓰는 편집도 막는다. guard는 오류가 나면 세션을 멈춘다(fail closed) [결정 2026-10-22: 구현과 독립 리뷰] [확인 실제 무인 `/bake` 실행: `node --test 2>&1 \| tail`, 여러 줄 커밋 메시지, reviewer의 `git -C ... diff`, `-p`에서 지연 로딩되는 `AskUserQuestion`의 `ToolSearch`가 막혀 작업이 대화형으로 넘어갔다] | 읽기 전용 명령은 기계 방어선을 약하게 하지 않는다. 막혀야 할 것(쓰기, 네트워크, push)은 그대로 막힌다 |
 | D39 | `/bake` 단계 알림 | `/bake` 스킬은 단계를 시작할 때 `bake stage <id>`, 경로를 정하면 `bake route <id>`를 Bash로 부른다. hook과 mod는 이 명령으로 단계를 판별한다. 알림을 건너뛰어도 행동으로 단계를 정한다: triage 뒤의 첫 편집은 implement, `bake verify`는 verify, `bake handoff`는 handoff [결정 2026-10-22: 구현] [확인 실제 무인 실행에서 모델이 implement 알림을 건너뛴 사례] | 도구를 고치지 않고 정확한 단계를 얻는다(D15). 알림만 믿으면 모델이 건너뛸 때 단계가 멈춘다 |
-| D40 | 검증·리뷰 기록 | `bake verify`는 adapter의 `verify.command`를 돌리고, `verify.test_count`(없으면 core 패턴)로 실행된 테스트 수를 세어 `verify/<HEAD sha>.json`에 쓴다. D25의 "이번 실행에서 테스트를 1개 이상"은 HEAD에 대한 이 기록으로 판단한다. `review.record`는 `SubagentStop`의 `last_assistant_message`와 `PreToolUse(SubagentHandback)`의 `message` 둘 다에서 `판정:` 줄을 읽는다 [결정 2026-10-22: 구현] [확인 spike 발견 4: 판정이 `SubagentHandback`에만 있었다] | 커밋 뒤에 다시 검증하지 않으면 기록이 HEAD와 맞지 않는다. 판정이 한쪽에만 와도 PR이 열린다 |
+| D40 | 검증·리뷰 기록 | `bake verify`는 adapter의 `verify.command`를 돌리고, `verify.test_count`(없으면 core 패턴)로 실행된 테스트 수를 세어 `verify/<HEAD sha>.json`에 쓴다. D25의 "이번 실행에서 테스트를 1개 이상"은 HEAD에 대한 이 기록으로 판단한다. `handoff`는 그 기록이 adapter의 `verify.command`로, 깨끗한 작업 트리에서 돌았을 때만 받는다. push gate의 범위는 플래그로 받지 않고 기준 브랜치에서 계산한다. `review.record`는 `SubagentStop`의 `last_assistant_message`와 `PreToolUse(SubagentHandback)`의 `message` 둘 다에서 `판정:` 줄을 읽는다 [결정 2026-10-22: 구현] [확인 spike 발견 4: 판정이 `SubagentHandback`에만 있었다] | 커밋 뒤에 다시 검증하지 않으면 기록이 HEAD와 맞지 않는다. 판정이 한쪽에만 와도 PR이 열린다 |
 
 D17은 D6에 합쳤다.
 
@@ -388,9 +394,9 @@ bake의 hook은 Claude Code 이벤트 이름으로 부르지 않는다. `<area>.
 | `run.record` | 끝난 서브에이전트 실행 기록을 `runs.jsonl`에 씀 | `SubagentStop` | F0 |
 | `stage.detect` | 도구 호출로 현재 단계를 판별해 상태 파일에 씀. `AskUserQuestion`이 끝나면 대기 표시를 지움 | `PreToolUse`, `PostToolUse` | F0 |
 | `stage.prompt` | 사용자가 입력한 슬래시 명령(`/ship`, `/bake`)으로 intake 진입을 기록함 | `UserPromptSubmit` | F0 |
-| `review.record` | `bake-reviewer`가 끝나면 HEAD sha와 판정을 `reviews/<sha>`에 씀 | `SubagentStop` | F1 |
+| `review.record` | `bake-reviewer`가 끝나면 HEAD sha와 판정을 `reviews/<sha>`에 씀(D40). 판정이 아니면 `reviews/log.jsonl`에 남기고 3회째에 막는 항목을 만듦(§8). bake 데이터 디렉터리에 쓰는 도구 호출을 막음 | `SubagentStop`, `PreToolUse(SubagentHandback, Bash, Edit, Write)` | F1 |
 | `headless.guard` | 무인 세션에서 `AskUserQuestion`과 허용 목록 밖의 도구를 막고, inbox 항목을 쓰고, `asked`나 `needs_interactive` 이벤트를 덧붙인 뒤 세션을 멈춤. 그 뒤로 그 세션의 도구 호출을 모두 막음 | `PreToolUse` | F1 |
-| `read.log` | observer 실행 중 파일 읽기 경로를 `runs.jsonl`에 남김(A18 확인용) | `PreToolUse` | F3 |
+| `read.log` | observer 실행 중 파일 읽기 경로를 `reads.jsonl`에 남기고 holdout 경로를 막음(A18 확인용) | `PreToolUse` | F3 |
 | `retro.remind` | 처리하지 않은 교정이 쌓이면 회고를 알림 | `Stop` | F2 |
 
 ### 6.1 Components (구성 요소)
@@ -412,7 +418,7 @@ bake의 hook은 Claude Code 이벤트 이름으로 부르지 않는다. `<area>.
 | `bake answer`, `bake open` | inbox 항목의 답을 `answers/`에 새 파일로 쓴다 / 대화형으로 넘긴 작업에 `opened`를 남기고 그 세션을 대화형으로 연다 | F1 |
 | push gate script | push 범위의 모든 커밋에서 비밀값 패턴과 `git.sensitive_paths`를 찾는다(D19) | F1 |
 | budget limiter | 동시 작업 수, 작업당 시간, 하루 작업 수를 센다(D28) | F1 |
-| `review.record` hook | `bake-reviewer` 판정을 HEAD sha별로 남긴다(D19 (3)) | F1 |
+| `review.record` hook | `bake-reviewer` 판정을 HEAD sha별로 남긴다(D19 (3), D40). `reviews/`, `verify/`, `answers/`, `inbox/`, `tasks/`, `queue/`에 쓰는 도구 호출을 막는다 | F1 |
 | `observer` agent | 처리하지 않은 교정을 묶고, 승격 위치와 변경안, 삭제할 규칙을 제안한다. holdout은 읽지 못한다 | F2 |
 | `/bake-retro` skill | observer를 실행하고 제안을 하나씩 승인받아 내 층에 반영하거나 프로젝트에 draft PR을 연다(D33). 교정을 직접 지목할 수 있다(D9) | F2 |
 | `headless.guard` hook | 무인 세션에서 질문과 허용 목록 밖의 도구를 막고 inbox로 넘긴다(D26, D31) | F1 |
@@ -479,7 +485,8 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 | 조건 | 상태 | `tick`이 하는 일 |
 |---|---|---|
 | PR이 병합됨 | `merged` | worktree를 지우고 보관한다(§8) |
-| `status.json`의 값이 `launching`이고, 그 `launched_at` 시각 뒤에 `started`가 없음 | `launching` | 기다린다. 2분이 지나면 `launch_attempts`를 늘리고 한 번 다시 띄운다. 두 번째 시도도 2분 안에 `started`가 없으면 `failed`로 보고 막는 inbox 항목을 만든다(§8) |
+| `status.json`의 값이 `launching`이고, 그 `launched_at` 시각 뒤에 `started`가 없음 | `launching` | 기다린다. 2분이 지나면 `launch_attempts`를 늘리고 같은 이유(`reason`, `answer_id`)로 한 번 다시 띄운다. 두 번째 시도도 2분 안에 `started`가 없으면 `failed`와 `launch_failed`를 쓰고 막는 inbox 항목을 만든다(§8) |
+| `status.json`이 `failed`이고 `launch_failed`이며, `launched_at` 뒤에 `started`가 없음 | `failed` | 아무것도 하지 않는다. 대기열 요청이 남아 있어도 다시 띄우지 않는다. 사람이 `bake retry`로 되살린다 |
 | `opened`가 있음 | `manual` | 아무것도 하지 않는다. 병합 뒤 보관만 한다 |
 | 마지막 `started` 뒤에 `needs_interactive`가 있음 | `interactive` | "대화형으로 넘김" 항목이 있는지만 확인한다 |
 | 마지막 `started` 뒤에 `asked`가 있고, 그 질문의 답이 `answers/`에 있으며 어떤 `started`의 `answer_id`에도 없음 | `resumable` | 상한 안이면 `launching`을 기록하고 그 답으로 `run-task`를 띄운다 |
@@ -498,7 +505,9 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 이벤트에서 계산한다. 실행기를 띄우는 세 경우(`pending`, `resumable`, `dead`)는 모두 먼저 `launching`을 기록한다.
 
 2분 재시도 때 늦게 뜬 첫 실행기와 새 실행기가 함께 있을 수 있다. 잠금을 먼저 잡은 쪽만 `started`를 남기고 실행한다.
-30초 안에 잠금을 잡지 못한 실행기는 아무 이벤트도 남기지 않고 끝난다.
+30초 안에 잠금을 잡지 못한 실행기는 아무 이벤트도 남기지 않고 끝난다. 실행기는 자기를 띄운 `launched_at`을 받고, 잠금을 잡은 뒤
+그 시각 뒤의 `started`가 이미 있으면(앞의 실행기가 이미 돌고 끝남) 아무 이벤트도 남기지 않고 끝난다. `gh`가 일시적으로 답하지
+못하면(네트워크, 인증, 시간 초과) 그 작업은 이번 `tick`에서 판단하지 않는다.
 
 잠금 확인: `tick`은 `run.lock`을 기다리지 않고 잡아 보고(non-blocking), 잡히면 바로 푼다. `run-task`는 잠금을 최대
 30초까지 기다리며 잡는다. 그래서 둘이 같은 순간에 잠금을 건드려도 `run-task`가 실패하지 않는다. [리뷰]

@@ -27,19 +27,13 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'SubagentHandback',
   'Bash(git add:*)',
   'Bash(git commit:*)',
+  // Only the subcommands in HEADLESS_BAKE pass checkPart.
   'Bash(bake:*)',
 ]
 
 // What an unattended run of this adapter may use: the read-only set plus the adapter's list.
 export function effectiveAllowed(adapterList: string[] | undefined): string[] {
   return [...new Set([...META_TOOLS, ...READ_ONLY_BASH, ...(adapterList ?? DEFAULT_ALLOWED_TOOLS)])]
-}
-
-// `git -C <dir> diff` is `git diff` for permission purposes; leading VAR=value pairs are dropped.
-export function normalizeCommand(part: string): string {
-  let bare = part.replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/, '')
-  bare = bare.replace(/^git\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+|-c\s+\S+\s+|--no-pager\s+)+/, 'git ')
-  return bare
 }
 
 interface Rule {
@@ -190,18 +184,127 @@ function toolMatches(ruleTool: string, tool: string): boolean {
   return false
 }
 
-export function isAllowed(allowed: string[], tool: string, input: Record<string, unknown>): boolean {
+// bake subcommands an unattended run may call. Approvals, answers, promotions and installs are the
+// person's (D10): an unattended run must not approve its own changes or answer its own gates.
+export const HEADLESS_BAKE = ['stage', 'route', 'ask', 'verify', 'handoff', 'doctor', 'paths', 'push-gate', 'help']
+
+const READ_GIT = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'rev-parse', 'branch', 'merge-base', 'blame', 'grep', 'cat-file'])
+
+// Options that make a reading git command write a file or run another program.
+const UNSAFE_GIT_OPTS = /(?:^|\s)(?:--output(?:=|\s|$)|--ext-diff\b|--textconv\b|-O\S*|--open-files-in-pager\b|--exec\b|--upload-pack\b|--receive-pack\b)/
+
+// Branches no automatic commit or push may touch unless the adapter names others (D19 (1)).
+export const DEFAULT_PROTECTED = ['main', 'master', 'develop', 'production', 'release/*']
+
+export function protectedBranches(git: { base?: string; protected?: string[] } | undefined): string[] {
+  return [...new Set([...(git?.protected ?? DEFAULT_PROTECTED), ...(git?.base ? [git.base] : [])])]
+}
+
+export interface PolicyContext {
+  // Branches no unattended push may target (D19 (1)): the base and git.protected.
+  protected: string[]
+}
+
+export interface Verdict {
+  ok: boolean
+  reason?: string
+}
+
+function words(part: string): string[] {
+  return (part.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map((w) => w.replace(/^['"]|['"]$/g, ''))
+}
+
+function globMatch(pattern: string, value: string): boolean {
+  return new RegExp('^' + pattern.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(value)
+}
+
+// Redirections that write: anything but `2>&1`-style stream merges and `> /dev/null`; and any
+// process substitution. Quoted text is ignored.
+export function writesByRedirect(part: string): boolean {
+  const bare = part.replace(/'[^']*'|"[^"]*"/g, "''")
+  if (/[<>]\(/.test(bare)) return true
+  const re = /(\d*)(>>?|&>>?)(\s*)(&\d+|\S*)/g
+  for (const m of bare.matchAll(re)) {
+    const target = m[4]
+    if (/^&\d+$/.test(target)) continue
+    if (target === '/dev/null') continue
+    return true
+  }
+  return false
+}
+
+// Checks one simple command beyond its prefix rule: environment prefixes, redirections, git global
+// options and unsafe options, branch changes, the shape of a push, and which bake subcommands run.
+export function checkPart(part: string, ctx: PolicyContext): Verdict {
+  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(part)) return { ok: false, reason: 'environment assignment before a command' }
+  if (writesByRedirect(part)) return { ok: false, reason: 'output redirection or process substitution' }
+  const w = words(part)
+  if (w[0] === 'sort' && w.some((x) => x === '-o' || x.startsWith('--output'))) return { ok: false, reason: 'sort -o writes a file' }
+  if (w[0] === 'bake' || /\/bake(\.ts)?$/.test(w[0] ?? '')) {
+    const sub = w[1] ?? 'help'
+    if (!HEADLESS_BAKE.includes(sub) && !(sub === 'gates' && w[2] === 'check')) return { ok: false, reason: `bake ${sub} is for the person, not an unattended run (D10)` }
+    if ((sub === 'verify' && w.some((x) => x.startsWith('--command'))) || (sub === 'handoff' && w.some((x) => x.startsWith('--base')))) return { ok: false, reason: `bake ${sub} with an override flag` }
+    return { ok: true }
+  }
+  if (w[0] !== 'git') return { ok: true }
+  let i = 1
+  let hasC = false
+  while (i < w.length && w[i].startsWith('-')) {
+    const o = w[i]
+    if (o === '-C') {
+      hasC = true
+      i += 2
+      continue
+    }
+    if (o === '--no-pager' || o === '--no-optional-locks') {
+      i++
+      continue
+    }
+    return { ok: false, reason: `git global option ${o}` }
+  }
+  const sub = w[i] ?? ''
+  if (hasC && !READ_GIT.has(sub)) return { ok: false, reason: 'git -C is only for reading' }
+  if (UNSAFE_GIT_OPTS.test(part)) return { ok: false, reason: 'unsafe git option' }
+  if (sub === 'branch' && w.slice(i + 1).some((x) => /^-[dDmMcCf]$|^--(delete|move|copy|force)/.test(x))) return { ok: false, reason: 'git branch that changes branches' }
+  if (sub === 'push') {
+    const args = w.slice(i + 1)
+    if (args.some((x) => /^(-f|--force.*|--mirror|--delete|-d|--all|--tags|--prune)$/.test(x))) return { ok: false, reason: 'forced, mirror, delete or bulk push' }
+    const refs = args.filter((x) => !x.startsWith('-')).slice(1)
+    if (!refs.length) return { ok: false, reason: 'push without an explicit branch' }
+    for (const r of refs) {
+      if (r.startsWith('+')) return { ok: false, reason: 'forced refspec' }
+      const dst = (r.includes(':') ? r.split(':')[1] : r).replace(/^refs\/heads\//, '')
+      if (!dst || dst === 'HEAD' || ctx.protected.some((pat) => globMatch(pat, dst))) return { ok: false, reason: `push to ${dst || 'an empty ref'}` }
+    }
+  }
+  return { ok: true }
+}
+
+// `git -C <dir> diff ...` fits a `git diff` rule; checkPart then limits -C to reading.
+function fitsPrefix(part: string, prefix: string): boolean {
+  if (part === prefix || part.startsWith(prefix + ' ') || (prefix.endsWith('/') && part.startsWith(prefix))) return true
+  if (!prefix.startsWith('git ')) return false
+  const stripped = part.replace(/^git\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+|--no-pager\s+|--no-optional-locks\s+)+/, 'git ')
+  return stripped !== part && (stripped === prefix || stripped.startsWith(prefix + ' '))
+}
+
+export function explain(allowed: string[], tool: string, input: Record<string, unknown>, ctx: PolicyContext = { protected: [] }): Verdict {
   const rules = allowed.map(parse).filter((r) => toolMatches(r.tool, tool))
-  if (!rules.length) return false
-  if (rules.some((r) => r.prefix === null)) return true
-  if (tool !== 'Bash') return false
+  if (!rules.length) return { ok: false, reason: `${tool} is not in headless.allowed_tools` }
+  if (tool !== 'Bash') return rules.some((r) => r.prefix === null) ? { ok: true } : { ok: false, reason: `${tool} is only allowed with a prefix` }
   const command = typeof input.command === 'string' ? input.command : ''
   const parts = commandParts(command)
-  if (!parts.length) return false
-  return parts.every((part) => {
-    const bare = normalizeCommand(part)
-    return rules.some((r) => r.prefix !== null && (bare === r.prefix || bare.startsWith(r.prefix + ' ') || (r.prefix.endsWith('/') && bare.startsWith(r.prefix))))
-  })
+  if (!parts.length) return { ok: false, reason: 'empty command' }
+  for (const part of parts) {
+    if (!rules.some((r) => r.prefix === null || fitsPrefix(part, r.prefix))) return { ok: false, reason: `${part.slice(0, 100)} is not allowed` }
+    const v = checkPart(part, ctx)
+    if (!v.ok) return v
+  }
+  return { ok: true }
+}
+
+export function isAllowed(allowed: string[], tool: string, input: Record<string, unknown>, ctx: PolicyContext = { protected: [] }): boolean {
+  return explain(allowed, tool, input, ctx).ok
 }
 
 // Tools for `claude --allowedTools`, the same list the guard enforces.

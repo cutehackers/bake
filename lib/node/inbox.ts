@@ -42,6 +42,8 @@ export interface InboxItem {
   questions?: { question: string; header?: string; options: string[]; multiSelect?: boolean }[]
   // For pr-ready items (D20): verification, review verdict, diff size, push gate result.
   details?: Record<string, unknown>
+  // For gate items: where the run was, for gate records (D29).
+  gate?: { stage: string | null; session_id: string | null }
 }
 
 export interface Answer {

@@ -1,6 +1,7 @@
 // bake command dispatcher. `bake` with no command (or with claude flags) is the launcher (D6).
 
 import { CliError, err, out, parseArgs } from '../lib/node/cli.ts'
+import { HEADLESS_BAKE } from '../lib/headless.ts'
 import * as f0 from '../lib/node/commands/f0.ts'
 import * as f1 from '../lib/node/commands/f1.ts'
 import { agentCmd } from '../lib/node/commands/launchd.ts'
@@ -22,6 +23,7 @@ const HELP = `bake: private software factory
 
   bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all]
   bake tick [--project p]       supervise one project bake answer <item> [--option n|--choice q=a|--text]
+  bake retry <task>             start a failed task again
   bake run-task --project p id  run one task          bake open <task>
   bake ask --question q --option a [--option b]   ask from an unattended run (AskUserQuestion is not there)
   bake agent install|uninstall|status
@@ -52,6 +54,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   tick: f1.tick,
   'run-task': f1.runTask,
   answer: f1.answer,
+  retry: f1.retry,
   ask: f1.ask,
   open: f1.openTask,
   inbox: f1.inbox,
@@ -86,7 +89,14 @@ async function main(): Promise<number> {
     }
     return f0.launch(argv)
   }
-  return await COMMANDS[cmd](parseArgs(argv.slice(1), BOOLEANS))
+  const args = parseArgs(argv.slice(1), BOOLEANS)
+  // An unattended run may not approve, answer, promote or install (D10), nor override checks.
+  if (process.env.BAKE_HEADLESS === '1') {
+    if (!HEADLESS_BAKE.includes(cmd) && !(cmd === 'gates' && args._[0] === 'check')) throw new CliError(`bake ${cmd} is for the person, not an unattended run (D10)`, 3)
+    delete args.flags.command
+    delete args.flags.base
+  }
+  return await COMMANDS[cmd](args)
 }
 
 main().then(

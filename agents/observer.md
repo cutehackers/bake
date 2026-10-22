@@ -18,7 +18,7 @@ project. Also propose deleting rules nothing uses.
 Reply with one JSON array and nothing else:
 
 [{"id": "p1", "correction_ids": ["..."], "layer": "personal|project", "rung": "check|rule|decision|prompt",
-  "target_path": "relative/path", "summary": "one line", "change": "the exact change in prose or a unified diff",
+  "target_path": "relative/path", "summary": "one line", "change": "the change in prose; never paste project code",
   "deletes": []}]
 
 An empty array is a fine answer.

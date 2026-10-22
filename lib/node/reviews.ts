@@ -1,12 +1,15 @@
-// reviews/<sha> (D19 (3)): written only by the review.record hook.
+// reviews/<sha> (D19 (3)) and reviews/log.jsonl (rework rounds, §8): written only by the review.record hook.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseVerdict } from '../review.ts'
 import type { Verdict } from '../review.ts'
-import { readJson, writeTextAtomic } from './fsx.ts'
-import { headSha, isClean } from './git.ts'
+import { appendJsonl, readJson, readJsonl, writeTextAtomic } from './fsx.ts'
+import { currentBranch, headSha, isClean } from './git.ts'
+import { createItem } from './inbox.ts'
 import type { ProjectDirs } from './home.ts'
+
+export const MAX_REWORK = 3
 
 export interface ReviewRecord extends Verdict {
   sha: string
@@ -32,6 +35,16 @@ export function recordReview(dirs: ProjectDirs, cwd: string, message: string | n
   }
   const rec: ReviewRecord = { ...v, sha, at: new Date().toISOString(), agent_id: agentId }
   writeTextAtomic(file, JSON.stringify(rec, null, 2) + '\n')
+  // §8: after three "Changes required" rounds on one branch, a person takes over.
+  const branch = currentBranch(cwd) ?? sha
+  appendJsonl(path.join(dirs.reviews, 'log.jsonl'), { at: Date.now(), branch, sha, ready: v.ready })
+  if (!v.ready) {
+    const rounds = readJsonl<{ branch: string; ready: boolean }>(path.join(dirs.reviews, 'log.jsonl')).filter((r) => r.branch === branch && !r.ready).length
+    if (rounds >= MAX_REWORK) {
+      const project = path.basename(dirs.root)
+      createItem(project, { id: `rework-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}`, kind: 'failed', task_id: process.env.BAKE_TASK_ID ?? null, title: `bake-reviewer still requires changes on ${branch} after ${rounds} rounds`, body: v.lines.join('\n'), created_by: 'review.record' })
+    }
+  }
   return rec
 }
 

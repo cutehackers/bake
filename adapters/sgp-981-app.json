@@ -329,6 +329,11 @@
       "*.key",
       "google-services.json",
       "GoogleService-Info.plist"
+    ],
+    "protected": [
+      "main",
+      "master",
+      "release/*"
     ]
   },
   "worktree": {
@@ -371,7 +376,6 @@
       "Bash(python3 tools/:*)",
       "Bash(bash tools/:*)",
       "Bash(bake:*)",
-      "Bash(node:*)",
       "Bash(tail:*)",
       "Bash(grep:*)",
       "Bash(sort:*)",

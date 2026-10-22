@@ -40,6 +40,7 @@ test('parseVerdict reads 판정 lines with decoration', () => {
   assert.equal(v?.ready, true)
   assert.equal(v?.sensitive, '없음')
   assert.equal(parseVerdict('판정: Changes required')?.ready, false)
+  assert.equal(parseVerdict('판정: Ready to merge | Changes required')?.ready, false)
   assert.equal(parseVerdict('no verdict'), null)
   assert.equal(parseVerdict(null), null)
   assert.ok(isReviewerAgent('bake:bake-reviewer'))

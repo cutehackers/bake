@@ -15,10 +15,12 @@ import { acquire, isLocked, FLOCK, readFirstLine, withLock } from '../lock.ts'
 import { answeredIds, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
 import type { InboxItem } from '../inbox.ts'
 import { computeStatus } from '../../status.ts'
+import { gateRecords } from '../../gates.ts'
+import type { StageId } from '../../types.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
 import { currentBranch, defaultBranch, git, headSha, isClean, prState, run } from '../git.ts'
 import { createWorktree, disposeWorktree, findWorktree, taskBranch } from '../worktree.ts'
-import { effectiveAllowed, allowedToolsArg } from '../../headless.ts'
+import { effectiveAllowed, allowedToolsArg, protectedBranches } from '../../headless.ts'
 import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { readReview } from '../reviews.ts'
 import { notify } from '../notify.ts'
@@ -26,8 +28,9 @@ import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
 export const GLOBAL_CONCURRENT = (): number => Number(process.env.BAKE_CONCURRENT ?? 2)
+// Core limits; an adapter can only lower them (D28). BAKE_DAILY_TASKS raises the machine-wide default.
 const DEFAULT_TASK_MINUTES = 90
-const DEFAULT_DAILY = 10
+const DEFAULT_DAILY = Number(process.env.BAKE_DAILY_TASKS ?? 10)
 
 function projectFor(a: Args): Project {
   const key = flag(a, 'project')
@@ -99,11 +102,11 @@ export function countActive(now: number): number {
   return n
 }
 
-function spawnRunner(p: Project, id: string, opts: { answer?: string; reason: 'new' | 'answer' | 'dead' }): void {
+function spawnRunner(p: Project, id: string, opts: { answer?: string; reason: 'new' | 'answer' | 'dead' }, launchedAt: number): void {
   const dir = taskDir(p.key, id)
   ensureDir(dir)
   const log = fs.openSync(path.join(dir, 'runner.log'), 'a')
-  const args = [path.join(BAKE_ROOT, 'bin', 'bake.ts'), 'run-task', '--project', p.key, id, '--reason', opts.reason]
+  const args = [path.join(BAKE_ROOT, 'bin', 'bake.ts'), 'run-task', '--project', p.key, id, '--reason', opts.reason, '--launched-at', String(launchedAt)]
   if (opts.answer) args.push('--answer', opts.answer)
   const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', log, log], env: process.env })
   child.unref()
@@ -122,7 +125,7 @@ async function launch(p: Project, id: string, opts: { answer?: string; reason: '
       lastHold = `concurrent limit ${limit}`
       return false
     }
-    const daily = p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY
+    const daily = Math.min(p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY, DEFAULT_DAILY)
     if (opts.reason === 'new' && startedToday(p.key, now) >= daily) {
       lastHold = `daily limit ${daily}`
       return false
@@ -132,8 +135,8 @@ async function launch(p: Project, id: string, opts: { answer?: string; reason: '
       lastHold = `daily token limit ${tokenCap}`
       return false
     }
-    writeStatus(p.key, id, { status: 'launching', launched_at: now, launch_attempts: opts.attempts ?? 1 })
-    spawnRunner(p, id, opts)
+    writeStatus(p.key, id, { status: 'launching', launched_at: now, launch_attempts: opts.attempts ?? 1, reason: opts.reason, answer_id: opts.answer })
+    spawnRunner(p, id, opts, now)
     return true
   })
   if (r === null) lastHold = 'launch.lock busy'
@@ -145,12 +148,13 @@ export function branchOf(p: Project, id: string, req: TaskRequest | null): strin
   return readJson<{ branch: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.branch ?? req?.branch ?? null
 }
 
-function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' {
+function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' | 'error' {
   const branch = branchOf(p, id, req)
   if (!branch || !p.mainWorktree) return 'none'
   const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
   if (!touched) return 'none'
-  return prState(p.mainWorktree, branch).state
+  const st = prState(p.mainWorktree, branch).state
+  return st
 }
 
 function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): void {
@@ -195,15 +199,18 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
   if (brokenLast) blockOnce(p, id, 'broken-log', String(events.length), `events.jsonl of ${id} ends in a broken line`, 'The last line of the task log is not JSON. Check the runner and the hooks.')
   const lockFile = runLockFile(p.key, id)
   const lockHeld = fs.existsSync(lockFile) && isLocked(lockFile)
+  const pr = prOf(p, id, req, events)
+  // gh could not answer (network, auth): decide nothing about this task now.
+  if (pr === 'error') return { task: id, status: readStatus(p.key, id)?.status ?? 'pending', action: 'skipped: gh pr view failed' }
   const r = computeStatus({
     now,
     statusFile: readStatus(p.key, id),
     events,
     lockHeld,
     answers: answeredIds(p.key),
-    pr: prOf(p, id, req, events),
+    pr,
     queued: isQueued(p.key, id),
-    taskMinutes: p.adapter.limits?.task_minutes ?? DEFAULT_TASK_MINUTES,
+    taskMinutes: Math.min(p.adapter.limits?.task_minutes ?? DEFAULT_TASK_MINUTES, DEFAULT_TASK_MINUTES),
   })
   const startedN = String(events.filter((e) => e.type === 'started').length)
   const act = r.action
@@ -214,8 +221,14 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
       archiveTask(p, id, req)
       return { task: id, status, action: 'archived' }
     case 'relaunch':
-      if (await launch(p, id, { reason: 'new', attempts: act.attempts }, now)) return { task: id, status: 'launching', action: `relaunched (attempt ${act.attempts})` }
+      if (await launch(p, id, { reason: act.reason, answer: act.answer_id, attempts: act.attempts }, now)) return { task: id, status: 'launching', action: `relaunched (attempt ${act.attempts})` }
       return { task: id, status, action: 'waiting for a slot' }
+    case 'fail-launch': {
+      blockOnce(p, id, 'failed', `launch-${readStatus(p.key, id)?.launched_at ?? now}`, `${req?.title ?? id}: ${act.reason}`, `The runner for ${id} never started. Check ${path.join(taskDir(p.key, id), 'runner.log')} (for example node or claude missing from PATH under launchd).`)
+      const sf = readStatus(p.key, id)
+      writeStatus(p.key, id, { status: 'failed', launched_at: sf?.launched_at, launch_attempts: sf?.launch_attempts, reason: sf?.reason, answer_id: sf?.answer_id, launch_failed: true })
+      return { task: id, status: 'failed', action: 'launch failed' }
+    }
     case 'launch':
       if (await launch(p, id, { reason: 'new' }, now)) return { task: id, status: 'launching', action: 'launched' }
       break
@@ -239,8 +252,10 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
     default:
       break
   }
-  if (status !== 'launching') writeStatus(p.key, id, { status })
-  else status = readStatus(p.key, id)?.status ?? status
+  // Keep the stored fields (launch_failed, reason) when the status itself did not change.
+  if (status !== 'launching') {
+    if (readStatus(p.key, id)?.status !== status) writeStatus(p.key, id, { status })
+  } else status = readStatus(p.key, id)?.status ?? status
   const held = ['launch', 'resume', 'resume-dead'].includes(act.kind) && lastHold ? ` held: ${lastHold}` : ''
   return { task: id, status, action: act.kind + held }
 }
@@ -363,8 +378,11 @@ export async function runTask(a: Args): Promise<number> {
     stdio: ['pipe', 'pipe', 'ignore', fd],
   })
   const first = await readFirstLine(child, 40_000)
-  if (first !== 'LOCKED') {
-    // Another runner holds the task (§8.1): leave no event.
+  // A late runner from an earlier launch: someone already started this launch (§8.1). Leave no event.
+  const launchedAt = Number(flag(a, 'launched-at') ?? 0)
+  const alreadyStarted = launchedAt > 0 && readEvents(p.key, id).events.some((e) => e.type === 'started' && e.at >= launchedAt)
+  if (first !== 'LOCKED' || alreadyStarted) {
+    // Another runner holds or already ran the task (§8.1): leave no event.
     child.kill()
     fs.closeSync(fd)
     return 0
@@ -405,6 +423,19 @@ export function touchWake(): void {
   fs.writeFileSync(f, String(Date.now()))
 }
 
+// ---------- retry (the person) ----------
+
+// Clears a failed launch so the next tick starts the task again. The events stay.
+export function retry(a: Args): number {
+  const p = projectFor(a)
+  const id = a._[0]
+  if (!id || !readRequest(p.key, id)) throw new CliError('bake retry <task-id>')
+  writeStatus(p.key, id, { status: 'pending' })
+  touchWake()
+  out(`${id}: will start again on the next tick`)
+  return 0
+}
+
 // ---------- ask (unattended gate, D26) ----------
 
 // AskUserQuestion is not available in `claude -p`, so an unattended run asks through this command.
@@ -421,8 +452,10 @@ export function ask(a: Args): number {
   const options = a.multi.option ?? []
   const questions = questionText.map((q, i) => ({ question: q, header: flag(a, 'header'), options: i === 0 ? options : [] }))
   const now = Date.now()
+  const session = lastSession(readEvents(p.key, taskId).events)
+  const stage = session ? (readJson<{ stage: string | null }>(path.join(p.dirs.state, `${session}.json`))?.stage ?? null) : null
   if (!p.adapter.skill) {
-    const item = createItem(p.key, { kind: 'gate', task_id: taskId, title: questions[0].question, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, created_by: 'bake ask' })
+    const item = createItem(p.key, { kind: 'gate', task_id: taskId, title: questions[0].question, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, gate: { stage, session_id: session }, created_by: 'bake ask' })
     appendEvent(p.key, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
   } else {
     const item = createItem(p.key, { kind: 'interactive', task_id: taskId, title: `${p.adapter.skill} asked: ${questions[0].question}`, body: `Continue with: bake open ${taskId}`, questions, created_by: 'bake ask' })
@@ -463,8 +496,17 @@ export function answer(a: Args): number {
   }
   const text = flag(a, 'text') ?? a._.slice(1).join(' ')
   if (item.kind === 'gate' && !Object.keys(choices).length && !text) throw new CliError('a gate needs --option, --choice, or --text')
-  if (!writeAnswer(project, { item_id: id, answered_at: new Date().toISOString(), text, choices: Object.keys(choices).length ? choices : undefined })) {
+  const answeredAt = new Date()
+  if (!writeAnswer(project, { item_id: id, answered_at: answeredAt.toISOString(), text, choices: Object.keys(choices).length ? choices : undefined })) {
     throw new CliError(`${id} already has an answer`)
+  }
+  // Unattended gates feed the same gate records as interactive ones (D29).
+  if (item.kind === 'gate' && item.questions?.length) {
+    const recs = gateRecords(
+      { questions: item.questions.map((q) => ({ question: q.question, header: q.header, options: q.options.map((label) => ({ label })) })), answers: choices },
+      { at: answeredAt.getTime(), project, session_id: item.gate?.session_id ?? '', stage: (item.gate?.stage ?? null) as StageId | null, waited_ms: answeredAt.getTime() - Date.parse(item.created_at) },
+    )
+    for (const r of recs) appendJsonl(projectDirs(project).gates, r)
   }
   out(`answered ${project}/${id}`)
   return 0
@@ -618,7 +660,6 @@ export function pushGate(a: Args): number {
 
 // ---------- handoff (D19, D25) ----------
 
-const PROTECTED = /^(main|master|develop|sprint|release\/.*|production)$/
 
 export function handoff(a: Args): number {
   const p = projectFor(a)
@@ -633,24 +674,33 @@ export function handoff(a: Args): number {
   const branch = currentBranch(cwd)
   const base = p.adapter.git?.base ?? defaultBranch(cwd) ?? 'main'
   // (1) never the default or a protected branch.
-  if (!branch || branch === base || PROTECTED.test(branch)) return block('failed', `refusing to hand off from ${branch ?? 'a detached HEAD'}`, 'bake commits, pushes and opens PRs only from feature branches (D19).')
+  const isProtected = (b: string) => protectedBranches({ ...p.adapter.git, base }).some((pat) => new RegExp('^' + pat.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(b))
+  if (!branch || isProtected(branch)) return block('failed', `refusing to hand off from ${branch ?? 'a detached HEAD'}`, 'bake commits, pushes and opens PRs only from feature branches (D19).')
   if (!isClean(cwd)) return block('failed', 'working tree is not clean', 'Commit everything before the handoff.')
   const sha = headSha(cwd)!
   // (5) D25: weak verification means commit only.
   const v = readJson<VerifyRecord>(verifyFile(p, sha))
-  if (!p.adapter.verify?.approved || !v || v.code !== 0 || v.tests < 1) {
-    const why = !p.adapter.verify?.approved ? 'verify.approved is false' : !v ? 'no verification ran for this commit' : v.code !== 0 ? `verification failed (exit ${v.code})` : 'no test ran in this verification'
+  // The record must come from the adapter's own command on a clean tree (an override proves nothing).
+  const sameCommand = Boolean(v && p.adapter.verify?.command && v.command === p.adapter.verify.command)
+  if (!p.adapter.verify?.approved || !v || !sameCommand || v.dirty || v.code !== 0 || v.tests < 1) {
+    const why = !p.adapter.verify?.approved ? 'verify.approved is false' : !v ? 'no verification ran for this commit' : !sameCommand ? 'the verification did not run the adapter\'s verify.command' : v.dirty ? 'the verification ran on a dirty tree' : v.code !== 0 ? `verification failed (exit ${v.code})` : 'no test ran in this verification'
     return block('verify-weak', `not pushing ${branch}: ${why}`, `The commit stays on ${branch}. Review it, then push by hand or approve the verify command (D25).`)
   }
   // (3) a bake-reviewer Ready record for HEAD.
   const review = readReview(p.dirs, sha)
   if (!review?.ready) return block('failed', `no bake-reviewer Ready record for ${sha.slice(0, 8)}`, 'Dispatch bake-reviewer on the committed HEAD first (D19 (3)).')
   // (2) push gate over every commit in the range.
-  const findings = pushGateFindings(p, cwd, baseRef(p, cwd, a))
+  // The range is never taken from a flag: every commit not on the base is checked (D19 (2)).
+  const findings = pushGateFindings(p, cwd, baseRef(p, cwd))
   if (findings.length) return block('push-gate', `push gate found ${findings.length} finding(s) on ${branch}`, formatFindings(findings))
   // (4) an allowed remote.
   const remote = flag(a, 'remote') ?? 'origin'
   if (!(p.adapter.git?.allowed_remotes ?? ['origin']).includes(remote)) return block('failed', `remote ${remote} is not in git.allowed_remotes`, 'Add it to the adapter or push by hand.')
+  // A same-name remote branch that is not behind HEAD would need a force push (§8): stop instead.
+  const remoteSha = (run('git', ['ls-remote', '--heads', remote, branch], { cwd, timeoutMs: 60_000 }).stdout.split(/\s/)[0] ?? '').trim()
+  if (remoteSha && run('git', ['merge-base', '--is-ancestor', remoteSha, 'HEAD'], { cwd }).code !== 0) {
+    return block('failed', `remote branch ${branch} already exists and is not behind HEAD`, 'No force push (§8). Rename the branch or reconcile by hand.')
+  }
   const push = run('git', ['push', '-u', remote, `${branch}:${branch}`], { cwd, timeoutMs: 5 * 60_000 })
   if (push.code !== 0) return block('failed', `push of ${branch} failed`, `${push.stderr.trim().slice(0, 600)}\nNo retry and no force push (§8).`)
   if (taskId) appendEvent(p.key, taskId, { type: 'pushed', at: Date.now(), branch })
@@ -662,7 +712,7 @@ export function handoff(a: Args): number {
   if (pr.code !== 0) return block('failed', `gh pr create failed for ${branch}`, `${pr.stderr.trim().slice(0, 600)}\nThe branch is pushed (§8).`)
   const url = pr.stdout.trim().split('\n').pop() ?? ''
   if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url })
-  const stat = git(cwd, 'diff', '--shortstat', `${baseRef(p, cwd, a)}...HEAD`) ?? ''
+  const stat = git(cwd, 'diff', '--shortstat', `${baseRef(p, cwd)}...HEAD`) ?? ''
   createItem(p.key, {
     kind: 'pr-ready',
     task_id: taskId,

@@ -31,9 +31,10 @@ test('launching waits, relaunches once after 2 minutes, then fails', () => {
   const sf = { status: 'launching' as const, launched_at: now - 1000, launch_attempts: 1 }
   assert.equal(computeStatus(base({ statusFile: sf })).action.kind, 'wait')
   const late = { ...sf, launched_at: now - LAUNCH_TIMEOUT_MS - 1 }
-  assert.deepEqual(computeStatus(base({ statusFile: late })).action, { kind: 'relaunch', attempts: 2 })
+  assert.deepEqual(computeStatus(base({ statusFile: late })).action, { kind: 'relaunch', attempts: 2, reason: 'new', answer_id: undefined })
   const second = { ...late, launch_attempts: 2 }
   assert.equal(computeStatus(base({ statusFile: second })).status, 'failed')
+  assert.equal(computeStatus(base({ statusFile: second })).action.kind, 'fail-launch')
 })
 
 test('launching is above event rows: an old exited does not fail a fresh launch', () => {
@@ -91,4 +92,18 @@ test('parseEvents skips broken lines and flags a broken last line', () => {
   assert.equal(r.events.length, 2)
   assert.equal(r.brokenLast, true)
   assert.equal(parseEvents('{"type":"opened","at":1}\n').brokenLast, false)
+})
+
+test('a relaunch keeps the answer it was for (A11 under a slow start)', () => {
+  const now = 10_000_000
+  const sf = { status: 'launching' as const, launched_at: now - LAUNCH_TIMEOUT_MS - 1, launch_attempts: 1, reason: 'answer' as const, answer_id: 'q1' }
+  assert.deepEqual(computeStatus(base({ statusFile: sf })).action, { kind: 'relaunch', attempts: 2, reason: 'answer', answer_id: 'q1' })
+})
+
+test('a failed launch stays failed while the queue request still exists (§8)', () => {
+  const r = computeStatus(base({ statusFile: { status: 'failed', launched_at: 5, launch_failed: true } }))
+  assert.deepEqual(r, { status: 'failed', action: { kind: 'none' } })
+  // A person can retry by relaunching; once it started, events decide again.
+  const later = computeStatus(base({ statusFile: { status: 'failed', launched_at: 5, launch_failed: true }, events: [{ type: 'started', at: 6, session_id: 's' }], lockHeld: true }))
+  assert.equal(later.status, 'running')
 })

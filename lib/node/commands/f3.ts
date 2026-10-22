@@ -14,7 +14,7 @@ import { listItems, readAnswer, createItem } from '../inbox.ts'
 import { git, headSha, run } from '../git.ts'
 import { computeMetrics, regressed } from '../../metrics.ts'
 import type { Metrics, RunRecord, StageLogRecord } from '../../metrics.ts'
-import { gateProposals, gateStats } from '../../gates.ts'
+import { gateProposals, gateStats, isFloorSpecGate } from '../../gates.ts'
 import type { GateRecord } from '../../gates.ts'
 import type { Adapter, Correction, GateKind } from '../../types.ts'
 import { PERSONAL_PATHS } from '../../retro.ts'
@@ -104,7 +104,8 @@ export function gatesCmd(a: Args): number {
   }
   if (sub === 'check') {
     const kind = a._[1] as GateKind
-    const floor = has(a, 'boundary') && kind === 'spec-review'
+    // The floor is decided from the gate's own text, not only from a flag the model may forget (D29).
+    const floor = kind === 'spec-review' && (has(a, 'boundary') || isFloorSpecGate(flag(a, 'text') ?? ''))
     const isAuto = !floor && auto.includes(kind)
     out(isAuto ? 'auto' : 'ask')
     return isAuto ? 0 : 1
@@ -185,8 +186,12 @@ export function caseCmd(a: Args): number {
     out(dir)
     return 0
   }
+  // Regression cases live in the bake repo, so they name no project (A7); holdout cases may.
+  const files = caseFiles(c, prompt, null)
+  const named = forbiddenNames().find((n) => Object.values(files).some((t) => t.toLowerCase().includes(n.toLowerCase())))
+  if (named) throw new CliError(`the case names "${named}"; reword --prompt and the correction text without project names, or use --holdout`)
   const dir = path.join(BAKE_ROOT, 'evals', id)
-  writeCase(dir, caseFiles(c, prompt, null))
+  writeCase(dir, files)
   out(dir)
   return 0
 }
@@ -334,7 +339,7 @@ export function improve(a: Args): number {
     const given = flag(a, 'from-file')
     if (given) reply = fs.readFileSync(given, 'utf8')
     else {
-      const r = run(process.env.BAKE_CLAUDE_BIN ?? 'claude', ['-p', improverPrompt(h, current), '--max-turns', '1', '--output-format', 'text', '--permission-mode', 'default'], { cwd: os.tmpdir(), timeoutMs: 10 * 60_000 })
+      const r = run(process.env.BAKE_CLAUDE_BIN ?? 'claude', ['-p', improverPrompt(h, current), '--max-turns', '1', '--output-format', 'text', '--permission-mode', 'default', '--disallowedTools', 'Read,Grep,Glob,Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Agent,Skill'], { cwd: os.tmpdir(), timeoutMs: 10 * 60_000 })
       if (r.code !== 0) throw new CliError(`improver failed: ${r.stderr.slice(0, 300)}`)
       reply = r.stdout
     }

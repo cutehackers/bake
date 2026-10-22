@@ -22,7 +22,8 @@ export function parseVerdict(message: string | null | undefined): Verdict | null
     else sensitive = m[2]
   }
   if (verdict === null) return null
-  return { verdict, ready: /^ready\b/i.test(verdict), sensitive, lines }
+  // Only the exact value counts: a copied template line ("Ready to merge | Changes required") is not ready.
+  return { verdict, ready: /^ready to merge[.!]?$/i.test(verdict.trim()), sensitive, lines }
 }
 
 export function isReviewerAgent(agentType: string | undefined): boolean {
