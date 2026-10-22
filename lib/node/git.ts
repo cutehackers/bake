@@ -18,7 +18,9 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; input?: s
     env: opts.env ?? process.env,
     maxBuffer: 64 * 1024 * 1024,
   })
-  return { code: r.status ?? (r.error ? 127 : 1), stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? String(r.error) : '') }
+  // 127: the program is missing. 124: it timed out or died on a signal (not "no result").
+  const code = r.status ?? ((r.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT' ? 127 : 124)
+  return { code, stdout: r.stdout ?? '', stderr: r.stderr ?? (r.error ? String(r.error) : '') }
 }
 
 export function git(cwd: string, ...args: string[]): string | null {
@@ -87,6 +89,7 @@ const TRANSIENT = /timed? ?out|timeout|connection|network|could not connect|ENOT
 
 export function prState(cwd: string, branch: string): { state: PrState; url: string | null } {
   const r = run('gh', ['pr', 'view', branch, '--json', 'state,url'], { cwd, timeoutMs: 30_000 })
+  if (r.code === 124) return { state: 'error', url: null }
   if (r.code !== 0) return { state: r.code === 127 || !TRANSIENT.test(r.stderr + r.stdout) ? 'none' : 'error', url: null }
   try {
     const v = JSON.parse(r.stdout) as { state: string; url: string }

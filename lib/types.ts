@@ -80,7 +80,8 @@ export interface Adapter {
   git?: { allowed_remotes: string[]; sensitive_paths: string[]; base?: string; protected?: string[] }
   // `branch`: the branch `create` makes, when the command names it itself (e.g. a team wrapper).
   worktree?: { create: string; dispose: string; branch?: string }
-  headless?: { allowed_tools: string[] }
+  // allowed_domains: hosts sandboxed commands may reach (D41), e.g. a package registry.
+  headless?: { allowed_tools: string[]; allowed_domains?: string[] }
   limits?: { concurrent?: number; task_minutes?: number; daily_tasks?: number; daily_tokens?: number }
   specs_dir?: string
   project_layer?: { proposal_paths: string[] }

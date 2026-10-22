@@ -4,13 +4,15 @@
 // is outside the list) to the task's events, and stops the session (continue: false). After that event,
 // every later tool call in the session is denied until the next `started`.
 
-import path from 'node:path'
+import { isEditableIn, isInside } from '../lib/node/paths.ts'
 import { parseInput, readStdin } from '../lib/node/hookio.ts'
 import type { HookInput } from '../lib/node/hookio.ts'
 import { resolveProjectByKey, resolveProject } from '../lib/node/project.ts'
 import { appendEvent, readEvents } from '../lib/node/tasks.ts'
 import { createItem } from '../lib/node/inbox.ts'
-import { BAKE_ROOT, bakeHome, homeWritable } from '../lib/node/home.ts'
+import path from 'node:path'
+import { BAKE_ROOT, bakeHome, homeWritable, taskDir } from '../lib/node/home.ts'
+import { readJson } from '../lib/node/fsx.ts'
 import { effectiveAllowed, explain, protectedBranches } from '../lib/headless.ts'
 import type { TaskEvent } from '../lib/status.ts'
 
@@ -47,13 +49,36 @@ async function main(): Promise<void> {
   process.exit(0)
 }
 
-// Writes into bake's own data or code by an unattended run (it could answer its own gate, D10).
-function touchesBake(tool: string, ti: Record<string, unknown>): boolean {
-  if (!/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) return false
+// File edits by an unattended run: only inside the task worktree, never its .git, never bake's own data
+// or code (D10, D41). Paths are compared as real, case-insensitive paths.
+// The runner's env is fixed before the worktree exists, so the first run reads worktree.json.
+function taskWorktree(): string | undefined {
+  if (process.env.BAKE_WORKTREE) return process.env.BAKE_WORKTREE
+  const id = process.env.BAKE_TASK_ID
+  const project = process.env.BAKE_PROJECT
+  if (!id || !project) return undefined
+  return readJson<{ path: string }>(path.join(taskDir(project, id), 'worktree.json'))?.path
+}
+
+function editProblem(tool: string, ti: Record<string, unknown>, cwd: string): string | null {
+  if (!/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) return null
   const f = String(ti.file_path ?? ti.notebook_path ?? '')
-  if (!f) return false
-  const abs = path.resolve(f)
-  return abs.startsWith(bakeHome() + path.sep) || abs.startsWith(BAKE_ROOT + path.sep)
+  if (!f) return 'an edit without a path'
+  // /bake writes its spec and task files to the specs folder (§4.7); that is the one bake folder it may edit.
+  const specs = specsDir()
+  if (specs && isInside(f, specs, cwd)) return null
+  if (isInside(f, bakeHome(), cwd) || isInside(f, BAKE_ROOT, cwd)) return 'writes into bake data or code'
+  const wt = taskWorktree()
+  if (wt && !isEditableIn(f, wt, cwd)) return 'edits outside the task worktree'
+  return null
+}
+
+function specsDir(): string | null {
+  const project = process.env.BAKE_PROJECT
+  if (!project) return null
+  const p = resolveProjectByKey(project)
+  if (!p) return null
+  return p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
 }
 
 function guard(input: HookInput): string | void {
@@ -79,7 +104,9 @@ function guard(input: HookInput): string | void {
     const title = questions[0]?.question || 'A question is waiting'
     if (!p.adapter.skill) {
       // /bake gate: answered through `bake answer`, then the same session resumes.
-      const item = createItem(projectKey, { kind: 'gate', task_id: taskId, title, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, created_by: 'headless.guard' })
+      const session = input.session_id ?? null
+      const stage = session ? (readJson<{ stage: string | null }>(path.join(p.dirs.state, `${session}.json`))?.stage ?? null) : null
+      const item = createItem(projectKey, { kind: 'gate', task_id: taskId, title, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, gate: { stage, session_id: session }, created_by: 'headless.guard' })
       appendEvent(projectKey, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
       return stop('bake: gate question sent to the inbox; the session ends here and resumes with the answer')
     }
@@ -90,7 +117,12 @@ function guard(input: HookInput): string | void {
   }
 
   const allowed = effectiveAllowed(p.adapter.headless?.allowed_tools)
-  const verdict = touchesBake(tool, ti) ? { ok: false, reason: 'writes into bake data or code' } : explain(allowed, tool, ti, { protected: protectedBranches(p.adapter.git) })
+  const cwd = input.cwd ?? process.cwd()
+  const wt = taskWorktree()
+  const problem = editProblem(tool, ti, cwd)
+  const verdict = problem
+    ? { ok: false, reason: problem }
+    : explain(allowed, tool, ti, { protected: protectedBranches(p.adapter.git), worktree: wt, inside: (x: string) => !wt || isInside(x, wt, cwd) })
   if (!verdict.ok) {
     const what = (tool === 'Bash' ? `Bash: ${String(ti.command ?? '').slice(0, 120)}` : tool) + ` (${verdict.reason})`
     const item = createItem(projectKey, { kind: 'interactive', task_id: taskId, title: `needs a tool outside headless.allowed_tools: ${what}`, body: `Continue with: bake open ${taskId}`, created_by: 'headless.guard' })

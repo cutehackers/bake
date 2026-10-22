@@ -218,3 +218,24 @@ test('review.record: three Changes-required rounds on a branch -> one blocking i
   assert.equal(items.length, 1)
   assert.match(items[0], /^rework-/)
 })
+
+test('guard: edits only inside the task worktree, case-insensitively, never .git (D41)', () => {
+  const s = sandbox('https://github.com/me/tool.git')
+  const { env } = taskEnv(s, 'tool')
+  const wenv = { ...env, BAKE_WORKTREE: s.repo }
+  const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse' }
+  const edit = (file_path: string) => hook('headless-guard', { ...base, tool_name: 'Write', tool_input: { file_path, content: 'x' } }, wenv).out
+  assert.equal(edit(path.join(s.repo, 'src', 'new.ts')), '')
+  assert.match(edit(path.join(s.repo, '.git', 'config')), /continue/)
+  fs.writeFileSync(path.join(s.home, 'tool', 'tasks', 'T1', 'events.jsonl'), JSON.stringify({ type: 'started', at: 1, session_id: 'S' }) + '\n')
+  assert.match(edit(s.home.toUpperCase().replace('/PRIVATE', '/private') + '/tool/answers/x.json'), /continue/)
+  fs.writeFileSync(path.join(s.home, 'tool', 'tasks', 'T1', 'events.jsonl'), JSON.stringify({ type: 'started', at: 1, session_id: 'S' }) + '\n')
+  assert.match(edit(path.join(os.homedir(), '.zshrc')), /continue/)
+})
+
+test('guard: the specs folder is the one bake folder an unattended run may edit (§4.7)', () => {
+  const s = sandbox('https://github.com/me/tool.git')
+  const { env } = taskEnv(s, 'tool')
+  const r = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(s.home, 'tool', 'specs', 'tasks', 'T-1.md'), content: 'x' } }, { ...env, BAKE_WORKTREE: s.repo })
+  assert.equal(r.out, '')
+})

@@ -5,8 +5,8 @@
 export const READ_ONLY_BASH = [
   'git status', 'git diff', 'git log', 'git show', 'git ls-files', 'git ls-tree', 'git rev-parse',
   'git branch --show-current', 'git merge-base', 'git blame', 'git grep', 'git cat-file',
-  'cat', 'head', 'tail', 'wc', 'sort', 'uniq', 'cut', 'tr', 'ls', 'pwd', 'echo', 'printf', 'grep', 'rg',
-  'diff', 'basename', 'dirname', 'realpath', 'which', 'date', 'stat', 'file', 'true', 'cd',
+  'cat', 'head', 'tail', 'wc', 'cut', 'tr', 'ls', 'pwd', 'echo', 'printf', 'grep', 'rg',
+  'diff', 'basename', 'dirname', 'realpath', 'which', 'date', 'stat', 'true', 'cd',
 ].map((c) => `Bash(${c}:*)`)
 
 // Tools that only load or plan, never act. AskUserQuestion is deferred in -p sessions, so the model
@@ -121,7 +121,7 @@ export function commandParts(command: string): string[] {
     if (c === '<' && command[i + 1] === '<' && command[i + 2] !== '<') {
       const m = /^<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(command.slice(i))
       if (m) {
-        heredocs.push(m[2])
+        heredocs.push((m[1] ? 'Q' : 'U') + m[2])
         cur += m[0]
         i += m[0].length
         continue
@@ -132,17 +132,22 @@ export function commandParts(command: string): string[] {
       i++
       // Skip heredoc bodies that start after this newline.
       while (heredocs.length) {
-        const delim = heredocs.shift()!
+        const tag = heredocs.shift()!
+        const delim = tag.slice(1)
         const lines = command.slice(i).split('\n')
         let consumed = 0
         let found = false
+        const body: string[] = []
         for (const line of lines) {
           consumed += line.length + 1
           if (line.replace(/^\t+/, '') === delim) {
             found = true
             break
           }
+          body.push(line)
         }
+        // An unquoted heredoc body still expands $(...), backticks and ${...}: those run, so they are commands.
+        if (tag[0] === 'U' && /\$\(|`|\$\{/.test(body.join('\n'))) parts.push('<heredoc with expansion>')
         i += found ? consumed : n - i
       }
       continue
@@ -203,7 +208,12 @@ export function protectedBranches(git: { base?: string; protected?: string[] } |
 export interface PolicyContext {
   // Branches no unattended push may target (D19 (1)): the base and git.protected.
   protected: string[]
+  // The task worktree, when known; `inside` resolves a path and says whether it is in it.
+  worktree?: string
+  inside: (p: string) => boolean
 }
+
+const NO_WORKTREE: PolicyContext = { protected: [], inside: () => true }
 
 export interface Verdict {
   ok: boolean
@@ -223,10 +233,10 @@ function globMatch(pattern: string, value: string): boolean {
 export function writesByRedirect(part: string): boolean {
   const bare = part.replace(/'[^']*'|"[^"]*"/g, "''")
   if (/[<>]\(/.test(bare)) return true
-  const re = /(\d*)(>>?|&>>?)(\s*)(&\d+|\S*)/g
+  const re = /(\d*)(>>?|&>>?)\s*(\S*)/g
   for (const m of bare.matchAll(re)) {
-    const target = m[4]
-    if (/^&\d+$/.test(target)) continue
+    const target = m[3]
+    if (m[2] === '>' && /^&\d+$/.test(target)) continue
     if (target === '/dev/null') continue
     return true
   }
@@ -239,7 +249,12 @@ export function checkPart(part: string, ctx: PolicyContext): Verdict {
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(part)) return { ok: false, reason: 'environment assignment before a command' }
   if (writesByRedirect(part)) return { ok: false, reason: 'output redirection or process substitution' }
   const w = words(part)
-  if (w[0] === 'sort' && w.some((x) => x === '-o' || x.startsWith('--output'))) return { ok: false, reason: 'sort -o writes a file' }
+  if (w[0] === 'rg' && w.some((x) => /^--pre(-glob)?(=|$)/.test(x))) return { ok: false, reason: 'rg --pre runs a program' }
+  if (w[0] === 'cd' && ctx.worktree) {
+    const target = w[1] ?? ''
+    if (!target || !ctx.inside(target)) return { ok: false, reason: 'cd outside the task worktree' }
+  }
+  if (/(^|\s|\/)\.\.(\/|\s|$)/.test(part) && /^(bash|sh|python3?|node|ruby|perl)\b/.test(w[0] ?? '')) return { ok: false, reason: '.. in a script path' }
   if (w[0] === 'bake' || /\/bake(\.ts)?$/.test(w[0] ?? '')) {
     const sub = w[1] ?? 'help'
     if (!HEADLESS_BAKE.includes(sub) && !(sub === 'gates' && w[2] === 'check')) return { ok: false, reason: `bake ${sub} is for the person, not an unattended run (D10)` }
@@ -269,8 +284,12 @@ export function checkPart(part: string, ctx: PolicyContext): Verdict {
   if (sub === 'push') {
     const args = w.slice(i + 1)
     if (args.some((x) => /^(-f|--force.*|--mirror|--delete|-d|--all|--tags|--prune)$/.test(x))) return { ok: false, reason: 'forced, mirror, delete or bulk push' }
+    // Read the raw words: quotes, $, backslashes or a leading ':' could rename or delete the target.
+    const raw = part.match(/\S+/g) ?? []
+    if (raw.slice(1).some((x) => /[$`'"\\]/.test(x))) return { ok: false, reason: 'push arguments with quoting or expansion' }
     const refs = args.filter((x) => !x.startsWith('-')).slice(1)
     if (!refs.length) return { ok: false, reason: 'push without an explicit branch' }
+    if (refs.some((r) => r.startsWith(':'))) return { ok: false, reason: 'push that deletes a branch' }
     for (const r of refs) {
       if (r.startsWith('+')) return { ok: false, reason: 'forced refspec' }
       const dst = (r.includes(':') ? r.split(':')[1] : r).replace(/^refs\/heads\//, '')
@@ -288,7 +307,7 @@ function fitsPrefix(part: string, prefix: string): boolean {
   return stripped !== part && (stripped === prefix || stripped.startsWith(prefix + ' '))
 }
 
-export function explain(allowed: string[], tool: string, input: Record<string, unknown>, ctx: PolicyContext = { protected: [] }): Verdict {
+export function explain(allowed: string[], tool: string, input: Record<string, unknown>, ctx: PolicyContext = NO_WORKTREE): Verdict {
   const rules = allowed.map(parse).filter((r) => toolMatches(r.tool, tool))
   if (!rules.length) return { ok: false, reason: `${tool} is not in headless.allowed_tools` }
   if (tool !== 'Bash') return rules.some((r) => r.prefix === null) ? { ok: true } : { ok: false, reason: `${tool} is only allowed with a prefix` }
@@ -303,7 +322,7 @@ export function explain(allowed: string[], tool: string, input: Record<string, u
   return { ok: true }
 }
 
-export function isAllowed(allowed: string[], tool: string, input: Record<string, unknown>, ctx: PolicyContext = { protected: [] }): boolean {
+export function isAllowed(allowed: string[], tool: string, input: Record<string, unknown>, ctx: PolicyContext = NO_WORKTREE): boolean {
   return explain(allowed, tool, input, ctx).ok
 }
 

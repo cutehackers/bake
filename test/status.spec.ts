@@ -107,3 +107,10 @@ test('a failed launch stays failed while the queue request still exists (§8)', 
   const later = computeStatus(base({ statusFile: { status: 'failed', launched_at: 5, launch_failed: true }, events: [{ type: 'started', at: 6, session_id: 's' }], lockHeld: true }))
   assert.equal(later.status, 'running')
 })
+
+test('bake retry: events before the retry no longer decide (any failure)', () => {
+  const ev: TaskEvent[] = [started(1), { type: 'exited', at: 2, code: 3 }, { type: 'retry', at: 3 }]
+  assert.deepEqual(computeStatus(base({ events: ev })), { status: 'pending', action: { kind: 'launch' } })
+  const dead: TaskEvent[] = [started(1), started(2, { reason: 'dead' }), { type: 'retry', at: 3 }]
+  assert.equal(computeStatus(base({ events: dead })).status, 'pending')
+})

@@ -105,7 +105,9 @@ export function gatesCmd(a: Args): number {
   if (sub === 'check') {
     const kind = a._[1] as GateKind
     // The floor is decided from the gate's own text, not only from a flag the model may forget (D29).
-    const floor = kind === 'spec-review' && (has(a, 'boundary') || isFloorSpecGate(flag(a, 'text') ?? ''))
+    // A spec gate without its question text is treated as a floor gate: never automatic by omission.
+    const text = flag(a, 'text')
+    const floor = kind === 'spec-review' && (has(a, 'boundary') || !text || isFloorSpecGate(text))
     const isAuto = !floor && auto.includes(kind)
     out(isAuto ? 'auto' : 'ask')
     return isAuto ? 0 : 1

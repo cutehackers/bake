@@ -25,6 +25,8 @@ export type TaskEvent =
   | { type: 'blocked'; at: number; item_id: string; reason: string }
   | { type: 'verify'; at: number; code: number; tests: number }
   | { type: 'note'; at: number; text: string }
+  // `bake retry` (the person): everything before it no longer decides the status.
+  | { type: 'retry'; at: number }
 
 export interface StatusFile {
   status: TaskStatus
@@ -79,7 +81,9 @@ function lastIndex<T>(list: T[], pred: (x: T) => boolean): number {
 }
 
 export function computeStatus(input: StatusInput): StatusResult {
-  const { events, now } = input
+  const { now } = input
+  const lr = lastIndex(input.events, (e) => e.type === 'retry')
+  const events = lr >= 0 ? input.events.slice(lr + 1) : input.events
 
   if (input.pr === 'merged') return { status: 'merged', action: { kind: 'archive' } }
 

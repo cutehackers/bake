@@ -56,7 +56,7 @@ test('review bypasses are closed: redirects, process substitution, env, git -c, 
   no('sort -o out.txt in.txt')
   no('git -C /main/worktree commit -am x')
   no('git branch -D feature')
-  yes('node_modules_missing=0 || true'.replace(/^.*$/, 'git status 2>&1'))
+  yes('git status 2>&1')
   yes('ls > /dev/null 2>&1')
   yes('echo "a > b"')
   yes('git -C /x diff main...HEAD')
@@ -74,7 +74,7 @@ test('bake subcommands: only what an unattended run needs (D10)', () => {
 
 test('pushes: never forced, deleting, bulk, or to the base or a protected branch', () => {
   const A = effectiveAllowed(['Bash(git push -u origin:*)'])
-  const ctx = { protected: ['sprint', 'main', 'release/*'] }
+  const ctx = { protected: ['sprint', 'main', 'release/*'], inside: () => true }
   const ok = (c: string) => assert.equal(isAllowed(A, 'Bash', { command: c }, ctx), true, c)
   const no = (c: string) => assert.equal(isAllowed(A, 'Bash', { command: c }, ctx), false, c)
   ok('git push -u origin feat/jh/x:feat/jh/x')
@@ -84,4 +84,24 @@ test('pushes: never forced, deleting, bulk, or to the base or a protected branch
   no('git push -u origin +feat:feat')
   no('git push -u origin feat:release/1.2')
   no('git push -u origin')
+})
+
+test('second review bypasses are closed', () => {
+  const A = DEFAULT_ALLOWED_TOOLS
+  const no = (command: string, ctx?: Parameters<typeof isAllowed>[3]) => assert.equal(isAllowed(A, 'Bash', { command }, ctx), false, command)
+  no('cat <<EOF\n$(bake approve x; git push origin HEAD:main)\nEOF')
+  no('cat <<EOF\n`touch x`\nEOF')
+  assert.equal(isAllowed(A, 'Bash', { command: "cat <<'EOF'\n$(not run)\nEOF" }), true)
+  no('sort -oFILE in')
+  no('uniq in OUT')
+  no('rg --pre ./x.sh foo')
+  no('rg --pre=bake foo')
+  no('echo >&1x')
+  no('echo hi >&1/../path')
+  no('cd /elsewhere && git add -A', { protected: [], worktree: '/w', inside: (p) => p.startsWith('/w') })
+  const P = effectiveAllowed(['Bash(git push -u origin:*)', 'Bash(bash tools/:*)'])
+  const ctx = { protected: ['main'], inside: () => true }
+  for (const c of ['git push -u origin feat${IFS}main', "git push -u origin HEAD:ma''in", 'git push -u origin HEAD:ma\\in', 'git push -u origin feat "$(echo main)"', 'git push -u origin :feat/x', 'bash tools/../../x']) {
+    assert.equal(isAllowed(P, 'Bash', { command: c }, ctx), false, c)
+  }
 })
