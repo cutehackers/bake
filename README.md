@@ -36,13 +36,12 @@ bake는 작업 하나를 아래 단계로 따라간다. 프로젝트에 workflow
 단계를 표시하고 기록한다. 없으면 `/bake`가 같은 단계로 진행한다.
 
 ```
-intake → triage → 경로를 하나 고른다
-  직행       plan → implement → accept → verify → review → handoff
-  설계 먼저  interview → spec → spec-review → slice → plan → implement → ... → handoff
-  조사 먼저  research → 그다음은 설계 먼저와 같다
+intake → triage ─┬─ direct ────────────────────────────────────────────────┬─→ plan → implement → accept → verify → review → handoff
+                 ├─ design-first: interview → spec → spec-review → slice ──┤
+                 └─ research-first: research → (then design-first) ────────┘
 ```
 
-직행은 기존 패턴을 따르는 한 영역의 변경, 설계 먼저는 새 경계나 계약이 생기는 변경, 조사 먼저는 외부 기술을 골라야 하는 변경이다.
+직행(direct)은 기존 패턴을 따르는 한 영역의 변경, 설계 먼저(design-first)는 새 경계나 계약이 생기는 변경, 조사 먼저(research-first)는 외부 기술을 골라야 하는 변경이다.
 
 | 단계 | 진행하는 쪽 | 사람이 할 일 |
 |---|---|---|
