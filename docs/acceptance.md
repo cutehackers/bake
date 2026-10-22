@@ -38,7 +38,9 @@
 - 테스트 코드는 프로젝트 코드라 스스로 통과를 꾸밀 수 있다. 검증 기록은 "검증 명령이 돌았다"는 증거일 뿐이다.
 - 무인 ship의 push는 sandbox 네트워크에 막혀 사람에게 넘어간다.
 - macOS 알림은 시스템 로그(`usernoted`가 banner·lock screen·Notification Center로 presenting)로 확인했고, 권한 창은 없었다.
-- Desktop pane은 실제 Desktop 창에서 Svg로 그려졌다(render log). 화면 캡처는 화면 기록 권한이 없어 하지 못했다(보안 설정이라 바꾸지 않았다).
+- Desktop pane은 실제 Desktop 창에서 Svg로 그려졌다. 화면 캡처로 확인했다(2026-10-22, scratch 저장소의 `/bake` 직행 실행): `now`(파랑),
+  gate 동안 `WAITING ON YOU`(주황), 끝난 단계 `done`(초록), 지나지 않은 단계 `skipped`(점선). 이때 `&&`로 이어 쓴 `bake route`를 놓쳐
+  경로가 표시되지 않던 문제를 찾아 고쳤다(`stage.spec`).
 
 ## 후속(팀 저장소)
 

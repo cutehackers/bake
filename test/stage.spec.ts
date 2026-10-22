@@ -162,3 +162,18 @@ test('built-in /bake map infers implement, verify and handoff from actions', () 
   assert.equal(q.stage, 'intake')
   assert.equal(q.waiting, true)
 })
+
+test('a chained Bash command applies every announcement in it, in order (real Desktop run)', () => {
+  const a = builtinAdapter('x')
+  const s = run(a, [
+    { kind: 'prompt', text: '/bake add subtract' },
+    pre('Bash', { command: 'bake stage intake; ls -la' }),
+    pre('Bash', { command: 'bake adapter approve --verify && git switch -c bake/subtract && bake stage triage && bake route direct' }),
+  ])
+  assert.equal(s.stage, 'triage')
+  assert.equal(s.route, 'direct')
+  assert.ok(s.done.includes('intake'))
+  // Text inside quotes or a heredoc is not a command.
+  const q = run(a, [{ kind: 'prompt', text: '/bake x' }, pre('Bash', { command: 'echo "&& bake route research-first"' })])
+  assert.equal(q.route, null)
+})

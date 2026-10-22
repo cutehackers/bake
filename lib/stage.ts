@@ -2,6 +2,7 @@
 // Pure: the hooks and the mod both import it.
 
 import type { Adapter, BakeEvent, StageRule, StageState } from './types.ts'
+import { commandParts } from './headless.ts'
 
 // A typed slash command and a model-invoked Skill call for the same entry within this window count once.
 export const ENTRY_MERGE_MS = 60_000
@@ -103,9 +104,24 @@ function sameState(a: StageState, b: StageState): boolean {
   )
 }
 
-// Applies one event. Returns the same state object when nothing changed.
+// Applies one event. Returns the same state object when nothing changed. A Bash command chained with
+// &&, ; or | is applied part by part, in order: `... && bake stage triage && bake route direct` announces both.
 export function detect(adapter: Adapter, state: StageState, ev: BakeEvent, now: number): DetectResult {
   if (isSubagentCall(ev)) return { state, changed: false, rule: null }
+  const command = ev.kind === 'tool' && ev.tool === 'Bash' ? fieldValue(ev, 'command') : ''
+  const parts = command ? commandParts(command) : []
+  if (parts.length > 1 && ev.kind === 'tool') {
+    let cur: DetectResult = { state, changed: false, rule: null }
+    for (const part of parts) {
+      const r = detectOne(adapter, cur.state, { ...ev, input: { ...ev.input, command: part } }, now)
+      if (r.rule) cur = { state: r.state, changed: cur.changed || r.changed, rule: r.rule }
+    }
+    return cur
+  }
+  return detectOne(adapter, state, ev, now)
+}
+
+function detectOne(adapter: Adapter, state: StageState, ev: BakeEvent, now: number): DetectResult {
   const found = findRule(adapter, ev, state)
   if (!found) return { state, changed: false, rule: null }
   const { rule, m } = found

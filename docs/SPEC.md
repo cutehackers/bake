@@ -571,7 +571,9 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - marketplace로 설치한 bake를 Desktop Code 탭 세션이 싣는다: hook이 상태를 쓰고 mod가 이벤트를 받았다 [확인 local 범위 설치 뒤
   Desktop 세션]. `claude plugin update` 뒤 새 세션은 새 버전을 싣는다. 이미 열린 세션은 `/reload-plugins`나 재시작이 필요하다.
   창에 붙지 않은 세션(누가 보고 있지 않은 세션)에는 그릴 곳이 없어 pane이 열리지 않는다(`$.ui.open`이 "no surface"를
-  돌려준다). Desktop 창에 띄운 세션에서는 pane이 Svg로 그려졌다 [확인 render log `surface: desktop`, `kind: svg`, mod 테스트].
+  돌려준다). Desktop 창에 띄운 세션에서는 pane이 Svg로 그려졌다 [확인 화면 캡처, render log `surface: desktop`, `kind: svg`, mod 테스트].
+- 모델은 단계 알림을 다른 명령과 `&&`로 이어 쓰기도 한다(`... && bake stage triage && bake route direct`). `lib/stage.ts`는
+  Bash 명령을 `&&`, `;`, `|`로 나눠 앞에서부터 차례로 판별한다 [확인 실제 Desktop 실행에서 경로를 놓친 뒤 고침].
 - 회사 코드를 두지 않는다는 원칙(D32)은 `/bake-note`가 코드 블록을 참조로 바꾸는 데 기댄다. 모델이 산문에 코드를 섞어 적으면
   걸러지지 않을 수 있다. 확인 단계(D35)에서 사람이 본다.
 
