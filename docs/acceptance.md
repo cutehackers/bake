@@ -16,7 +16,7 @@
 | A2 서브에이전트 종료 → `runs.jsonl` 한 줄 | 충족 | `hooks.spec`. 실제 실행의 `runs.jsonl`. Claude Code 옆 에이전트(빈 `agent_type`)는 건너뜀 |
 | A3 bake 없이 연 세션은 흔적 없음 | 충족 | hook은 플러그인이 켜진 세션에서만 돈다. Desktop 설치는 gitignore된 `settings.local.json`만 쓴다. 실제 retro 세션 뒤 sgp-981-app `git status`가 비어 있었다 |
 | A4 `$BAKE_HOME` 쓰기 불가·node 없음 → 막지 않음 | 충족 | `hooks.spec`. 무인 guard만 일부러 fail closed |
-| A5 `/bake-retro` 지목 → 제안, 내 층만 반영, 프로젝트 층은 draft PR | 충족(draft PR 게시는 사용자 승인 대기) | `retro.spec`. 실제 retro(sgp-981-app): observer(`bake-observer`, 도구 `SendMessage`만)가 제안 2건을 냈고 validate를 통과했다. p2(§Naming 수정)를 승인하자 `wt new`로 `.worktrees/feat-jh-proposal-p2`가 생기고 `docs/CODING_STANDARDS.md`만 바뀌었다. bake 저장소에는 아무것도 들어가지 않았다. `bake retro propose-finish`(push, draft PR)는 사용자 확인 뒤 |
+| A5 `/bake-retro` 지목 → 제안, 내 층만 반영, 프로젝트 층은 draft PR | 충족 | `retro.spec`. 실제 retro(sgp-981-app): observer(`bake-observer`, 도구 `SendMessage`만)가 제안 2건을 냈고 validate를 통과했다. p2(§Naming 수정)를 승인하자 `wt new`로 `.worktrees/feat-jh-proposal-p2`가 생기고 `docs/CODING_STANDARDS.md`만 바뀌었다. bake 저장소에는 아무것도 들어가지 않았다. 사용자 승인 뒤 `bake retro propose-finish`가 push gate를 거쳐 push하고 draft PR(monolith-rnd/sgp-981-app#68, base `sprint`, 파일 1개)을 열었고, 교정을 `promoted`로 표시했다 |
 | A6 ship 단계가 pane에서 순서대로 | 충족 | 실제 ship 설계 먼저 실행(`wt new` worktree `feat-jh-bake-a6-enum-type-lint`, bake로 연 대화형 세션): pane이 specifier → `⏸ Spec review WAITING ON YOU` → 답 뒤 `✓ Spec review done`, `▶ Task breakdown now (tasker)` → implementer → `tools/verify.sh` → `▶ Code review now (reviewer)` 순서로 옮겨 갔고 경로 `[Design-first]`를 표시했다(터미널 표면). Desktop: 세션을 Desktop 창 split view에 띄우자 실제 표면이 pane을 Svg로 그렸다(`$BAKE_HOME/render.log`: `surface: desktop`, `kind: svg`, `route: design-first`, 16:32:04). 창에 붙지 않았을 때는 `no-surface`로 그리지 않았다. `ship-adapter.spec`, mod 테스트(Desktop·터미널) |
 | A7 core에 프로젝트 이름 없음, adapter 없이도 `/bake-note` | 충족 | `bake check-core`(evals/와 기준 브랜치 이름 포함), `retro.spec`, `cli.spec` |
 | A8 지목 안 된 1건 non-blocker에 제안 없음 | 충족 | `retro.spec`, `gate-retro-metrics.spec` |
@@ -39,7 +39,8 @@
 - macOS 알림은 시스템 로그(`usernoted`가 banner·lock screen·Notification Center로 presenting)로 확인했고, 권한 창은 없었다.
 - Desktop pane은 실제 Desktop 창에서 Svg로 그려졌다(render log). 화면 캡처는 화면 기록 권한이 없어 하지 못했다(보안 설정이라 바꾸지 않았다).
 
-## 사람이 해야 남은 것
+## 후속(팀 저장소)
 
-1. A5 draft PR 게시: `bake retro propose-finish --proposal p2 --title "<제목>"`(sgp-981-app 주 checkout에서). 팀 GitHub에 올라간다.
-2. A6 실행이 만든 커밋 `4e9ff263`(arch lint와 §Naming, `feat/jh/bake-a6-enum-type-lint`)은 push하지 않았다. 쓸지 버릴지는 사용자가 정한다.
+- A6 실행이 만든 arch lint 커밋은 A5 브랜치 위로 rebase해(겹친 §Naming 문단은 A5 문장에 lint 안내만 덧붙임) draft PR
+  monolith-rnd/sgp-981-app#69(base `feat/jh/proposal-p2`)로 올렸다. `tools/verify.sh`, `dart test`, `check_arch_lints.sh --all` 통과.
+  두 PR의 리뷰와 merge는 사람이 한다(D33).
