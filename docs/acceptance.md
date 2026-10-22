@@ -41,6 +41,7 @@
 
 ## 후속(팀 저장소)
 
-- A6 실행이 만든 arch lint 커밋은 A5 브랜치 위로 rebase해(겹친 §Naming 문단은 A5 문장에 lint 안내만 덧붙임) draft PR
-  monolith-rnd/sgp-981-app#69(base `feat/jh/proposal-p2`)로 올렸다. `tools/verify.sh`, `dart test`, `check_arch_lints.sh --all` 통과.
-  두 PR의 리뷰와 merge는 사람이 한다(D33).
+- A5 draft PR monolith-rnd/sgp-981-app#68은 `sprint`에 squash merge됐다(`c1cfec92`).
+- A6 실행이 만든 arch lint 커밋은 #68 위에 쌓은 #69로 올렸는데, #69가 base `feat/jh/proposal-p2`로 merge되어 `sprint`에 닿지 않았다.
+  사용자 지시로 `sprint`에 직접 cherry-pick해 push했다(`ac301041`, 트리는 merge된 #69와 같음). `tools/verify.sh`, `dart test`,
+  `check_arch_lints.sh --all` 통과.
