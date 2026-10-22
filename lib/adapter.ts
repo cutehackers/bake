@@ -117,7 +117,7 @@ export function validateAdapter(value: unknown): ValidationError[] {
     errs.push({ path: 'headless.allowed_tools', message: 'must be an array' })
   }
   if (a.limits !== undefined) {
-    for (const k of ['concurrent', 'task_minutes', 'daily_tasks'] as const) {
+    for (const k of ['concurrent', 'task_minutes', 'daily_tasks', 'daily_tokens'] as const) {
       const v = a.limits[k]
       if (v !== undefined && (!Number.isInteger(v) || v < 1)) {
         errs.push({ path: `limits.${k}`, message: 'must be a positive integer' })

@@ -150,6 +150,20 @@ test('a stale launching status of a finished task does not take a slot', async (
   await until(() => events(w, b).some((e) => e.type === 'started'))
 })
 
+test('D28: the daily token cap holds new tasks and says why', async () => {
+  const w = world()
+  const adapters = path.join(w.dir, 'adapters')
+  fs.mkdirSync(adapters)
+  fs.writeFileSync(path.join(adapters, 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'https://github.com/me/tool.git' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, limits: { daily_tokens: 100 } }))
+  const extra = { BAKE_ADAPTERS_DIR: adapters }
+  const a = queued(w, w.bake(['add', 'first'], extra).stdout)
+  w.bake(['tick'], extra)
+  await until(() => events(w, a).some((e) => e.type === 'exited'))
+  queued(w, w.bake(['add', 'second'], extra).stdout)
+  const t = w.bake(['tick'], extra)
+  assert.match(t.stdout, /held: daily token limit 100/)
+})
+
 test('A17 shape: overlapping ticks start a task once; killing both runner and claude -> dead; runner only -> running', async () => {
   const w = world()
   const id = queued(w, w.bake(['add', 'long one']).stdout)

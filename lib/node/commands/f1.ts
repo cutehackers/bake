@@ -67,6 +67,18 @@ function startedToday(project: string, now: number): number {
   return n
 }
 
+// D28 token cap: tokens of today's runs (claude -p reports them in its JSON result).
+function tokensToday(project: string, now: number): number {
+  const day = new Date(now).toISOString().slice(0, 10)
+  let n = 0
+  for (const id of taskIds(project)) {
+    for (const e of readEvents(project, id).events) {
+      if (e.type === 'exited' && new Date(e.at).toISOString().slice(0, 10) === day) n += e.tokens ?? 0
+    }
+  }
+  return n
+}
+
 // D28: running tasks (run.lock held) plus fresh `launching` ones, across every project.
 export function countActive(now: number): number {
   let n = 0
@@ -113,6 +125,11 @@ async function launch(p: Project, id: string, opts: { answer?: string; reason: '
     const daily = p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY
     if (opts.reason === 'new' && startedToday(p.key, now) >= daily) {
       lastHold = `daily limit ${daily}`
+      return false
+    }
+    const tokenCap = p.adapter.limits?.daily_tokens
+    if (tokenCap && tokensToday(p.key, now) >= tokenCap) {
+      lastHold = `daily token limit ${tokenCap}`
       return false
     }
     writeStatus(p.key, id, { status: 'launching', launched_at: now, launch_attempts: opts.attempts ?? 1 })

@@ -306,7 +306,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `worktree.create`, `worktree.dispose` | 작업 worktree를 만들고 지우는 명령. `{branch}`, `{slug}`, `{path}`, `{task}`를 채운다(sgp-981-app은 `wt new {slug}`). 없으면 저장소 옆 `<repo>.bake-worktrees/<task>`에 `git worktree add` | F1 |
 | `worktree.branch` | `worktree.create`가 브랜치 이름을 스스로 정할 때 그 이름의 틀(예: `feat/jh/{slug}`). bake는 실제 브랜치를 `tasks/<task-id>/worktree.json`에 남긴다 | F1 |
 | `headless.allowed_tools` | 무인 실행에서 허용할 도구 목록(D31). core의 읽기 전용 명령 집합과 meta 도구(D38)가 늘 더해진다 | F1 |
-| `limits.concurrent`, `limits.task_minutes`, `limits.daily_tasks` | 동시 실행 상한(D28) | F1 |
+| `limits.concurrent`, `limits.task_minutes`, `limits.daily_tasks`, `limits.daily_tokens` | 동시 실행 상한(D28). `daily_tokens`는 오늘 실행들이 쓴 토큰 합(`claude -p` JSON 결과의 `usage`)의 상한 | F1 |
 | `specs_dir` | `/bake` spec 위치. 없으면 `$BAKE_HOME/<project>/specs/` | F1 |
 | `project_layer.proposal_paths` | 프로젝트 층 제안(draft PR)이 고칠 수 있는 파일(표준, lint, ADR). 이 밖의 파일을 고치는 제안은 내지 않는다(D33) | F2 |
 | `retro.remind_after` | `retro.remind`가 알리는 열린 교정 수. 없으면 5 | F2 |

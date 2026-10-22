@@ -81,7 +81,7 @@ export interface Adapter {
   // `branch`: the branch `create` makes, when the command names it itself (e.g. a team wrapper).
   worktree?: { create: string; dispose: string; branch?: string }
   headless?: { allowed_tools: string[] }
-  limits?: { concurrent?: number; task_minutes?: number; daily_tasks?: number }
+  limits?: { concurrent?: number; task_minutes?: number; daily_tasks?: number; daily_tokens?: number }
   specs_dir?: string
   project_layer?: { proposal_paths: string[] }
   gates?: { auto_approve: GateKind[] }
