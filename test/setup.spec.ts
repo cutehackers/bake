@@ -121,3 +121,21 @@ test('an unattended run cannot set up or remove bake (D10)', () => {
   }
   assert.equal(fs.existsSync(w.link), false)
 })
+
+test('--help after a command prints help and runs nothing; adapter approve writes $BAKE_HOME/adapters only (D43)', () => {
+  const w = world()
+  assert.equal(w.bake(['adapter', 'infer']).status, 0)
+  const file = path.join(w.bakeHome, 'adapters', 'tool.json')
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).status, 'inferred')
+  for (const h of ['--help', '-h']) {
+    const r = w.bake(['adapter', 'approve', h])
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /bake setup/)
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).status, 'inferred', `${h} must not approve`)
+  }
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout
+  const r = w.bake(['adapter', 'approve'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).status, 'approved')
+  assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout, head, 'nothing committed to the bake repo')
+})

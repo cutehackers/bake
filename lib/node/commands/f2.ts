@@ -119,9 +119,7 @@ export function adapterCmd(a: Args): number {
     const errs = validateAdapter(next)
     if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
     fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n')
-    // D10: approving an adapter is a harness change the person made; it is committed in the bake repo.
-    run('git', ['add', path.relative(BAKE_ROOT, file)], { cwd: BAKE_ROOT })
-    run('git', ['commit', '-q', '-m', `adapter(${p.key}): approve${has(a, 'verify') ? ' with verify command' : ''}`, '--', path.relative(BAKE_ROOT, file)], { cwd: BAKE_ROOT })
+    // D10: only the person runs approve. The adapter is their data in $BAKE_HOME/adapters (D43), not a bake commit.
     out(`approved ${file}`)
     return 0
   }

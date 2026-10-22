@@ -78,7 +78,8 @@ const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'for
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)
   const cmd = argv[0]
-  if (cmd === undefined || cmd === 'help' || cmd === '-h' || cmd === '--help') {
+  // A help flag anywhere only prints help: `bake adapter approve --help` must not approve anything.
+  if (cmd === undefined || cmd === 'help' || argv.includes('-h') || argv.includes('--help')) {
     out(HELP)
     return 0
   }
