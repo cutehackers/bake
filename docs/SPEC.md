@@ -506,12 +506,17 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 ## 9. What could be wrong (틀릴 수 있는 점)
 
 - `run.record`가 받는 `SubagentStop` 입력에는 토큰 사용량이 없다 [외부: hooks 문서]. 토큰 수는
-  `claude -p --output-format json`의 결과에서 얻을 수 있다고 문서가 말하지만 필드 형태는 확인하지 못했다.
-  확인 전까지 D28은 시간과 작업 수로만 잰다.
+  `claude -p --output-format json`의 결과 줄에 있다: `usage`(`input_tokens`, `output_tokens`, `cache_read_input_tokens`,
+  `cache_creation_input_tokens`)와 `total_cost_usd`, `num_turns` [확인 실제 무인 실행, 2.1.307]. 그래서 D28에 하루 토큰 상한
+  `limits.daily_tokens`를 더했다.
 - transcript JSONL 형식은 공개 계약이 아니다 [외부: sessions 문서]. 지표의 근거로 쓰지 않는다.
-- `-p`와 `--agent`를 함께 쓰는 동작은 문서에 명시되지 않았다. 틀리면 F3 사례 실행기가 무너진다.
-- `claude -p --resume <session>`으로 멈춘 무인 세션에 gate 답을 넘겨 이어 가는 동작을 확인하지 못했다.
-  틀리면 D26의 `/bake` 무인 gate는 "대화형으로 넘김"으로 처리해야 한다.
+- `-p`와 `--agent`를 함께 쓰는 동작은 확인하지 않았다. bake는 이 조합을 쓰지 않는다: 회귀·holdout 사례는 `claude plugin eval`이
+  돌리고 [확인 `bake eval`, `bake eval --holdout`, `bake improve evaluate`를 실제로 실행], improver는 프롬프트에 지침을 넣은
+  `claude -p`로 부른다.
+- `claude -p --resume <session>`으로 멈춘 무인 세션에 gate 답을 넘기면 같은 세션이 이어서 진행한다 [확인 실제 무인 `/bake`:
+  gate 답 뒤 같은 session id로 재개해 PR까지 갔다].
+- `claude -p`에는 `AskUserQuestion`이 없다. 모델이 `ToolSearch`로 찾아도 나오지 않는다 [확인 실제 무인 실행]. 그래서 무인 gate는
+  `bake ask`로 보낸다(D26). `/bake` 스킬과 무인 작업 프롬프트가 이를 지시한다.
 - 사용자가 직접 입력한 슬래시 명령은 `PreToolUse`의 `Skill` 이벤트를 만들지 않는다. `UserPromptSubmit`의 `prompt`(입력 그대로)와
   mod `prompt.submit`의 `command.name`(플러그인 접두사가 붙은 이름)으로만 보인다. 그래서 사용자가 친 `/ship`의 진입 근거는
   `stage.prompt`다. 모델이 스킬을 스스로 부를 때만 `Skill` 이벤트가 오고, 그때 두 기록을 `lib/stage.ts`가 하나로 합친다
@@ -526,29 +531,32 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
   verify로 오판한다 [확인 spike S3, 2.1.307].
 - mod의 `Svg`는 터미널에서 그려지지 않는다. 터미널과 Desktop을 따로 그리는 코드 두 벌이 필요하다.
 - mod는 샌드박스 없이 내 권한으로 돈다 [외부: mods overview]. bake 코드만 쓰므로 받아들인다.
-- 단계는 추정값이다. ship의 직행 경로처럼 메인 세션이 서브에이전트 없이 구현하면 implement로 넘어간 순간을
-  잡지 못한다. 그때는 마지막으로 알던 단계에 `?`를 붙인다.
-- launchd 사용자 에이전트가 `claude`를 실행할 때 로그인 셸의 `PATH`와 인증 상태를 그대로 쓰는지 확인하지 못했다.
-- macOS 알림을 hook과 실행기에서 보내는 방법(예: `osascript`)이 권한 확인 없이 동작하는지 확인하지 못했다.
-- launchd가 실행 중인 작업을 다시 트리거받으면 두 번째를 띄우지 않는다는 점, `WatchPaths`를 디렉터리에 걸면
-  그 안에 새 파일이 생길 때 트리거된다는 점, 짧은 시간에 여러 번 바뀌어도 마지막 변경이 누락되지 않는다는 점을
-  확인하지 못했다. 마지막 항목이 틀려도 `tick`이 끝나기 직전에 한 번 더 훑고, 15분 안전망이 있다.
-- `run-task`가 `node`로 만든다면 fd에 기본으로 close-on-exec가 걸린다. 잠금 fd를 `claude` 자식에게 물려주려면
-  `spawn`의 `stdio`에 그 fd를 명시해 넘겨야 하고, `flock` 잠금이 그렇게 넘긴 fd로 유지되는지 확인하지 못했다.
-  안 되면 `claude`를 `run-task`와 같은 프로세스 그룹에 두고, `run-task`가 끝날 때 그룹 전체를 끝낸다.
+- 단계는 추정값이다. ship의 직행 경로에서 메인 세션이 직접 구현하면 intake·triage 뒤의 첫 편집을 implement로 본다. 규칙이
+  애매한 편집(gate 뒤의 편집 등)은 마지막으로 알던 단계에 `?`를 붙인다. `/bake`는 `bake stage` 알림과 행동 둘 다로 정한다(D39).
+- launchd 사용자 에이전트는 설치할 때의 `PATH`를 plist에 담는다. 그 환경의 `claude`는 인증을 그대로 써서 무인 작업을 PR까지
+  돌렸다 [확인 실제 launchd 실행].
+- macOS 알림은 `osascript`로 보낸다. 보낸 알림은 모두 `$BAKE_HOME/notifications.jsonl`에 남는다. 알림 권한 창 없이 화면에
+  뜨는지는 눈으로 확인하지 않았다.
+- `WatchPaths`를 `queue/`에 걸면 새 파일이 생길 때 `tick`이 뜬다(`bake add` 뒤 약 10초 안에 `started`), `.wake`를 건드리면
+  기다리던 작업이 2초 안에 시작했다 [확인 실제 launchd 실행]. launchd가 실행 중인 job을 다시 띄우지 않는다는 점과 짧은 시간의
+  여러 변경이 누락되지 않는다는 점은 따로 확인하지 않았다. 틀려도 `tick.lock`, 끝나기 직전의 재검사, 15분 안전망이 있다.
+- 잠금 fd는 `spawn`의 `stdio`로 perl helper에 넘기고, helper가 exec한 `claude`가 물려받는다. 실행기만 남아도, `claude`만 남아도
+  잠금이 유지된다(D37) [확인 `test/lock.spec.ts`, 실제로 실행기만 죽였을 때 `running`, 둘 다 죽였을 때 `dead`].
 - 작업 하나의 이벤트 기록에 실행기와 여러 hook이 동시에 덧붙일 때, 한 줄이 4KB보다 짧으면 줄이 섞이지 않는다는
   가정(`O_APPEND`)에 기댄다.
-- `headless.guard`가 `continue: false`로 `claude -p` 세션을 확실히 멈추는지 확인하지 못했다. 멈추지 않고 모델이
-  막힌 결과를 받아 계속 진행하더라도, `asked`나 `needs_interactive` 이벤트를 남긴 뒤에는 `headless.guard`가
-  그 세션의 모든 도구 호출을 막는다. 그래서 세션이 끝날 때까지 커밋이나 push가 일어나지 않는다.
-- `SubagentStop`의 `last_assistant_message`가 reviewer 응답 전체를 담는지 확인하지 못했다. 잘려 있으면
-  `판정:` 줄을 놓쳐 PR이 열리지 않는다(안전한 쪽으로 실패한다).
-- mod에서 `$.clock.every`와 `$.fs.stat`/`$.fs.read`로 10초마다 수정 시각을 볼 수 있다고 문서가 말하지만
-  [외부: mods api] 최소 간격과 실제 동작은 확인하지 못했다. 안 되면 factory floor는 내 세션 이벤트 때만 갱신된다.
+- `headless.guard`의 `continue: false`는 `claude -p` 세션을 1초 안에 끝낸다 [확인 실제 무인 실행]. 그래도 `asked`나
+  `needs_interactive` 뒤에는 그 세션의 모든 도구 호출을 막는다.
+- 이 PC에서는 서브에이전트 보고가 `SubagentHandback` 도구로 나가고 `SubagentStop.last_assistant_message`가 `null`이었다
+  [확인 spike]. `review.record`는 둘 다 읽는다(D40). 판정 줄을 놓치면 PR이 열리지 않는다(안전한 쪽 실패).
+- factory floor 보기는 `$.clock.every(10000)`로 `queue/`, `tasks/`, `inbox/`, `state/`, `answers/`의 수정 시각을 본다
+  [외부: mods api]. 실제 창에서의 10초 갱신은 눈으로 확인하지 않았다. 안 되더라도 내 세션의 `turn.complete` 때 갱신된다.
 - 대화 중 교정은 사람이 `/bake-note`를 불러야 남는다. 잊으면 가장 중요한 신호를 놓친다.
 - `--plugin-dir`을 빼고 세션을 열면 bake가 꺼진 채로 일하게 되고, 그동안의 교정은 남지 않는다.
-- local scope로 설치한 플러그인을 Desktop Code 탭이 그 프로젝트 세션에서 싣는지, `bake sync`(버전 올림과 갱신)가 열려 있는 세션에
-  언제 반영되는지 확인하지 못했다(D6). 안 되면 Desktop pane(D21)은 터미널보다 늦어진다.
+- local scope로 설치한 bake를 Desktop Code 탭 세션이 싣는다: hook이 상태를 쓰고 mod가 이벤트를 받았다 [확인 `bake install` 뒤
+  Desktop 세션]. `bake sync` 뒤 새 세션은 새 버전을 싣는다. 이미 열린 세션은 `/reload-plugins`나 재시작이 필요하다.
+  창에 붙지 않은 세션(누가 보고 있지 않은 세션)에는 그릴 곳이 없어 pane이 열리지 않는다(`$.ui.open`이 "no surface"를
+  돌려준다). Desktop에서 Svg를 그리는 경로는 mod 테스트(`surface: 'desktop'`)로 확인했고, 사람이 보는 창에서 실제로 그려지는 것은
+  아직 눈으로 확인하지 않았다.
 - 회사 코드를 두지 않는다는 원칙(D32)은 `/bake-note`가 코드 블록을 참조로 바꾸는 데 기댄다. 모델이 산문에 코드를 섞어 적으면
   걸러지지 않을 수 있다. 확인 단계(D35)에서 사람이 본다.
 
