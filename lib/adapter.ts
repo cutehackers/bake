@@ -202,6 +202,8 @@ export const BAKE_STAGE_MAP: StageRule[] = [
   { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['intake', 'triage', 'plan'], stage: 'implement', passes: ['triage'] },
   { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? verify(?:\\s|$)', stage: 'verify' },
   { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? handoff(?:\\s|$)', stage: 'handoff' },
+  { on: 'pre', tool: 'Bash', field: 'command', match: '(?:^|[\\s/])bake(?:\\.ts)? ask(?:\\s|$)', wait: 'start' },
+  { on: 'prompt', match: '^Answer to your question', wait: 'end' },
   { on: 'pre', tool: 'AskUserQuestion', wait: 'start' },
   { on: 'post', tool: 'AskUserQuestion', wait: 'end' },
 ]

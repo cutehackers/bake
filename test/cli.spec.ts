@@ -180,6 +180,26 @@ test('A17 shape: overlapping ticks start a task once; killing both runner and cl
   assert.equal(events(w, id).filter((e) => e.type === 'started')[1].reason, 'dead')
 })
 
+test('bake ask: gate + asked for /bake, interactive for a project skill, refused outside headless (D26)', () => {
+  const w = world()
+  const id = queued(w, w.bake(['add', 'q']).stdout)
+  fs.mkdirSync(taskDir(w, id), { recursive: true })
+  fs.writeFileSync(path.join(taskDir(w, id), 'events.jsonl'), JSON.stringify({ type: 'started', at: 1, session_id: 'S' }) + '\n')
+  assert.notEqual(w.bake(['ask', '--question', 'x?']).status, 0)
+  const env = { BAKE_HEADLESS: '1', BAKE_TASK_ID: id, BAKE_PROJECT: 'tool' }
+  const r = w.bake(['ask', '--question', 'pow or power?', '--option', 'pow (Recommended)', '--option', 'power'], env)
+  assert.equal(r.status, 0, r.stderr)
+  const ev = events(w, id)
+  assert.equal(ev[1].type, 'asked')
+  const item = JSON.parse(fs.readFileSync(path.join(w.home, 'tool', 'inbox', `${ev[1].item_id}.json`), 'utf8'))
+  assert.deepEqual(item.questions[0].options, ['pow (Recommended)', 'power'])
+  // The guard stops every later call of the session.
+  const g = spawnSync('node', [path.join(ROOT, 'hooks', 'headless-guard.ts')], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {}, cwd: w.repo }), encoding: 'utf8', env: { ...process.env, ...w.env, ...env } })
+  assert.equal(JSON.parse(g.stdout).continue, false)
+  w.bake(['tick'])
+  assert.equal(status(w, id), 'waiting')
+})
+
 test('A12/A16 shape: needs_interactive -> interactive; bake open -> manual, never relaunched', async () => {
   const w = world()
   const id = queued(w, w.bake(['add', 'needs a person']).stdout)

@@ -23,6 +23,7 @@ const HELP = `bake: private software factory
   bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all]
   bake tick [--project p]       supervise one project bake answer <item> [--option n|--choice q=a|--text]
   bake run-task --project p id  run one task          bake open <task>
+  bake ask --question q --option a [--option b]   ask from an unattended run (AskUserQuestion is not there)
   bake agent install|uninstall|status
   bake verify | push-gate | handoff
 
@@ -51,6 +52,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   tick: f1.tick,
   'run-task': f1.runTask,
   answer: f1.answer,
+  ask: f1.ask,
   open: f1.openTask,
   inbox: f1.inbox,
   tasks: f1.tasks,

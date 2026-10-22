@@ -252,9 +252,9 @@ export async function tick(a: Args): Promise<number> {
 // ---------- run-task ----------
 
 function taskPrompt(p: Project, req: TaskRequest): string {
-  const note = `\n\n(bake unattended task ${req.id} on branch ${req.branch}. No one is watching this session: when you need a person, ask with AskUserQuestion and stop.)`
+  const note = `\n\n(bake unattended task ${req.id} on branch ${req.branch}. No one is watching this session and AskUserQuestion is not available. When you need a person, run \`bake ask --question "<question>" --option "<recommended> (Recommended)" --option "<other>"\` and end your turn; the answer arrives as the next message.)`
   if (p.adapter.skill) {
-    return `/${p.adapter.skill} ${req.prompt}${note}\n(Unattended runs only take the direct route; if the case is not direct, ask.)`
+    return `/${p.adapter.skill} ${req.prompt}${note}\n(Unattended runs only take the direct route; if the case is not direct, or the skill would ask the person anything, run bake ask and end your turn.)`
   }
   return `/bake ${req.prompt}${note}`
 }
@@ -366,6 +366,33 @@ export function touchWake(): void {
   const f = wakeFile()
   ensureDir(path.dirname(f))
   fs.writeFileSync(f, String(Date.now()))
+}
+
+// ---------- ask (unattended gate, D26) ----------
+
+// AskUserQuestion is not available in `claude -p`, so an unattended run asks through this command.
+// /bake: a gate item and `asked` (answered with bake answer, then the same session resumes).
+// A project skill: an interactive item and `needs_interactive` (continued with bake open).
+// headless.guard denies every later tool call in the session.
+export function ask(a: Args): number {
+  const taskId = process.env.BAKE_TASK_ID
+  const project = process.env.BAKE_PROJECT
+  if (process.env.BAKE_HEADLESS !== '1' || !taskId || !project) throw new CliError('bake ask is for unattended runs; in a session with a person, use AskUserQuestion')
+  const p = resolveProjectByKey(project) ?? resolveProject(process.cwd())
+  const questionText = (a.multi.question ?? [flag(a, 'question') ?? a._.join(' ')]).filter(Boolean)
+  if (!questionText.length) throw new CliError('bake ask --question "<question>" --option "<label> (Recommended)" --option "<label>"')
+  const options = a.multi.option ?? []
+  const questions = questionText.map((q, i) => ({ question: q, header: flag(a, 'header'), options: i === 0 ? options : [] }))
+  const now = Date.now()
+  if (!p.adapter.skill) {
+    const item = createItem(p.key, { kind: 'gate', task_id: taskId, title: questions[0].question, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, created_by: 'bake ask' })
+    appendEvent(p.key, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
+  } else {
+    const item = createItem(p.key, { kind: 'interactive', task_id: taskId, title: `${p.adapter.skill} asked: ${questions[0].question}`, body: `Continue with: bake open ${taskId}`, questions, created_by: 'bake ask' })
+    appendEvent(p.key, taskId, { type: 'needs_interactive', at: now, item_id: item?.id ?? `interactive-${now}`, tool: 'bake ask' })
+  }
+  out('Question sent to the person. Stop now and end your turn; the answer arrives as the next message in this session.')
+  return 0
 }
 
 // ---------- answer / open / inbox / tasks ----------
