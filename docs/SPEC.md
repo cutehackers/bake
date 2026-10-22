@@ -1,4 +1,4 @@
-# bake — personal software factory (개인 소프트웨어 공장)
+# bake — private software factory
 
 상태: 확정(2026-10-22), 독립 리뷰 7회 반영(마지막 판정 Ready). 열린 결정은 없다. 구현하면서 확인할 사실은 §9에 있다.
 
@@ -28,7 +28,7 @@ sgp-981-app의 `ship` 스킬은 Warp가 말하는 software factory의 직선 구
 
 ### 의도
 
-혼자 쓰는 공장 층 bake를 만든다. 위 세 문제에 하나씩 답한다.
+private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답한다.
 
 1. **교정을 공장의 규칙으로 바꾼다.** 교정을 기록하고, 가장 기계적인 층(lint, 규칙, 프롬프트 순)으로 승격해
    다음 실행이 같은 실수를 하지 않게 한다. 이것이 1순위인 skill loop다. [결정]
