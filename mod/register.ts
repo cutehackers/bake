@@ -94,6 +94,7 @@ async function loadProject($: any): Promise<void> {
   const userHome = await safe(() => $.env.get('HOME'), '')
   home = envHome ? String(envHome) : String(userHome ?? '') + '/.bake'
   renderLog = (await safe(() => $.fs.exists(home + '/.debug-render'), false)) ? [] : null
+  await logRender($, { event: 'start', project: key, skill: skillName, surfaces: await safe(() => $.session.surfaces(), []) })
 }
 
 async function logRender($: any, entry: Record<string, unknown>): Promise<void> {
@@ -111,6 +112,7 @@ async function apply($: any, ev: BakeEvent): Promise<void> {
   if (!placed && state.stage) {
     const res = await $.ui.open({ id: PANE, title: 'bake' })
     placed = Boolean(res && res.isPlaced)
+    await logRender($, { event: 'open', placed, reason: res?.reason ?? null })
   }
   $.ui.invalidate('ui.render')
 }
