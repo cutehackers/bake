@@ -1,0 +1,142 @@
+// Event -> stage rules (SPEC D15, D18). The only place that turns tool events into stage ids.
+// Pure: the hooks and the mod both import it.
+
+import type { Adapter, BakeEvent, StageRule, StageState } from './types.ts'
+
+// A typed slash command and a model-invoked Skill call for the same entry within this window count once.
+export const ENTRY_MERGE_MS = 60_000
+
+export interface DetectResult {
+  state: StageState
+  changed: boolean
+  rule: StageRule | null
+}
+
+// Calls made inside a subagent carry an agent id; they never move the main session's stage
+// (spike S3: otherwise `verify.sh` inside an implementer reads as verify).
+export function isSubagentCall(ev: BakeEvent): boolean {
+  return ev.kind === 'tool' && typeof ev.agentId === 'string' && ev.agentId.length > 0
+}
+
+export function fieldValue(ev: BakeEvent, field: string | undefined): string {
+  if (ev.kind === 'prompt') return ev.text
+  if (ev.kind === 'subagent_stop') return ev.agentType
+  if (!field) return ''
+  let cur: unknown = ev.input
+  for (const part of field.split('.')) {
+    if (cur && typeof cur === 'object' && part in (cur as Record<string, unknown>)) {
+      cur = (cur as Record<string, unknown>)[part]
+    } else {
+      return ''
+    }
+  }
+  if (typeof cur === 'string') return cur
+  if (cur === undefined || cur === null) return ''
+  return JSON.stringify(cur)
+}
+
+function phaseOf(ev: BakeEvent): StageRule['on'] {
+  if (ev.kind === 'prompt') return 'prompt'
+  if (ev.kind === 'subagent_stop') return 'subagent_stop'
+  return ev.phase
+}
+
+const regexCache = new Map<string, RegExp | null>()
+
+function compile(source: string, flags = ''): RegExp | null {
+  const key = flags + '\u0000' + source
+  if (!regexCache.has(key)) {
+    try {
+      regexCache.set(key, new RegExp(source, flags))
+    } catch {
+      regexCache.set(key, null)
+    }
+  }
+  return regexCache.get(key) ?? null
+}
+
+// Returns the regex match (or an empty match when the rule has no `match`), or null.
+export function ruleMatches(rule: StageRule, ev: BakeEvent, state: StageState): RegExpExecArray | string[] | null {
+  if (rule.on !== phaseOf(ev)) return null
+  if (rule.when && !rule.when.includes(state.stage ?? 'none')) return null
+  if (rule.tool !== undefined) {
+    if (ev.kind !== 'tool') return null
+    const re = compile(`^(?:${rule.tool})$`)
+    if (!re || !re.test(ev.tool)) return null
+  }
+  if (rule.match !== undefined) {
+    const re = compile(rule.match, rule.flags)
+    if (!re) return null
+    re.lastIndex = 0
+    return re.exec(fieldValue(ev, rule.field))
+  }
+  return []
+}
+
+export function findRule(
+  adapter: Adapter,
+  ev: BakeEvent,
+  state: StageState,
+): { rule: StageRule; m: RegExpExecArray | string[] } | null {
+  for (const rule of adapter.stage_map) {
+    const m = ruleMatches(rule, ev, state)
+    if (m) return { rule, m }
+  }
+  return null
+}
+
+// "$1" in a rule's route takes the first capture group of its match.
+function routeOf(rule: StageRule, m: RegExpExecArray | string[]): string | undefined {
+  if (!rule.route) return undefined
+  return rule.route.replace(/\$(\d)/g, (_, d: string) => m[Number(d)] ?? '')
+}
+
+function sameState(a: StageState, b: StageState): boolean {
+  return (
+    a.stage === b.stage &&
+    a.route === b.route &&
+    a.waiting === b.waiting &&
+    a.uncertain === b.uncertain &&
+    a.actor === b.actor &&
+    a.done.length === b.done.length &&
+    a.done.every((d, i) => d === b.done[i])
+  )
+}
+
+// Applies one event. Returns the same state object when nothing changed.
+export function detect(adapter: Adapter, state: StageState, ev: BakeEvent, now: number): DetectResult {
+  if (isSubagentCall(ev)) return { state, changed: false, rule: null }
+  const found = findRule(adapter, ev, state)
+  if (!found) return { state, changed: false, rule: null }
+  const { rule, m } = found
+
+  let next: StageState = { ...state, done: [...state.done] }
+
+  if (rule.reset) {
+    const recent = state.entered_at !== null && now - state.entered_at < ENTRY_MERGE_MS
+    if (recent && state.stage === (rule.stage ?? 'intake')) {
+      return { state, changed: false, rule }
+    }
+    next = { ...next, stage: null, route: null, done: [], waiting: false, uncertain: false, actor: null, entered_at: now }
+  }
+
+  if (rule.stage && rule.stage !== next.stage) {
+    if (next.stage && !next.done.includes(next.stage)) next.done.push(next.stage)
+    next.stage = rule.stage
+    next.waiting = false
+    next.uncertain = false
+    next.actor = rule.actor ?? null
+  } else if (rule.actor !== undefined) {
+    next.actor = rule.actor
+  }
+
+  const route = routeOf(rule, m)
+  if (route && (rule.force_route || next.route === null)) next.route = route
+  if (rule.wait === 'start') next.waiting = true
+  if (rule.wait === 'end') next.waiting = false
+  if (rule.uncertain) next.uncertain = true
+
+  if (sameState(state, next) && !rule.reset) return { state, changed: false, rule }
+  next.updated_at = now
+  return { state: next, changed: true, rule }
+}

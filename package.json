@@ -1,0 +1,16 @@
+{
+  "name": "bake",
+  "private": true,
+  "type": "module",
+  "description": "private software factory: a Claude Code plugin",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
+    "check": "npm run typecheck && npm test && node bin/bake.ts check-core"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1"
+  }
+}

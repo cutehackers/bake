@@ -1,0 +1,146 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { detect, fieldValue, isSubagentCall } from '../lib/stage.ts'
+import { builtinAdapter, BAKE_STAGE_MAP } from '../lib/adapter.ts'
+import { emptyState } from '../lib/types.ts'
+import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
+
+const ship: Adapter = {
+  project: 'demo',
+  status: 'approved',
+  skill: 'ship',
+  graph: builtinAdapter('demo').graph,
+  stage_map: [
+    { on: 'prompt', match: '^/(?:[\\w-]+:)?ship(?:\\s|$)', stage: 'intake', reset: true },
+    { on: 'pre', tool: 'Skill', field: 'skill', match: '^(?:[\\w-]+:)?ship$', stage: 'intake', reset: true },
+    { on: 'pre', tool: 'Bash', field: 'command', match: 'tools/adr context', when: ['intake'], stage: 'triage' },
+    { on: 'pre', tool: 'Agent', field: 'subagent_type', match: '^specifier$', stage: 'spec', route: 'design-first', actor: 'specifier' },
+    { on: 'pre', tool: 'AskUserQuestion', when: ['spec', 'spec-review'], stage: 'spec-review', wait: 'start' },
+    { on: 'pre', tool: 'AskUserQuestion', wait: 'start' },
+    { on: 'post', tool: 'AskUserQuestion', wait: 'end' },
+    { on: 'pre', tool: 'Agent', field: 'subagent_type', match: '^implementer$', stage: 'implement' },
+    { on: 'pre', tool: 'Bash', field: 'command', match: 'tools/verify\\.sh', stage: 'verify' },
+    { on: 'pre', tool: 'Edit|Write', when: ['spec-review'], uncertain: true },
+  ],
+}
+
+const pre = (tool: string, input: Record<string, unknown>, agentId?: string): BakeEvent => ({ kind: 'tool', phase: 'pre', tool, input, agentId })
+const post = (tool: string, input: Record<string, unknown>): BakeEvent => ({ kind: 'tool', phase: 'post', tool, input })
+
+function run(adapter: Adapter, events: BakeEvent[], start = 1000): StageState {
+  let s = emptyState('s1', 'demo', 0)
+  let t = start
+  for (const e of events) {
+    s = detect(adapter, s, e, t).state
+    t += 120_000
+  }
+  return s
+}
+
+test('typed slash command enters intake', () => {
+  const s = run(ship, [{ kind: 'prompt', text: '/ship add a login screen' }])
+  assert.equal(s.stage, 'intake')
+  assert.deepEqual(s.done, [])
+})
+
+test('plugin-prefixed slash command also matches', () => {
+  const s = run(ship, [{ kind: 'prompt', text: '/team:ship' }])
+  assert.equal(s.stage, 'intake')
+})
+
+test('a prompt that only mentions ship does not enter', () => {
+  const s = run(ship, [{ kind: 'prompt', text: 'please ship it' }])
+  assert.equal(s.stage, null)
+})
+
+test('stages advance, done accumulates, route is set once', () => {
+  const s = run(ship, [
+    { kind: 'prompt', text: '/ship' },
+    pre('Bash', { command: 'tools/adr context --path x' }),
+    pre('Agent', { subagent_type: 'specifier' }),
+  ])
+  assert.equal(s.stage, 'spec')
+  assert.equal(s.route, 'design-first')
+  assert.deepEqual(s.done, ['intake', 'triage'])
+  assert.equal(s.actor, 'specifier')
+})
+
+test('gate question waits on spec-review and the answer clears it', () => {
+  let s = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'specifier' }), pre('AskUserQuestion', { questions: [] })])
+  assert.equal(s.stage, 'spec-review')
+  assert.equal(s.waiting, true)
+  assert.ok(s.done.includes('spec'))
+  s = detect(ship, s, post('AskUserQuestion', { questions: [] }), 9e9).state
+  assert.equal(s.waiting, false)
+  assert.equal(s.stage, 'spec-review')
+})
+
+test('subagent-internal calls never move the stage (spike S3)', () => {
+  const s0 = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'implementer' })])
+  const r = detect(ship, s0, pre('Bash', { command: 'tools/verify.sh' }, 'a123'), 5e6)
+  assert.equal(r.changed, false)
+  assert.equal(r.state.stage, 'implement')
+  assert.equal(isSubagentCall(pre('Bash', {}, 'x')), true)
+})
+
+test('main-session verify moves to verify', () => {
+  const s = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'implementer' }), pre('Bash', { command: 'tools/verify.sh > log' })])
+  assert.equal(s.stage, 'verify')
+})
+
+test('slash then model Skill call within a minute counts once', () => {
+  let s = emptyState('s', 'demo', 0)
+  s = detect(ship, s, { kind: 'prompt', text: '/ship' }, 1000).state
+  s = detect(ship, s, pre('Bash', { command: 'tools/adr context' }), 2000).state
+  assert.equal(s.stage, 'triage')
+  // A Skill call after triage started is a new entry (stage is not intake), so it resets.
+  const again = detect(ship, s, pre('Skill', { skill: 'ship' }), 3000)
+  assert.equal(again.state.stage, 'intake')
+  // But a Skill call right after the typed command is merged.
+  let t = emptyState('s', 'demo', 0)
+  t = detect(ship, t, { kind: 'prompt', text: '/ship' }, 1000).state
+  const merged = detect(ship, t, pre('Skill', { skill: 'ship' }), 5000)
+  assert.equal(merged.changed, false)
+})
+
+test('uncertain flag is set and cleared by the next definite stage', () => {
+  let s = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'specifier' }), pre('AskUserQuestion', {})])
+  s = detect(ship, s, pre('Edit', { file_path: 'a' }), 1e9).state
+  assert.equal(s.uncertain, true)
+  s = detect(ship, s, pre('Agent', { subagent_type: 'implementer' }), 2e9).state
+  assert.equal(s.uncertain, false)
+  assert.equal(s.stage, 'implement')
+})
+
+test('unchanged state reports changed=false and keeps identity', () => {
+  const s = run(ship, [{ kind: 'prompt', text: '/ship' }])
+  const r = detect(ship, s, pre('Read', { file_path: 'x' }), 9e9)
+  assert.equal(r.changed, false)
+  assert.equal(r.state, s)
+})
+
+test('fieldValue reads nested and JSON-encodes arrays', () => {
+  assert.equal(fieldValue(pre('X', { a: { b: 'c' } }), 'a.b'), 'c')
+  assert.equal(fieldValue(pre('X', { q: [1] }), 'q'), '[1]')
+  assert.equal(fieldValue(pre('X', {}), 'missing'), '')
+})
+
+test('built-in /bake map follows `bake stage` announcements and route capture', () => {
+  const a = builtinAdapter('p')
+  const s = run(a, [
+    { kind: 'prompt', text: '/bake fix the bug' },
+    pre('Bash', { command: 'node /x/bin/bake.ts stage triage' }),
+    pre('Bash', { command: 'bake route design-first' }),
+    pre('Bash', { command: 'bake stage spec' }),
+  ])
+  assert.equal(s.stage, 'spec')
+  assert.equal(s.route, 'design-first')
+  assert.deepEqual(s.done, ['intake', 'triage'])
+  assert.ok(BAKE_STAGE_MAP.length > 13)
+})
+
+test('bake stage spec-review is not confused with spec', () => {
+  const a = builtinAdapter('p')
+  const s = run(a, [{ kind: 'prompt', text: '/bake' }, pre('Bash', { command: 'bake stage spec-review' })])
+  assert.equal(s.stage, 'spec-review')
+})

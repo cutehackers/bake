@@ -1,0 +1,162 @@
+// Shared types for bake. Pure: no node built-ins, so the mod can import it.
+
+export const STAGE_IDS = [
+  'intake',
+  'triage',
+  'research',
+  'interview',
+  'spec',
+  'spec-review',
+  'slice',
+  'plan',
+  'implement',
+  'accept',
+  'verify',
+  'review',
+  'handoff',
+] as const
+
+export type StageId = (typeof STAGE_IDS)[number]
+
+export function isStageId(value: unknown): value is StageId {
+  return typeof value === 'string' && (STAGE_IDS as readonly string[]).includes(value)
+}
+
+// One rule of an adapter's stage_map (SPEC §4.9). The first rule that matches wins.
+export interface StageRule {
+  on: 'prompt' | 'pre' | 'post' | 'subagent_stop'
+  // Regex matched against the whole tool name, e.g. "Agent" or "Edit|Write".
+  tool?: string
+  // Input field to test; dotted path. For prompts the field is the prompt text.
+  field?: string
+  // Regex (JavaScript syntax) tested against the field value. Arrays and objects are JSON-encoded.
+  match?: string
+  flags?: string
+  // Only when the current stage is one of these. "none" means no stage yet.
+  when?: (StageId | 'none')[]
+  stage?: StageId
+  route?: string
+  // Set the route even when one is already set.
+  force_route?: boolean
+  // "start": a gate question is open on the stage; "end": the answer came back.
+  wait?: 'start' | 'end'
+  // Entry into the workflow: clears done, route and waiting.
+  reset?: boolean
+  // The stage is a guess after this event; the pane shows "?".
+  uncertain?: boolean
+  // Display name of who is working, e.g. "specifier".
+  actor?: string
+}
+
+export interface GraphNode {
+  id: StageId
+  label: string
+  // Routes that pass this node. Absent means every route.
+  routes?: string[]
+}
+
+export interface GraphRoute {
+  id: string
+  label: string
+}
+
+export interface Graph {
+  nodes: GraphNode[]
+  routes: GraphRoute[]
+  // The node after which the routes branch (drawn as a fork).
+  branch_after?: StageId
+}
+
+export interface Adapter {
+  project: string
+  match?: { remote: string }
+  status: 'approved' | 'inferred'
+  skill?: string
+  stage_map: StageRule[]
+  graph: Graph
+  verify?: { command: string; approved: boolean; test_count?: string }
+  git?: { allowed_remotes: string[]; sensitive_paths: string[]; base?: string }
+  worktree?: { create: string; dispose: string }
+  headless?: { allowed_tools: string[] }
+  limits?: { concurrent?: number; task_minutes?: number; daily_tasks?: number }
+  specs_dir?: string
+  project_layer?: { proposal_paths: string[] }
+  gates?: { auto_approve: GateKind[] }
+  retro?: { remind_after?: number }
+  monitor?: { sources: MonitorSource[] }
+}
+
+export type GateKind = 'interview' | 'triage' | 'spec-review' | 'slice' | 'plan'
+
+// Gates that may never become automatic (D29).
+export const GATE_FLOOR = ['pr-merge', 'push-gate', 'spec-review:boundary', 'project-proposal'] as const
+
+export type MonitorSource =
+  | { kind: 'ci'; branch?: string; workflow?: string }
+  | { kind: 'command'; name: string; command: string }
+
+// Normalized tool event, shared by hooks and the mod.
+export type BakeEvent =
+  | { kind: 'prompt'; text: string }
+  | {
+      kind: 'tool'
+      phase: 'pre' | 'post'
+      tool: string
+      input: Record<string, unknown>
+      agentId?: string
+    }
+  | { kind: 'subagent_stop'; agentType: string }
+
+export interface StageState {
+  v: 1
+  session_id: string
+  project: string
+  stage: StageId | null
+  route: string | null
+  done: StageId[]
+  waiting: boolean
+  uncertain: boolean
+  actor: string | null
+  // When the workflow was last entered, to merge a typed slash command with a Skill call.
+  entered_at: number | null
+  updated_at: number
+}
+
+export function emptyState(sessionId: string, project: string, now: number): StageState {
+  return {
+    v: 1,
+    session_id: sessionId,
+    project,
+    stage: null,
+    route: null,
+    done: [],
+    waiting: false,
+    uncertain: false,
+    actor: null,
+    entered_at: null,
+    updated_at: now,
+  }
+}
+
+export type Severity = 'blocker' | 'major' | 'minor'
+export type CorrectionSource = 'human' | 'ci' | 'revert' | 'regression-fix' | 'monitor'
+export type CorrectionStatus = 'open' | 'promoted' | 'dismissed'
+
+export interface Correction {
+  id: string
+  created_at: string
+  project: string
+  session_id?: string
+  run_id?: string
+  stage: StageId | 'conversation'
+  target: string
+  basis?: string
+  source: CorrectionSource
+  severity: Severity
+  status: CorrectionStatus
+  promoted_to?: string
+  refs: string[]
+  produced: string
+  corrected_to: string
+  reason: string
+}

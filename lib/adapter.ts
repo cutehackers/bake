@@ -1,0 +1,219 @@
+// Adapter selection, the project key (D30), schema checks, and the built-in /bake adapter (§4.7).
+// Pure.
+
+import { STAGE_IDS, isStageId } from './types.ts'
+import type { Adapter, Graph, StageRule } from './types.ts'
+
+// Glob-like pattern for match.remote: "*" matches any run of characters.
+export function remoteMatches(pattern: string, remote: string): boolean {
+  const re = new RegExp('^' + pattern.split('*').map(escapeRegex).join('.*') + '$', 'i')
+  return re.test(normalizeRemote(remote)) || re.test(remote)
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// git@github.com:org/repo.git and https://github.com/org/repo -> github.com/org/repo
+export function normalizeRemote(remote: string): string {
+  let r = remote.trim()
+  r = r.replace(/^[a-z+]+:\/\//i, '')
+  r = r.replace(/^[^@/]+@/, '')
+  r = r.replace(/^([^/:]+):(?!\d)/, '$1/')
+  r = r.replace(/\.git$/, '')
+  r = r.replace(/\/+$/, '')
+  return r
+}
+
+export function repoNameFromRemote(remote: string): string {
+  const parts = normalizeRemote(remote).split('/')
+  return parts[parts.length - 1] || ''
+}
+
+export interface ProjectContext {
+  // `origin` URL, or null when there is none.
+  remote: string | null
+  // Absolute path of the main worktree (parent of `git rev-parse --git-common-dir`).
+  mainWorktree: string
+}
+
+export function selectAdapter(adapters: Adapter[], ctx: ProjectContext): Adapter | null {
+  if (!ctx.remote) return null
+  for (const a of adapters) {
+    if (a.match?.remote && remoteMatches(a.match.remote, ctx.remote)) return a
+  }
+  return null
+}
+
+// D30: adapter project, else origin repo name, else the main worktree folder name.
+export function projectKey(adapter: Adapter | null, ctx: ProjectContext): string {
+  if (adapter) return adapter.project
+  if (ctx.remote) {
+    const name = repoNameFromRemote(ctx.remote)
+    if (name) return sanitizeKey(name)
+  }
+  const segs = ctx.mainWorktree.replace(/\/+$/, '').split('/')
+  return sanitizeKey(segs[segs.length - 1] || 'unknown')
+}
+
+export function sanitizeKey(name: string): string {
+  return name.replace(/[^A-Za-z0-9._-]/g, '-').replace(/^-+|-+$/g, '') || 'unknown'
+}
+
+export interface ValidationError {
+  path: string
+  message: string
+}
+
+export function validateAdapter(value: unknown): ValidationError[] {
+  const errs: ValidationError[] = []
+  const a = value as Partial<Adapter> | null
+  if (!a || typeof a !== 'object') return [{ path: '', message: 'adapter must be an object' }]
+  if (typeof a.project !== 'string' || !/^[A-Za-z0-9._-]+$/.test(a.project)) {
+    errs.push({ path: 'project', message: 'project must be a non-empty key of [A-Za-z0-9._-]' })
+  }
+  if (a.status !== 'approved' && a.status !== 'inferred') {
+    errs.push({ path: 'status', message: 'status must be "approved" or "inferred"' })
+  }
+  if (a.match !== undefined && typeof a.match?.remote !== 'string') {
+    errs.push({ path: 'match.remote', message: 'match.remote must be a string' })
+  }
+  if (a.skill !== undefined && typeof a.skill !== 'string') {
+    errs.push({ path: 'skill', message: 'skill must be a string' })
+  }
+  if (!Array.isArray(a.stage_map)) {
+    errs.push({ path: 'stage_map', message: 'stage_map must be an array' })
+  } else {
+    a.stage_map.forEach((r, i) => errs.push(...validateRule(r, `stage_map[${i}]`)))
+  }
+  if (!a.graph || !Array.isArray(a.graph.nodes) || a.graph.nodes.length === 0) {
+    errs.push({ path: 'graph.nodes', message: 'graph.nodes must be a non-empty array' })
+  } else {
+    a.graph.nodes.forEach((n, i) => {
+      if (!isStageId(n.id)) errs.push({ path: `graph.nodes[${i}].id`, message: `unknown stage id "${n.id}"` })
+      if (typeof n.label !== 'string') errs.push({ path: `graph.nodes[${i}].label`, message: 'label must be a string' })
+    })
+    if (!Array.isArray(a.graph.routes)) errs.push({ path: 'graph.routes', message: 'graph.routes must be an array' })
+  }
+  if (a.verify !== undefined) {
+    if (typeof a.verify.command !== 'string') errs.push({ path: 'verify.command', message: 'must be a string' })
+    if (typeof a.verify.approved !== 'boolean') errs.push({ path: 'verify.approved', message: 'must be a boolean' })
+    if (a.verify.test_count !== undefined && !isRegex(a.verify.test_count)) {
+      errs.push({ path: 'verify.test_count', message: 'must be a valid regex' })
+    }
+  }
+  if (a.git !== undefined) {
+    if (!Array.isArray(a.git.allowed_remotes)) errs.push({ path: 'git.allowed_remotes', message: 'must be an array' })
+    if (!Array.isArray(a.git.sensitive_paths)) errs.push({ path: 'git.sensitive_paths', message: 'must be an array' })
+  }
+  if (a.worktree !== undefined) {
+    if (typeof a.worktree.create !== 'string') errs.push({ path: 'worktree.create', message: 'must be a string' })
+    if (typeof a.worktree.dispose !== 'string') errs.push({ path: 'worktree.dispose', message: 'must be a string' })
+  }
+  if (a.headless !== undefined && !Array.isArray(a.headless.allowed_tools)) {
+    errs.push({ path: 'headless.allowed_tools', message: 'must be an array' })
+  }
+  if (a.limits !== undefined) {
+    for (const k of ['concurrent', 'task_minutes', 'daily_tasks'] as const) {
+      const v = a.limits[k]
+      if (v !== undefined && (!Number.isInteger(v) || v < 1)) {
+        errs.push({ path: `limits.${k}`, message: 'must be a positive integer' })
+      }
+    }
+  }
+  if (a.project_layer !== undefined && !Array.isArray(a.project_layer.proposal_paths)) {
+    errs.push({ path: 'project_layer.proposal_paths', message: 'must be an array' })
+  }
+  return errs
+}
+
+function isRegex(s: unknown): boolean {
+  if (typeof s !== 'string') return false
+  try {
+    new RegExp(s)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function validateRule(r: StageRule, path: string): ValidationError[] {
+  const errs: ValidationError[] = []
+  if (!['prompt', 'pre', 'post', 'subagent_stop'].includes(r?.on)) {
+    errs.push({ path: `${path}.on`, message: 'on must be prompt | pre | post | subagent_stop' })
+  }
+  if (r.stage !== undefined && !isStageId(r.stage)) errs.push({ path: `${path}.stage`, message: `unknown stage id "${r.stage}"` })
+  if (r.match !== undefined && !isRegex(r.match)) errs.push({ path: `${path}.match`, message: 'invalid regex' })
+  if (r.tool !== undefined && !isRegex(r.tool)) errs.push({ path: `${path}.tool`, message: 'invalid regex' })
+  if (r.when !== undefined) {
+    for (const w of r.when) if (w !== 'none' && !isStageId(w)) errs.push({ path: `${path}.when`, message: `unknown stage id "${w}"` })
+  }
+  return errs
+}
+
+// The built-in graph and stage map used by /bake (no adapter, or an adapter without `skill`).
+export const BAKE_GRAPH: Graph = {
+  routes: [
+    { id: 'direct', label: 'Direct' },
+    { id: 'design-first', label: 'Design-first' },
+    { id: 'research-first', label: 'Research-first' },
+  ],
+  branch_after: 'triage',
+  nodes: [
+    { id: 'intake', label: 'Intake' },
+    { id: 'triage', label: 'Triage' },
+    { id: 'research', label: 'Research', routes: ['research-first'] },
+    { id: 'interview', label: 'Interview', routes: ['design-first', 'research-first'] },
+    { id: 'spec', label: 'Spec', routes: ['design-first', 'research-first'] },
+    { id: 'spec-review', label: 'Spec review', routes: ['design-first', 'research-first'] },
+    { id: 'slice', label: 'Task breakdown', routes: ['design-first', 'research-first'] },
+    { id: 'plan', label: 'Plan' },
+    { id: 'implement', label: 'Implementation' },
+    { id: 'accept', label: 'Acceptance' },
+    { id: 'verify', label: 'Verification' },
+    { id: 'review', label: 'Code review' },
+    { id: 'handoff', label: 'Handoff' },
+  ],
+}
+
+const AGENT = (name: string): string => `^(?:[\\w-]+:)?${name}$`
+
+// The /bake skill announces each stage with `bake stage <id>`, so the map is exact.
+export const BAKE_STAGE_MAP: StageRule[] = [
+  { on: 'prompt', match: '^/(?:bake:)?bake(?:\\s|$)', stage: 'intake', reset: true },
+  { on: 'pre', tool: 'Skill', field: 'skill', match: '^(?:bake:)?bake$', stage: 'intake', reset: true },
+  ...STAGE_IDS.map(
+    (id): StageRule => ({
+      on: 'pre',
+      tool: 'Bash',
+      field: 'command',
+      match: `bake(?:\\.ts)? stage ${id.replace('-', '\\-')}(?:\\s|$)`,
+      stage: id,
+    }),
+  ),
+  { on: 'pre', tool: 'Bash', field: 'command', match: 'bake(?:\\.ts)? route (direct|design-first|research-first)', route: '$1', force_route: true },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-specifier'), stage: 'spec', actor: 'bake-specifier' },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-tasker'), stage: 'slice', actor: 'bake-tasker' },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-implementer'), stage: 'implement', actor: 'bake-implementer' },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
+  { on: 'pre', tool: 'AskUserQuestion', wait: 'start' },
+  { on: 'post', tool: 'AskUserQuestion', wait: 'end' },
+]
+
+export function builtinAdapter(project: string): Adapter {
+  return {
+    project,
+    status: 'approved',
+    stage_map: BAKE_STAGE_MAP,
+    graph: BAKE_GRAPH,
+  }
+}
+
+// The adapter used for stage detection: the selected adapter when it names a skill,
+// otherwise the built-in /bake adapter merged with whatever F1 fields the selected adapter carries.
+export function effectiveAdapter(selected: Adapter | null, project: string): Adapter {
+  if (selected?.skill) return selected
+  const base = builtinAdapter(project)
+  if (!selected) return base
+  return { ...selected, stage_map: [...selected.stage_map, ...BAKE_STAGE_MAP], graph: selected.graph?.nodes?.length ? selected.graph : BAKE_GRAPH }
+}
