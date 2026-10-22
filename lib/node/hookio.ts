@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import { homeWritable } from './home.ts'
 import type { BakeEvent } from '../types.ts'
+import { postInput } from '../stage.ts'
 
 export interface HookInput {
   session_id?: string
@@ -60,7 +61,8 @@ export function toEvent(input: HookInput): BakeEvent | null {
       kind: 'tool',
       phase: ev === 'PreToolUse' ? 'pre' : 'post',
       tool: String(input.tool_name ?? ''),
-      input: (input.tool_input ?? {}) as Record<string, unknown>,
+      // After a call, the result can show that a pull request opened (stage.ts postInput).
+      input: ev === 'PostToolUse' ? postInput((input.tool_input ?? {}) as Record<string, unknown>, input.tool_response) : ((input.tool_input ?? {}) as Record<string, unknown>),
       agentId: input.agent_id || undefined,
     }
   }

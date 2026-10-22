@@ -11,11 +11,14 @@ export function onRoute(node: GraphNode, route: string | null): boolean {
 }
 
 export function nodeStatus(graph: Graph, state: StageState, node: GraphNode): NodeStatus {
-  if (state.route !== null && !onRoute(node, state.route)) return 'off-route'
-  if (node.id === state.stage) return state.waiting ? 'waiting' : 'current'
-  if (state.done.includes(node.id)) return 'done'
   const cur = graph.nodes.findIndex((n) => n.id === state.stage)
   const idx = graph.nodes.indexOf(node)
+  // What runs now or ran wins over the route: a stage the session is in is drawn even off the route.
+  if (node.id === state.stage) return state.waiting ? 'waiting' : 'current'
+  // Going back to an earlier stage (rework) makes the later stages work to do again.
+  const later = cur >= 0 && idx > cur
+  if (state.done.includes(node.id) && !later) return 'done'
+  if (state.route !== null && !onRoute(node, state.route)) return 'off-route'
   if (cur >= 0 && idx < cur) return 'skipped'
   return 'pending'
 }
@@ -24,30 +27,25 @@ export function nodeStatus(graph: Graph, state: StageState, node: GraphNode): No
 // belongs to core; labels still come from the adapter graph.
 type PhaseId = 'understand' | 'design' | 'build' | 'check' | 'deliver'
 
-const PHASES: { id: PhaseId; label: string }[] = [
-  { id: 'understand', label: 'UNDERSTAND' },
-  { id: 'design', label: 'DESIGN' },
-  { id: 'build', label: 'BUILD' },
-  { id: 'check', label: 'CHECK' },
-  { id: 'deliver', label: 'DELIVER' },
-]
+const PHASE_LABEL: Record<PhaseId, string> = { understand: 'UNDERSTAND', design: 'DESIGN', build: 'BUILD', check: 'CHECK', deliver: 'DELIVER' }
 
-// `maybe`: the stage asks only when it has to (interview when purpose or limits are open, plan when the change
-// touches a contract, a boundary, security or dependencies).
+// `you`: what the person does when the stage waits on them. `maybe`: the stage asks only when it has to
+// (interview when purpose or limits are open, plan when the change touches a contract, a boundary,
+// security or dependencies).
 const STAGE_INFO: Record<string, { phase: PhaseId; doing: string; you?: string; maybe?: boolean }> = {
   intake: { phase: 'understand', doing: 'Reading the request and the project rules' },
   triage: { phase: 'understand', doing: 'Choosing a route for this change' },
   research: { phase: 'design', doing: 'Researching the open questions' },
-  interview: { phase: 'design', doing: 'Asking about purpose, limits and success', you: 'Answer the questions in the chat.', maybe: true },
+  interview: { phase: 'design', doing: 'Settling purpose, limits and success', you: 'Answer the questions in the chat.', maybe: true },
   spec: { phase: 'design', doing: 'Writing the spec' },
-  'spec-review': { phase: 'design', doing: 'Waiting for your review of the spec', you: 'Read the spec, then answer the question in the chat.' },
+  'spec-review': { phase: 'design', doing: 'Going through the spec and its open decisions', you: 'Read the spec, then answer the question in the chat.' },
   slice: { phase: 'design', doing: 'Splitting the work into tasks', you: 'Approve, merge or split the tasks in the chat.' },
   plan: { phase: 'build', doing: 'Planning the files and connection points', you: 'Check the files and connection points, then answer in the chat.', maybe: true },
   implement: { phase: 'build', doing: 'Writing code, tests first' },
   accept: { phase: 'build', doing: 'Checking each result against the request' },
   verify: { phase: 'check', doing: "Running the project's checks" },
   review: { phase: 'check', doing: 'Reviewing the change' },
-  handoff: { phase: 'deliver', doing: 'Opening the pull request. Then you review and merge it.', you: 'Review and merge the pull request.' },
+  handoff: { phase: 'deliver', doing: 'Opening the pull request', you: 'Review and merge the pull request.' },
 }
 
 const ASK_IN_CHAT = 'Answer the question in the chat.'
@@ -74,16 +72,18 @@ export interface PanePhase {
 export interface PaneModel {
   title: string
   progress: string
-  route: string | null
   card: { kind: 'now' | 'you' | 'idle'; heading: string; body: string; next: string | null }
   phases: PanePhase[]
   choices: string | null
   offRoute: string[]
 }
 
+function phaseOf(id: string): PhaseId {
+  return STAGE_INFO[id]?.phase ?? 'build'
+}
+
 function phaseStatus(steps: PaneStep[]): NodeStatus {
-  const live = steps.find((st) => st.status === 'current' || st.status === 'waiting')
-  if (live) return 'current'
+  if (steps.some((st) => st.status === 'current' || st.status === 'waiting')) return 'current'
   if (steps.every((st) => st.status === 'skipped')) return 'skipped'
   if (steps.every((st) => st.status === 'done' || st.status === 'skipped')) return 'done'
   return 'pending'
@@ -95,44 +95,67 @@ function joinOr(xs: string[]): string {
 
 export function paneModel(graph: Graph, state: StageState, skill: string): PaneModel {
   const routeLabel = graph.routes.find((r) => r.id === state.route)?.label ?? state.route
-  // A stage that ran is drawn even when no route was announced (§9: stages are estimates).
-  const drawn = graph.nodes.filter((n) => (state.route === null ? !n.routes : onRoute(n, state.route)) || n.id === state.stage || state.done.includes(n.id))
-  // A phase the route skips entirely is named once ("Design"), otherwise the skipped stages are listed.
+  const statusOf = (n: GraphNode) => nodeStatus(graph, state, n)
+  // Before a route is chosen only the shared stages are drawn; a stage that ran or runs now always is.
+  const drawn = graph.nodes.filter((n) => {
+    const st = statusOf(n)
+    if (st === 'off-route') return false
+    return state.route !== null || !n.routes || st === 'current' || st === 'waiting' || st === 'done'
+  })
   const offRoute: string[] = []
   if (state.route !== null) {
-    for (const p of PHASES) {
-      const own = graph.nodes.filter((n) => (STAGE_INFO[n.id]?.phase ?? 'build') === p.id)
+    // A phase the route skips entirely is named once ("Design"), otherwise the skipped stages are listed.
+    for (const pid of Object.keys(PHASE_LABEL) as PhaseId[]) {
+      const own = graph.nodes.filter((n) => phaseOf(n.id) === pid)
       const off = own.filter((n) => !drawn.includes(n))
       if (!off.length) continue
-      if (off.length === own.length) offRoute.push(p.label[0] + p.label.slice(1).toLowerCase())
+      if (off.length === own.length) offRoute.push(PHASE_LABEL[pid][0] + PHASE_LABEL[pid].slice(1).toLowerCase())
       else offRoute.push(...off.map((n) => n.label))
     }
   }
   const steps: PaneStep[] = drawn.map((n) => {
-    const status = nodeStatus(graph, state, n)
+    const status = statusOf(n)
     const label = n.label + (n.id === state.stage && state.uncertain ? ' ?' : '') + (n.id === graph.branch_after && routeLabel ? ` → ${routeLabel}` : '')
-    return { id: n.id, label, status, you: Boolean(STAGE_INFO[n.id]?.you), note: status === 'skipped' ? 'skipped' : '' }
+    // "you" is a warning ahead of time, so a finished step no longer carries it.
+    const you = Boolean(STAGE_INFO[n.id]?.you) && status !== 'done' && status !== 'skipped'
+    return { id: n.id, label, status, you, note: status === 'skipped' ? 'skipped' : '' }
   })
-  const phases: PanePhase[] = PHASES.map((p) => {
-    const own = steps.filter((st) => (STAGE_INFO[st.id]?.phase ?? 'build') === p.id)
-    const status = phaseStatus(own)
-    const open = status === 'current' || (state.stage === null && p.id === 'understand')
-    return { id: p.id, label: p.label, status, open, steps: own, summary: own.map((st) => st.label).join(', '), you: !open && own.some((st) => st.you && st.status === 'pending') }
-  }).filter((p) => p.steps.length)
-  const index = drawn.findIndex((n) => n.id === state.stage) + 1
-  const progress = state.stage === null ? '' : routeLabel ? `${routeLabel} · step ${index} of ${drawn.length}` : `Route not chosen yet · step ${index}`
+  // Phases are runs of neighbouring stages in graph order, so an unusual graph still reads top to bottom.
+  const phases: PanePhase[] = []
+  for (const st of steps) {
+    const pid = phaseOf(st.id)
+    const last = phases[phases.length - 1]
+    if (last && last.id === pid) last.steps.push(st)
+    else phases.push({ id: pid, label: PHASE_LABEL[pid], status: 'pending', open: false, steps: [st], summary: '', you: false })
+  }
+  for (const p of phases) {
+    p.status = phaseStatus(p.steps)
+    p.open = p.status === 'current' || (state.stage === null && p === phases[0])
+    p.summary = p.steps.map((st) => st.label).join(', ')
+    p.you = !p.open && p.steps.some((st) => st.you && st.status === 'pending')
+  }
+
   const cur = steps.find((st) => st.id === state.stage)
+  const index = cur ? steps.indexOf(cur) + 1 : 0
+  const triagePassed = state.done.includes('triage') || (state.stage !== null && state.stage !== 'intake' && state.stage !== 'triage')
+  const where = index ? ` · step ${index}` : ''
+  const progress =
+    state.stage === null ? '' : routeLabel ? `${routeLabel}${index ? ` · step ${index} of ${steps.length}` : ''}` : `${triagePassed ? 'Route not announced' : 'Route not chosen yet'}${where}`
   const info = state.stage ? STAGE_INFO[state.stage] : undefined
+  const label = cur?.label.replace(/ → .*$/, '') ?? state.stage ?? ''
   // Before a route is chosen the next stage is not known yet; the choices under triage say what can come.
   const after = cur && state.route !== null ? steps.slice(steps.indexOf(cur) + 1).find((st) => st.status === 'pending') : undefined
   const asks = after?.you ? (STAGE_INFO[after.id]?.maybe ? ' · you may be asked' : ' · you will be asked') : ''
   const next = after ? `Next: ${after.label}${asks}` : null
   let card: PaneModel['card']
-  if (!cur) card = { kind: 'idle', heading: 'Not started', body: `Run /${skill} <task> to start.`, next: null }
-  else if (state.waiting) card = { kind: 'you', heading: `YOUR TURN · ${cur.label}`, body: info?.you && state.stage !== 'handoff' ? info.you : ASK_IN_CHAT, next }
-  else card = { kind: 'now', heading: `Now · ${cur.label}`, body: `${info?.doing ?? 'Working'}${state.actor ? ` (${state.actor})` : ''}`, next }
-  const choices = state.route === null && graph.routes.length ? `Next: ${joinOr(graph.routes.map((r) => r.label))}` : null
-  return { title: `bake · ${state.project} · ${skill}`, progress, route: routeLabel ?? null, card, phases, choices, offRoute }
+  if (state.stage === null) card = { kind: 'idle', heading: 'Not started', body: `Run /${skill} <task> to start.`, next: null }
+  else if (state.waiting) card = { kind: 'you', heading: `YOUR TURN · ${label}`, body: info?.you ?? ASK_IN_CHAT, next }
+  else {
+    const doing = state.stage === 'triage' && routeLabel ? `Route chosen: ${routeLabel}` : (info?.doing ?? 'Working')
+    card = { kind: 'now', heading: `Now · ${label}`, body: `${doing}${state.actor ? ` (${state.actor})` : ''}`, next }
+  }
+  const choices = state.route === null && !triagePassed && graph.routes.length ? `Next: ${joinOr(graph.routes.map((r) => r.label))}` : null
+  return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute }
 }
 
 function esc(s: string): string {
@@ -150,46 +173,11 @@ export interface TermLine {
 
 const TERM_COLOR: Partial<Record<NodeStatus, string>> = { done: 'green', current: 'blue', waiting: 'yellow' }
 
-function row(left: string, right: string, width: number): string {
-  return right ? `${left.padEnd(width)}${right}` : left
-}
-
-export function renderLines(m: PaneModel): TermLine[] {
-  const lines: TermLine[] = []
-  lines.push({ text: m.title, bold: true })
-  if (m.progress) lines.push({ text: m.progress, dim: true })
-  lines.push({ text: '' })
-  const mark = m.card.kind === 'you' ? '⏸' : m.card.kind === 'now' ? '●' : '○'
-  const color = m.card.kind === 'you' ? 'yellow' : m.card.kind === 'now' ? 'blue' : undefined
-  lines.push({ text: `${mark} ${m.card.heading}`, color, bold: true })
-  lines.push({ text: `  ${m.card.body}` })
-  if (m.card.next) lines.push({ text: `  ${m.card.next}`, dim: true })
-  lines.push({ text: '' })
-  for (const p of m.phases) {
-    lines.push({ text: row(`  ${MARK[p.status]} ${p.label}`, p.you ? 'you' : '', 30), color: p.open ? 'blue' : TERM_COLOR[p.status], bold: p.open, dim: !p.open && p.status !== 'done' })
-    if (!p.open) {
-      lines.push({ text: `      ${p.summary}`, dim: true })
-      continue
-    }
-    for (const st of p.steps) {
-      const active = st.status === 'current' || st.status === 'waiting'
-      lines.push({ text: row(`    ${MARK[st.status]} ${st.label}`, st.note || (st.you ? 'you' : ''), 30), color: TERM_COLOR[st.status], bold: active, dim: st.status === 'skipped' || st.status === 'pending' })
-      if (st.id === 'triage' && m.choices) lines.push({ text: `      ${m.choices}`, dim: true })
-    }
-  }
-  if (m.offRoute.length) lines.push({ text: `  Not on this route: ${m.offRoute.join(', ')}`, dim: true })
-  return lines
-}
-
-// Desktop: a vertical stepper. Shapes carry the state as well as colour (done is a check, waiting is a
-// pause sign), and text uses currentColor so it follows the light or dark theme.
-const C = { done: '#2f9e6b', current: '#3b82f6', waiting: '#e09a2b', muted: '#8a919c', line: 'rgba(138,145,156,0.45)' }
-
 function wrap(text: string, chars: number): string[] {
   const out: string[] = []
   let cur = ''
   for (const w of text.split(' ')) {
-    if (cur && (cur + ' ' + w).length > chars) {
+    if (cur && [...(cur + ' ' + w)].length > chars) {
       out.push(cur)
       cur = w
     } else cur = cur ? cur + ' ' + w : w
@@ -198,9 +186,70 @@ function wrap(text: string, chars: number): string[] {
   return out
 }
 
-function marker(st: PaneStep, cx: number, cy: number): string {
+function clip(text: string, chars: number): string {
+  const cs = [...text]
+  return cs.length <= chars ? text : cs.slice(0, Math.max(1, chars - 1)).join('') + '…'
+}
+
+// One logical line, wrapped to the pane width; continuation lines keep the first line's indent.
+function push(lines: TermLine[], cols: number, line: TermLine): void {
+  const indent = /^ */.exec(line.text)![0]
+  const parts = wrap(line.text.slice(indent.length), Math.max(12, cols - indent.length))
+  for (const part of parts) lines.push({ ...line, text: indent + part })
+}
+
+// Left part, then the right column ("you", "skipped") after at least two spaces, or on its own line.
+function row(left: string, right: string, cols: number): string[] {
+  if (!right) return [left]
+  const width = Math.max(30, [...left].length + 2)
+  if (width + right.length <= cols) return [left.padEnd(width) + right]
+  return [clip(left, cols - right.length - 2).padEnd(cols - right.length) + right]
+}
+
+export function renderLines(m: PaneModel, cols = 48): TermLine[] {
+  const lines: TermLine[] = []
+  push(lines, cols, { text: m.title, bold: true })
+  if (m.progress) push(lines, cols, { text: m.progress, dim: true })
+  lines.push({ text: '' })
+  const mark = m.card.kind === 'you' ? '⏸' : m.card.kind === 'now' ? '●' : '○'
+  const color = m.card.kind === 'you' ? 'yellow' : m.card.kind === 'now' ? 'blue' : undefined
+  push(lines, cols, { text: `${mark} ${m.card.heading}`, color, bold: true })
+  push(lines, cols, { text: `  ${m.card.body}` })
+  if (m.card.next) push(lines, cols, { text: `  ${m.card.next}`, dim: true })
+  lines.push({ text: '' })
+  for (const p of m.phases) {
+    const active = p.status === 'current'
+    for (const t of row(`  ${MARK[p.status]} ${p.label}`, p.you ? 'you' : '', cols)) lines.push({ text: t, color: TERM_COLOR[p.status], bold: active, dim: !active && p.status !== 'done' })
+    if (!p.open) {
+      push(lines, cols, { text: `      ${p.summary}`, dim: true })
+      continue
+    }
+    for (const st of p.steps) {
+      const on = st.status === 'current' || st.status === 'waiting'
+      for (const t of row(`    ${MARK[st.status]} ${st.label}`, st.note || (st.you ? 'you' : ''), cols)) {
+        lines.push({ text: t, color: TERM_COLOR[st.status], bold: on, dim: st.status === 'skipped' || st.status === 'pending' })
+      }
+      if (st.id === 'triage' && m.choices) push(lines, cols, { text: `      ${m.choices}`, dim: true })
+    }
+  }
+  if (m.offRoute.length) push(lines, cols, { text: `  Not on this route: ${m.offRoute.join(', ')}`, dim: true })
+  return lines
+}
+
+// Desktop: a vertical stepper. Every text uses currentColor, so it keeps the theme's contrast in light and
+// dark; secondary text is the same colour at lower opacity. Colour marks only the shapes, and each state
+// also has its own shape (check, ring, pause sign, dashed circle) and word.
+const C = { done: '#2f9e6b', current: '#3b82f6', waiting: '#c27803', muted: '#8a919c', line: 'rgba(138,145,156,0.45)' }
+const SOFT = 'fill="currentColor" fill-opacity="0.66"'
+const CHAR = 0.56 // average glyph width as a share of the font size, for wrapping and shortening
+
+function fit(text: string, width: number, size: number): string {
+  return clip(text, Math.floor(width / (size * CHAR)))
+}
+
+function marker(status: NodeStatus, cx: number, cy: number): string {
   const r = 7
-  switch (st.status) {
+  switch (status) {
     case 'done':
       return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.done}"/><path d="M${cx - 3.2} ${cy + 0.2} l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
     case 'current':
@@ -216,49 +265,64 @@ function marker(st: PaneStep, cx: number, cy: number): string {
 
 export function renderSvg(m: PaneModel, width = 360): string {
   const x = 14
+  const inner = width - x * 2
   const parts: string[] = []
+  const text = (tx: number, ty: number, size: number, body: string, extra = '') =>
+    `<text x="${tx}" y="${ty}" font-size="${size}" ${extra.includes('fill-opacity') ? '' : 'fill="currentColor" '}${extra}>${esc(body)}</text>`
   let y = 20
-  parts.push(`<text x="${x}" y="${y}" font-size="13" font-weight="600" fill="currentColor">${esc(m.title)}</text>`)
+  parts.push(text(x, y, 13, fit(m.title, inner, 13), 'font-weight="600"'))
   y += 17
   if (m.progress) {
-    parts.push(`<text x="${x}" y="${y}" font-size="11.5" fill="${C.muted}">${esc(m.progress)}</text>`)
+    parts.push(text(x, y, 11.5, fit(m.progress, inner, 11.5), SOFT))
     y += 14
   } else y -= 4
 
   // The card: what is happening now, or what the person must do.
   const accent = m.card.kind === 'you' ? C.waiting : m.card.kind === 'now' ? C.current : C.muted
-  const cardW = width - x * 2
-  const body = wrap(m.card.body, Math.max(24, Math.floor((cardW - 24) / 6.3)))
-  const nextLines = m.card.next ? wrap(m.card.next, Math.max(24, Math.floor((cardW - 24) / 6.3))) : []
-  const cardH = 30 + body.length * 15 + (nextLines.length ? 6 + nextLines.length * 14 : 0)
-  const tint = m.card.kind === 'you' ? 'rgba(224,154,43,0.16)' : m.card.kind === 'now' ? 'rgba(59,130,246,0.12)' : 'rgba(138,145,156,0.10)'
-  parts.push(`<rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="8" fill="${tint}" stroke="${accent}" stroke-opacity="0.55"/>`)
-  parts.push(`<rect x="${x}" y="${y}" width="4" height="${cardH}" rx="2" fill="${accent}"/>`)
-  parts.push(`<text x="${x + 14}" y="${y + 19}" font-size="12.5" font-weight="700" fill="${m.card.kind === 'you' ? C.waiting : 'currentColor'}">${esc((m.card.kind === 'you' ? '⏸ ' : '') + m.card.heading)}</text>`)
-  body.forEach((l, i) => parts.push(`<text x="${x + 14}" y="${y + 36 + i * 15}" font-size="11.5" fill="currentColor">${esc(l)}</text>`))
-  nextLines.forEach((l, i) => parts.push(`<text x="${x + 14}" y="${y + 42 + body.length * 15 + i * 14}" font-size="11" fill="${C.muted}">${esc(l)}</text>`))
+  const textW = inner - 24
+  const heading = wrap((m.card.kind === 'you' ? '⏸ ' : '') + m.card.heading, Math.floor(textW / (12.5 * CHAR)))
+  const body = wrap(m.card.body, Math.floor(textW / (11.5 * CHAR)))
+  const nextLines = m.card.next ? wrap(m.card.next, Math.floor(textW / (11 * CHAR))) : []
+  const cardH = 14 + heading.length * 16 + body.length * 15 + (nextLines.length ? 6 + nextLines.length * 14 : 0) + 6
+  const tint = m.card.kind === 'you' ? 'rgba(194,120,3,0.14)' : m.card.kind === 'now' ? 'rgba(59,130,246,0.10)' : 'rgba(138,145,156,0.10)'
+  parts.push(`<rect x="${x}" y="${y}" width="${inner}" height="${cardH}" rx="8" fill="${tint}" stroke="${accent}" stroke-opacity="0.6"/>`)
+  parts.push(`<rect x="${x}" y="${y}" width="${m.card.kind === 'you' ? 6 : 4}" height="${cardH}" rx="2" fill="${accent}"/>`)
+  let cy = y + 19
+  for (const l of heading) {
+    parts.push(text(x + 16, cy, 12.5, l, 'font-weight="700"'))
+    cy += 16
+  }
+  for (const l of body) {
+    parts.push(text(x + 16, cy + 1, 11.5, l))
+    cy += 15
+  }
+  cy += 5
+  for (const l of nextLines) {
+    parts.push(text(x + 16, cy + 1, 11, l, SOFT))
+    cy += 14
+  }
   y += cardH + 18
 
   // The stepper: one row per phase, the current phase opened into its steps, one line through every marker.
-  const cx = x + 10
+  const mx = x + 10
+  const pill = 34
   const tops: number[] = []
   const rows: string[] = []
-  const youPill = (cy: number, on: boolean): string => {
+  const youPill = (py: number, on: boolean): string => {
     const c = on ? C.waiting : C.muted
-    return `<rect x="${width - x - 30}" y="${cy - 8}" width="30" height="16" rx="8" fill="${on ? 'rgba(224,154,43,0.18)' : 'none'}" stroke="${c}" stroke-width="1"/><text x="${width - x - 15}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="${c}">you</text>`
+    return `<rect x="${width - x - pill}" y="${py - 8}" width="${pill}" height="16" rx="8" fill="${on ? 'rgba(194,120,3,0.16)' : 'none'}" stroke="${c}" stroke-width="1"/>${text(width - x - pill / 2, py + 3.5, 10, 'you', `text-anchor="middle"${on ? ' font-weight="700"' : ''}`)}`
   }
   for (const p of m.phases) {
-    const cy = y + 8
-    tops.push(cy)
-    const headColor = p.open ? 'currentColor' : C.muted
-    rows.push(`<g data-phase="${esc(p.id)}">${marker({ id: p.id, label: p.label, status: p.status, you: false, note: '' }, cx, cy)}`)
-    rows.push(`<text x="${cx + 16}" y="${cy + 4}" font-size="11" font-weight="700" letter-spacing="0.8" fill="${headColor}">${esc(p.label)}</text>`)
-    if (p.you) rows.push(youPill(cy, false))
+    const py = y + 8
+    tops.push(py)
+    const head = p.status === 'current' ? 'font-weight="700" letter-spacing="0.8"' : `font-weight="700" letter-spacing="0.8" ${SOFT}`
+    rows.push(`<g data-phase="${esc(p.id)}">${marker(p.status, mx, py)}${text(mx + 16, py + 4, 11, p.label, head)}`)
+    if (p.you) rows.push(youPill(py, false))
     rows.push('</g>')
     y += 24
     if (!p.open) {
-      for (const l of wrap(p.summary, Math.floor((width - cx - 30) / 6.2))) {
-        rows.push(`<text x="${cx + 16}" y="${y}" font-size="11.5" fill="${C.muted}">${esc(l)}</text>`)
+      for (const l of wrap(p.summary, Math.floor((width - mx - 16 - x) / (11.5 * CHAR)))) {
+        rows.push(text(mx + 16, y, 11.5, l, SOFT))
         y += 15
       }
       y += 8
@@ -266,17 +330,19 @@ export function renderSvg(m: PaneModel, width = 360): string {
     }
     for (const st of p.steps) {
       const sy = y + 6
-      const active = st.status === 'current' || st.status === 'waiting'
-      const color = st.status === 'skipped' || st.status === 'pending' ? C.muted : st.status === 'waiting' ? C.waiting : 'currentColor'
-      rows.push(`<g data-step="${esc(st.id)}">${marker(st, cx + 22, sy)}`)
-      rows.push(`<text x="${cx + 38}" y="${sy + 4}" font-size="12.5" fill="${color}"${active ? ' font-weight="700"' : ''}>${esc(st.label)}</text>`)
-      if (st.note) rows.push(`<text x="${width - x}" y="${sy + 4}" font-size="11" text-anchor="end" fill="${C.muted}">${esc(st.note)}</text>`)
+      const on = st.status === 'current' || st.status === 'waiting'
+      const right = st.note ? st.note.length * 11 * CHAR + 8 : st.you ? pill + 8 : 0
+      const lx = mx + 38
+      const label = fit(st.label, width - x - lx - right, 12.5)
+      rows.push(`<g data-step="${esc(st.id)}">${marker(st.status, mx + 22, sy)}`)
+      rows.push(text(lx, sy + 4, 12.5, label, on ? 'font-weight="700"' : st.status === 'skipped' || st.status === 'pending' ? SOFT : ''))
+      if (st.note) rows.push(text(width - x, sy + 4, 11, st.note, `text-anchor="end" ${SOFT}`))
       else if (st.you) rows.push(youPill(sy, st.status === 'waiting'))
       rows.push('</g>')
       y += 24
       if (st.id === 'triage' && m.choices) {
-        for (const l of wrap(m.choices, Math.floor((width - cx - 38 - x) / 5.9))) {
-          rows.push(`<text x="${cx + 38}" y="${y}" font-size="11" fill="${C.muted}">${esc(l)}</text>`)
+        for (const l of wrap(m.choices, Math.floor((width - lx - x) / (11 * CHAR)))) {
+          rows.push(text(lx, y, 11, l, SOFT))
           y += 15
         }
         y += 1
@@ -284,11 +350,11 @@ export function renderSvg(m: PaneModel, width = 360): string {
     }
     y += 6
   }
-  if (tops.length > 1) parts.push(`<line x1="${cx}" y1="${tops[0]}" x2="${cx}" y2="${tops[tops.length - 1]}" stroke="${C.line}" stroke-width="1.5"/>`)
+  if (tops.length > 1) parts.push(`<line x1="${mx}" y1="${tops[0]}" x2="${mx}" y2="${tops[tops.length - 1]}" stroke="${C.line}" stroke-width="1.5"/>`)
   parts.push(...rows)
   if (m.offRoute.length) {
-    for (const l of wrap(`Not on this route: ${m.offRoute.join(', ')}`, Math.floor((width - x * 2) / 6))) {
-      parts.push(`<text x="${x}" y="${y + 4}" font-size="11" fill="${C.muted}">${esc(l)}</text>`)
+    for (const l of wrap(`Not on this route: ${m.offRoute.join(', ')}`, Math.floor(inner / (11 * CHAR)))) {
+      parts.push(text(x, y + 4, 11, l, SOFT))
       y += 15
     }
   }

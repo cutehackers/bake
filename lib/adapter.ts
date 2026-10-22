@@ -190,10 +190,12 @@ const AGENT = (name: string): string => `^(?:[\\w-]+:)?${name}$`
 // quoted argument such as a question never matches.
 const BAKE_CMD = '^\\s*(?:node\\s+\\S*/)?(?:\\S*/)?bake(?:\\.ts)?\\s+'
 
-// Unattended questions (D26) wait the same way for every skill.
+// Waits that are the same for every skill: unattended questions (D26), and the merge once a pull request
+// opened (stage.ts postInput sets _pr_opened).
 export const ASK_RULES: StageRule[] = [
   { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}ask(?:\\s|$)`, wait: 'start' },
   { on: 'prompt', match: '^Answer to your question', wait: 'end' },
+  { on: 'post', tool: 'Bash', field: '_pr_opened', match: '.', stage: 'handoff', wait: 'start' },
 ]
 
 // The /bake skill announces each stage with `bake stage <id>`, so the map is exact.

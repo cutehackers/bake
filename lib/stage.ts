@@ -104,6 +104,19 @@ function sameState(a: StageState, b: StageState): boolean {
   )
 }
 
+// A pull request opened when `gh pr create` or `bake handoff` printed its URL. The result is read after the
+// call, so a failed push or a URL from another command (gh pr view) is not an opening.
+const PR_COMMAND = /(?:^|[\s;&|(])(?:gh\s+pr\s+create|(?:\S*\/)?bake(?:\.ts)?\s+handoff)(?:\s|$)/
+const PR_URL = /https?:\/\/[^\s"'\\]+\/pull\/\d+/
+
+export function postInput(input: Record<string, unknown>, response: unknown): Record<string, unknown> {
+  const command = typeof input.command === 'string' ? input.command : ''
+  if (!PR_COMMAND.test(command)) return input
+  const text = typeof response === 'string' ? response : JSON.stringify(response ?? '')
+  const url = PR_URL.exec(text)?.[0]
+  return url ? { ...input, _pr_opened: url } : input
+}
+
 // Applies one event. Returns the same state object when nothing changed. A Bash command chained with
 // &&, ; or | is applied part by part, in order: `... && bake stage triage && bake route direct` announces both.
 export function detect(adapter: Adapter, state: StageState, ev: BakeEvent, now: number): DetectResult {

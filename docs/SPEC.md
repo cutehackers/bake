@@ -226,6 +226,14 @@ pane은 사람이 세 가지를 바로 알 수 있게 그린다: 지금 무슨 �
   adapter `graph`의 것을 쓴다.
 - **고른 경로가 지나지 않는 단계는 그리지 않는다.** 목록 아래 한 줄로 "Not on this route: Research"처럼 적는다. 경로를 고르기 전에는
   모든 경로가 지나는 단계만 그리고, triage 아래에 고를 수 있는 경로 이름을 적는다.
+- 카드 아래에 다음 단계를 흐리게 쓴다(`Next: Task breakdown · you will be asked`, 조건부로 묻는 interview·plan은 `may be asked`).
+  경로를 고르기 전에는 다음 단계를 쓰지 않는다.
+- `gh pr create`나 `bake handoff`의 출력에 PR 주소가 있으면 handoff가 `YOUR TURN`이 된다(할 일: review and merge). 출력은 도구 호출이
+  끝난 뒤에 읽으므로 push가 실패했거나 다른 명령(`gh pr view`)이 찍은 주소는 세지 않는다. 이 규칙은 모든 adapter에 붙는다.
+- 지금 단계나 이미 지난 단계는 경로 밖이어도 그린다. 앞 단계로 돌아가면(재작업) 그 뒤 단계는 다시 `○`가 된다. 묶음은 graph 순서에서
+  이웃한 단계끼리 만든다(드문 순서의 graph도 위에서 아래로 읽힌다). 묶음 전체가 경로 밖이면 "Not on this route: Design"처럼 묶음 이름만 쓴다.
+- 글자는 테마 색(`currentColor`)과 그 흐린 색만 쓰고, 상태 색은 도형에만 쓴다(밝은 테마의 대비). 터미널은 pane 폭에 맞춰 줄을 바꾸고,
+  Svg는 긴 이름과 라벨을 `…`로 줄인다.
 - 단계가 추정이면(§9) 지금 단계 라벨에 `?`를 붙인다. 아직 workflow가 시작되지 않았으면 시작하는 방법(`/bake` 또는 adapter의 스킬)을 쓴다.
 - 근거: 세로 목록, 상태마다 모양과 글자, 6줄 안팎, 고르지 않은 경로 숨김, gate는 할 일을 쓰는 별도 상태, 강조는 내 차례에만, 진행은
   개수로 [외부: Carbon progress indicator, Atlassian progress tracker, WCAG 1.4.1, NN/g visibility of system status, GitLab manual

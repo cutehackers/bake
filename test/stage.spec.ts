@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { detect, fieldValue, isSubagentCall } from '../lib/stage.ts'
-import { builtinAdapter, BAKE_STAGE_MAP } from '../lib/adapter.ts'
+import { builtinAdapter, BAKE_STAGE_MAP, effectiveAdapter } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
@@ -176,4 +176,21 @@ test('a chained Bash command applies every announcement in it, in order (real De
   // Text inside quotes or a heredoc is not a command.
   const q = run(a, [{ kind: 'prompt', text: '/bake x' }, pre('Bash', { command: 'echo "&& bake route research-first"' })])
   assert.equal(q.route, null)
+})
+
+test('발견5: when gh pr create or bake handoff prints a pull request URL, handoff waits on the person to merge', async () => {
+  const { postInput } = await import('../lib/stage.ts')
+  const a = builtinAdapter('x')
+  const base = [{ kind: 'prompt', text: '/bake x' } as BakeEvent, pre('Bash', { command: 'bake stage handoff' })]
+  const opened = { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'bake handoff --title t' }, 'pushed\nhttps://github.com/acme/tool/pull/12\n') } as BakeEvent
+  const s = run(a, [...base, opened])
+  assert.equal(s.stage, 'handoff')
+  assert.equal(s.waiting, true)
+  // A failed handoff prints no URL; a PR URL from another command (gh pr view) is not an opening.
+  assert.equal(run(a, [...base, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'bake handoff --title t' }, 'push failed') } as BakeEvent]).waiting, false)
+  assert.equal(run(a, [...base, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'gh pr view 12' }, 'https://github.com/acme/tool/pull/12') } as BakeEvent]).waiting, false)
+  // Team workflows open the PR themselves; the rule applies to every adapter.
+  const t = run(effectiveAdapter(ship, 'team-app'), [{ kind: 'prompt', text: '/ship x' }, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'gh pr create --fill' }, 'https://github.com/acme/team-app/pull/9') } as BakeEvent])
+  assert.equal(t.stage, 'handoff')
+  assert.equal(t.waiting, true)
 })

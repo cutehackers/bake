@@ -7,7 +7,7 @@
 // and state/ across projects and redraws only when one changed (D27).
 // Desktop and VS Code draw an Svg; the terminal draws Box/Text lines (F1).
 
-import { detect } from '../lib/stage.ts'
+import { detect, postInput } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
 import { paneModel, renderFloorLines, renderFloorSvg, renderLines, renderSvg } from '../lib/render.ts'
 import type { FloorItem, FloorModel, FloorTask, TermLine } from '../lib/render.ts'
@@ -245,10 +245,11 @@ export function register(on: any): void {
     if (e.agentId) return next(e)
     const input = toolInput(e)
     await apply($, { kind: 'tool', phase: 'pre', tool: String(e.tool), input })
-    if (e.tool !== 'AskUserQuestion') return next(e)
-    // Spike S2: the hook's next(e) returns when the person has answered.
+    if (e.tool !== 'AskUserQuestion' && e.tool !== 'Bash') return next(e)
+    // Spike S2: next(e) returns when the person has answered. For Bash the result can show that a pull
+    // request opened (stage.ts postInput).
     const result = await next(e)
-    await apply($, { kind: 'tool', phase: 'post', tool: 'AskUserQuestion', input })
+    await apply($, { kind: 'tool', phase: 'post', tool: String(e.tool), input: e.tool === 'Bash' ? postInput(input, result) : input })
     return result
   }).catch(passOn)
 
@@ -280,7 +281,8 @@ export function register(on: any): void {
     if (!adapter) return Text({ children: ['bake: no project yet'] })
     const model = paneModel(adapter.graph, state, skillName)
     await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: state.project, stage: state.stage, waiting: state.waiting, route: state.route })
-    if (drawSvg) return Svg({ source: renderSvg(model, width), alt: renderLines(model).map((l) => l.text).join('\n') })
-    return linesTree(Box, Text, renderLines(model))
+    const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)
+    if (drawSvg) return Svg({ source: renderSvg(model, width), alt: renderLines(model, cols).map((l) => l.text).join('\n') })
+    return linesTree(Box, Text, renderLines(model, cols))
   })
 }

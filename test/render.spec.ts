@@ -6,7 +6,7 @@ import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
-const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill)).map((l) => l.text).join('\n')
+const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
 
 test('node statuses: done, current, waiting, skipped (on route, passed), pending, off-route', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
@@ -47,7 +47,7 @@ test('SPEC §4.6 example: a YOUR TURN card, step count on the route, phases, you
 
 test('while an agent works the card says what is happening and who does it; colour is never the only signal', () => {
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'], actor: 'implementer' })
-  const lines = renderLines(paneModel(BAKE_GRAPH, s, 'bake'))
+  const lines = renderLines(paneModel(BAKE_GRAPH, s, 'bake'), 80)
   const t = lines.map((l) => l.text).join('\n')
   assert.match(t, /Direct · step 4 of 8/)
   assert.match(t, /● Now · Implementation/)
@@ -93,9 +93,10 @@ test('not started: says how to start', () => {
   assert.match(t, /Run \/ship <task> to start\./)
 })
 
-test('handoff: the card names the merge as the person\'s step', () => {
+test('handoff before the pull request opens: the agent opens it, the merge is marked as yours', () => {
   const t = text(state({ stage: 'handoff', route: 'direct', done: ['intake', 'triage', 'implement', 'accept', 'verify', 'review'] }))
-  assert.match(t, /Opening the pull request\. Then you review and merge it\./)
+  assert.match(t, /● Now · Handoff\n {2}Opening the pull request$/m)
+  assert.match(t, /● Handoff +you$/m)
 })
 
 test('svg: same content, escaped labels, a card and one marker per step', () => {
@@ -134,4 +135,80 @@ test('floor lists tasks and blocking items first', () => {
   assert.match(txt, /1 blocking, 1 other/)
   assert.ok(txt.indexOf('Approve spec?') < txt.indexOf('PR ready'))
   assert.match(renderFloorSvg(f), /Approve spec\?/)
+})
+
+// Independent review of e42e6fd (발견1–14).
+const lineSet = (s: StageState, cols = 48, skill = 'bake') => renderLines(paneModel(BAKE_GRAPH, s, skill), cols)
+
+test('발견1: terminal lines wrap to the pane width with a hanging indent; the action text is never cut', () => {
+  const lines = lineSet(state({ stage: 'plan', route: 'direct', done: ['intake', 'triage'], waiting: true }), 40)
+  assert.ok(lines.every((l) => [...l.text].length <= 40), lines.map((l) => l.text).join('\n'))
+  const t = lines.map((l) => l.text).join('\n')
+  assert.match(t, /Check the files and connection points,\n {2}then answer in the chat\./)
+})
+
+test('발견2: text that carries state uses the theme colour; colour only marks shapes', () => {
+  const svg = renderSvg(paneModel(BAKE_GRAPH, state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true }), 'bake'), 360)
+  for (const m of svg.matchAll(/<text [^>]*fill="([^"]+)"/g)) assert.equal(m[1], 'currentColor', m[0])
+})
+
+test('발견3: a gate stage that is not waiting does not say it waits for the person', () => {
+  const t = text(state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'] }))
+  assert.doesNotMatch(t, /Waiting for your/)
+  assert.match(t, /● Now · Spec review/)
+})
+
+test('발견4: a stage that ran or runs now is drawn with its mark even off the chosen route', () => {
+  const t = text(state({ stage: 'research', route: 'direct', done: ['intake', 'triage'] }))
+  assert.match(t, /^  ● DESIGN$/m)
+  assert.match(t, /^ {4}● Research$/m)
+  const u = text(state({ stage: 'spec', route: 'design-first', done: ['intake', 'triage', 'research'] }))
+  assert.match(u, /^ {4}✓ Research$/m)
+})
+
+test('발见5: after the pull request opens, handoff is the person\'s turn: review and merge', () => {
+  const t = text(state({ stage: 'handoff', route: 'direct', done: ['intake', 'triage', 'implement', 'accept', 'verify', 'review'], waiting: true }))
+  assert.match(t, /⏸ YOUR TURN · Handoff/)
+  assert.match(t, /Review and merge the pull request\./)
+})
+
+test('발견6: a stage missing from the adapter graph is still the current stage', () => {
+  const g = { ...BAKE_GRAPH, nodes: BAKE_GRAPH.nodes.filter((n) => n.id !== 'review') }
+  const t = renderLines(paneModel(g, state({ stage: 'review', route: 'direct', done: ['intake', 'triage'] }), 'bake')).map((l) => l.text).join('\n')
+  assert.match(t, /● Now · review/)
+  assert.doesNotMatch(t, /Not started|step 0/)
+})
+
+test('발견7: going back to an earlier stage shows the later ones as to do again', () => {
+  const t = text(state({ stage: 'implement', route: 'direct', done: ['intake', 'triage', 'plan', 'implement', 'accept', 'verify', 'review'] }))
+  assert.match(t, /^ {4}○ Acceptance$/m)
+  assert.match(t, /^  ○ CHECK$/m)
+  assert.match(t, /Next: Acceptance$/m)
+})
+
+test('발견8: long names and labels are shortened to fit, never drawn past the edge', () => {
+  const g = { ...BAKE_GRAPH, nodes: BAKE_GRAPH.nodes.map((n) => (n.id === 'slice' ? { ...n, label: 'Task breakdown and approval by owner' } : n)) }
+  const s = { ...state({ stage: 'slice', route: 'design-first', done: ['intake', 'triage', 'spec', 'spec-review'], waiting: true }), project: 'payments-platform-backend' }
+  const svg = renderSvg(paneModel(g, s, 'bake'), 260)
+  for (const m of svg.matchAll(/<text x="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/g)) {
+    const [x, size, body] = [Number(m[1]), Number(m[2]), m[3].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')]
+    if (/text-anchor="(end|middle)"/.test(m[0])) continue
+    assert.ok(x + body.length * size * 0.56 <= 260, `${body} at x=${x} runs past 260`)
+  }
+  assert.match(svg, /…/)
+})
+
+test('발견9–14: route not announced, triage after the route, you on finished steps, a gap before the right column, graph order, idle colour', () => {
+  assert.match(text(state({ stage: 'plan', done: ['intake', 'triage'], waiting: true })), /Route not announced · step 3/)
+  assert.match(text(state({ stage: 'triage', route: 'direct', done: ['intake'] })), /Route chosen: Direct/)
+  assert.match(text(state({ stage: 'implement', route: 'direct', done: ['intake', 'triage', 'plan'] })), /^ {4}✓ Plan$/m)
+  const g = { ...BAKE_GRAPH, nodes: BAKE_GRAPH.nodes.map((n) => (n.id === 'slice' ? { ...n, label: 'Task breakdown approval here' } : n)) }
+  const long = renderLines(paneModel(g, state({ stage: 'spec', route: 'design-first', done: ['intake', 'triage'] }), 'bake'), 80).map((l) => l.text)
+  assert.ok(long.some((l) => /Task breakdown approval here {2,}you$/.test(l)), long.join('\n'))
+  const odd = { ...BAKE_GRAPH, nodes: ['intake', 'triage', 'implement', 'verify', 'accept', 'handoff'].map((id) => BAKE_GRAPH.nodes.find((n) => n.id === id)!) }
+  const o = renderLines(paneModel(odd, state({ stage: 'accept', route: 'direct', done: ['intake', 'triage', 'implement', 'verify'] }), 'bake')).map((l) => l.text).join('\n')
+  // Phases follow the graph: a graph that checks between two build stages shows BUILD, CHECK, BUILD.
+  assert.ok(o.indexOf('BUILD') < o.indexOf('CHECK') && o.indexOf('CHECK') < o.lastIndexOf('BUILD'), o)
+  const idle = renderLines(paneModel(BAKE_GRAPH, state({}), 'bake'))
+  assert.equal(idle.find((l) => l.text.includes('UNDERSTAND'))!.color, undefined)
 })
