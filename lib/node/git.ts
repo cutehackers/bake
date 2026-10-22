@@ -48,6 +48,23 @@ export function currentBranch(cwd: string): string | null {
   return git(cwd, 'branch', '--show-current') || null
 }
 
+// Changed and untracked paths, from NUL-separated porcelain output (no trimming of the status columns).
+export function changedFiles(cwd: string): string[] {
+  const r = run('git', ['status', '--porcelain', '-z', '--untracked-files=all'], { cwd })
+  if (r.code !== 0) return []
+  const out: string[] = []
+  const parts = r.stdout.split('\0')
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]
+    if (entry.length < 4) continue
+    const xy = entry.slice(0, 2)
+    out.push(entry.slice(3))
+    // A rename or copy carries the source path in the next field.
+    if (xy[0] === 'R' || xy[0] === 'C') i++
+  }
+  return out
+}
+
 export function isClean(cwd: string): boolean {
   const s = git(cwd, 'status', '--porcelain')
   return s !== null && s === ''

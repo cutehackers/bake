@@ -1,0 +1,172 @@
+// Retro, gates, cases and improve commit to the bake repo, so they run in a throwaway clone.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+
+const ROOT = path.resolve(import.meta.dirname, '..')
+
+function clone() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-retro-'))
+  const bake = path.join(dir, 'bake')
+  // Include uncommitted work: copy the tree, then make it a repo.
+  fs.cpSync(ROOT, bake, { recursive: true, filter: (src) => !src.includes(`${path.sep}node_modules`) && !src.endsWith(`${path.sep}.git`) && !src.includes(`${path.sep}.git${path.sep}`) })
+  const g = (cwd: string, ...a: string[]) => spawnSync('git', a, { cwd, encoding: 'utf8' })
+  g(bake, 'init', '-q', '-b', 'main')
+  g(bake, 'config', 'user.email', 't@t')
+  g(bake, 'config', 'user.name', 't')
+  g(bake, 'add', '.')
+  g(bake, 'commit', '-qm', 'base')
+  const home = path.join(dir, 'home')
+  const repo = path.join(dir, 'app')
+  fs.mkdirSync(repo)
+  g(repo, 'init', '-q', '-b', 'main')
+  g(repo, 'config', 'user.email', 't@t')
+  g(repo, 'config', 'user.name', 't')
+  const bare = path.join(dir, 'app.git')
+  spawnSync('git', ['init', '-q', '--bare', bare])
+  g(repo, 'remote', 'add', 'origin', bare)
+  fs.mkdirSync(path.join(repo, 'docs'))
+  fs.writeFileSync(path.join(repo, 'docs', 'STANDARDS.md'), '# Naming\n\nEnum suffix: Kind, Type, or Reason.\n')
+  fs.writeFileSync(path.join(repo, 'lib.txt'), 'x\n')
+  g(repo, 'add', '.')
+  g(repo, 'commit', '-qm', 'init')
+  g(repo, 'push', '-q', 'origin', 'main')
+  fs.writeFileSync(
+    path.join(bake, 'adapters', 'app.json'),
+    JSON.stringify({ project: 'app', match: { remote: bare }, status: 'approved', stage_map: [], graph: { nodes: [{ id: 'intake', label: 'Intake' }], routes: [] }, git: { base: 'main', allowed_remotes: ['origin'], sensitive_paths: [] }, project_layer: { proposal_paths: ['docs/STANDARDS.md'] } }, null, 2),
+  )
+  g(bake, 'add', '.')
+  g(bake, 'commit', '-qm', 'adapter')
+  const env = { ...process.env, BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_ADAPTERS_DIR: '' }
+  delete (env as Record<string, string | undefined>).BAKE_ADAPTERS_DIR
+  const run = (args: string[], input?: string) => spawnSync('node', [path.join(bake, 'bin', 'bake.ts'), ...args], { cwd: repo, input, encoding: 'utf8', env })
+  return { dir, bake, home, repo, bare, g, run }
+}
+
+function note(c: ReturnType<typeof clone>, over: Record<string, unknown>) {
+  const r = c.run(['note', '--json', '-'], JSON.stringify({ target: 'implementer', stage: 'implement', severity: 'major', produced: 'named an enum FooKind', corrected_to: 'enum suffix is Type, never Kind', reason: 'Kind 금지', ...over }))
+  assert.equal(r.status, 0, r.stderr)
+  return /recorded (\S+)/.exec(r.stdout)![1]
+}
+
+test('A5/A8: nominated single correction is proposed; unnominated single non-blocker is rejected; personal apply commits and promotes', () => {
+  const c = clone()
+  const id = note(c, { slug: 'enum kind', basis: `docs/STANDARDS.md at ${c.g(c.repo, 'rev-parse', '--short', 'HEAD').stdout.trim()}` })
+  const prep = c.run(['retro', 'prepare', '--nominate', id])
+  assert.equal(prep.status, 0, prep.stderr)
+  const packet = JSON.parse(prep.stdout)
+  assert.deepEqual(packet.nominated, [id])
+  assert.equal(packet.open_corrections.length, 1)
+  // A8: without the nomination the same proposal is rejected.
+  const proposals = [
+    { id: 'lint', correction_ids: [id], layer: 'project', rung: 'rule', target_path: 'docs/STANDARDS.md', summary: 'enum suffix Type only', change: 'Kind and Reason are no longer allowed' },
+    { id: 'prompt', correction_ids: [id], layer: 'personal', rung: 'prompt', target_path: 'agents/bake-implementer.md', summary: 'name enums by the project rule', change: 'read the naming section before naming an enum' },
+  ]
+  fs.writeFileSync(path.join(c.dir, 'obs.json'), JSON.stringify(proposals))
+  const v = JSON.parse(c.run(['retro', 'validate', '--file', path.join(c.dir, 'obs.json')]).stdout)
+  assert.deepEqual(v.accepted.map((p: { id: string }) => p.id), ['lint', 'prompt'])
+  c.run(['retro', 'prepare'])
+  const v2 = JSON.parse(c.run(['retro', 'validate', '--file', path.join(c.dir, 'obs.json')]).stdout)
+  assert.equal(v2.accepted.length, 0)
+  assert.match(v2.rejected[0].reason, /D9/)
+  // Personal layer: edit the target, then apply commits and promotes.
+  c.run(['retro', 'prepare', '--nominate', id])
+  c.run(['retro', 'validate', '--file', path.join(c.dir, 'obs.json')])
+  fs.appendFileSync(path.join(c.bake, 'agents', 'bake-implementer.md'), '\nBefore naming an enum, read the naming section of the project standards.\n')
+  const cs = c.run(['case', 'new', id, '--prompt', 'Add an enum for payment states.'])
+  assert.equal(cs.status, 0, cs.stderr)
+  assert.ok(fs.existsSync(path.join(c.bake, 'evals', id, 'graders', 'rule.md')))
+  const ho = c.run(['case', 'new', id, '--holdout', '--prompt', 'Model the order lifecycle as an enum.'])
+  assert.equal(ho.status, 0, ho.stderr)
+  assert.ok(fs.readFileSync(path.join(c.home, 'app', 'holdout', id, 'prompt.md'), 'utf8').includes('plugins:'))
+  const ap = c.run(['retro', 'apply', '--proposal', 'prompt'])
+  assert.equal(ap.status, 0, ap.stderr)
+  assert.match(c.g(c.bake, 'log', '-1', '--format=%B').stdout, new RegExp(`Corrections: ${id}`))
+  const corr = fs.readFileSync(path.join(c.home, 'app', 'corrections', `${id}.md`), 'utf8')
+  assert.match(corr, /status: promoted/)
+  assert.match(corr, /promoted_to: agents\/bake-implementer.md@/)
+})
+
+test('project layer: propose-start makes a project worktree; finish refuses files outside proposal_paths and pushes the branch', () => {
+  const c = clone()
+  const a = note(c, { slug: 'kind one' })
+  const b = note(c, { slug: 'kind two', produced: 'named StatusKind' })
+  c.run(['retro', 'prepare'])
+  fs.writeFileSync(path.join(c.dir, 'obs.json'), JSON.stringify([{ id: 'std', correction_ids: [a, b], layer: 'project', rung: 'rule', target_path: 'docs/STANDARDS.md', summary: 'enum suffix Type only', change: 'drop Kind and Reason' }]))
+  c.run(['retro', 'validate', '--file', path.join(c.dir, 'obs.json')])
+  const start = c.run(['retro', 'propose-start', '--proposal', 'std'])
+  assert.equal(start.status, 0, start.stderr)
+  const wt = start.stdout.trim()
+  assert.ok(!wt.startsWith(c.home))
+  fs.writeFileSync(path.join(wt, 'lib.txt'), 'changed\n')
+  const bad = c.run(['retro', 'propose-finish', '--proposal', 'std'])
+  assert.notEqual(bad.status, 0)
+  assert.match(bad.stderr, /outside project_layer.proposal_paths/)
+  spawnSync('git', ['checkout', '--', 'lib.txt'], { cwd: wt })
+  fs.writeFileSync(path.join(wt, 'docs', 'STANDARDS.md'), '# Naming\n\nEnum suffix: Type.\n')
+  const fin = c.run(['retro', 'propose-finish', '--proposal', 'std', '--title', 'docs: enum suffix is Type'])
+  // No GitHub here: the push lands, gh pr create --draft fails.
+  assert.equal(spawnSync('git', ['--git-dir', c.bare, 'branch', '--list', 'bake/proposal-std'], { encoding: 'utf8' }).stdout.trim(), 'bake/proposal-std')
+  assert.match(fin.stderr + fin.stdout, /gh pr create --draft failed|https?:\/\//)
+  // Nothing of the project was written into the bake repo.
+  assert.equal(c.g(c.bake, 'status', '--porcelain').stdout.trim(), '')
+})
+
+test('basis changed since the promotion -> review_again (§8)', () => {
+  const c = clone()
+  const sha = c.g(c.repo, 'rev-parse', '--short', 'HEAD').stdout.trim()
+  const id = note(c, { slug: 'basis', basis: `docs/STANDARDS.md §Naming at ${sha}` })
+  const file = path.join(c.home, 'app', 'corrections', `${id}.md`)
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('status: open', 'status: promoted'))
+  fs.writeFileSync(path.join(c.repo, 'docs', 'STANDARDS.md'), '# Naming\n\nchanged by the team\n')
+  c.g(c.repo, 'commit', '-qam', 'team changes naming')
+  const packet = JSON.parse(c.run(['retro', 'prepare']).stdout)
+  assert.deepEqual(packet.review_again.map((x: { id: string }) => x.id), [id])
+})
+
+test('gates: accept writes auto_approve and commits; floor kinds refused; check prints auto', () => {
+  const c = clone()
+  assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'ask')
+  assert.equal(c.run(['gates', 'accept', 'slice']).status, 0)
+  assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'auto')
+  assert.equal(c.run(['gates', 'check', 'spec-review', '--boundary']).stdout.trim(), 'ask')
+  assert.notEqual(c.run(['gates', 'accept', 'push-gate']).status, 0)
+  assert.match(c.g(c.bake, 'log', '-1', '--format=%s').stdout, /auto-approve slice/)
+  c.run(['gates', 'revert', 'slice'])
+  assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'ask')
+})
+
+test('improve: a candidate naming a project is refused; accept commits; rollback reverts', () => {
+  const c = clone()
+  for (let i = 0; i < 3; i++) note(c, { slug: `impl ${i}`, stage: 'implement' })
+  fs.appendFileSync(path.join(c.home, 'app', 'runs.jsonl'), JSON.stringify({ at: Date.now(), project: 'app', session_id: 's', agent_type: 'bake:bake-implementer', agent_id: 'a' }) + '\n')
+  const sig = JSON.parse(c.run(['improve', 'signals']).stdout)
+  assert.ok(sig.hypotheses.some((h: { id: string }) => h.id === 'stage-implement'))
+  const cur = fs.readFileSync(path.join(c.bake, 'agents', 'bake-implementer.md'), 'utf8')
+  fs.writeFileSync(path.join(c.dir, 'bad.json'), JSON.stringify({ new_content: cur + '\nIn the app project, ...\n', rationale: 'x' }))
+  const bad = c.run(['improve', 'propose', '--hypothesis', 'stage-implement', '--from-file', path.join(c.dir, 'bad.json')])
+  assert.notEqual(bad.status, 0)
+  assert.match(bad.stderr, /names "app"/)
+  fs.writeFileSync(path.join(c.dir, 'good.json'), JSON.stringify({ new_content: cur + '\nRun the focused checks before you reply.\n', rationale: 'first verify fails' }))
+  const prop = c.run(['improve', 'propose', '--hypothesis', 'stage-implement', '--from-file', path.join(c.dir, 'good.json')])
+  assert.equal(prop.status, 0, prop.stderr)
+  const cid = /candidate (\S+)/.exec(prop.stdout)![1]
+  assert.notEqual(c.run(['improve', 'accept', cid]).status, 0)
+  assert.equal(c.run(['improve', 'accept', cid, '--force']).status, 0)
+  assert.match(fs.readFileSync(path.join(c.bake, 'agents', 'bake-implementer.md'), 'utf8'), /focused checks before you reply/)
+  assert.equal(c.run(['improve', 'rollback', cid]).status, 0)
+  assert.ok(!fs.readFileSync(path.join(c.bake, 'agents', 'bake-implementer.md'), 'utf8').includes('focused checks before you reply.'))
+})
+
+test('A7: check-core fails when core names a project', () => {
+  const c = clone()
+  assert.equal(c.run(['check-core']).status, 0)
+  fs.appendFileSync(path.join(c.bake, 'skills', 'bake', 'SKILL.md'), '\nFor app, also run x.\n')
+  const r = c.run(['check-core'])
+  assert.equal(r.status, 1)
+  assert.match(r.stdout, /skills\/bake\/SKILL.md:\d+: names "app"/)
+})

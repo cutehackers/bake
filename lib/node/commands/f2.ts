@@ -8,7 +8,7 @@ import { adaptersDir, resolveProject, resolveProjectByKey, rememberProject } fro
 import type { Project } from '../project.ts'
 import { ensureDir, readJson, writeJsonAtomic } from '../fsx.ts'
 import { loadCorrections, updateCorrection, writeCorrection } from '../corrections.ts'
-import { defaultBranch, git, headSha, isClean, run } from '../git.ts'
+import { changedFiles, defaultBranch, git, headSha, run } from '../git.ts'
 import { createWorktree } from '../worktree.ts'
 import { validateAdapter, normalizeRemote, BAKE_GRAPH } from '../../adapter.ts'
 import type { Adapter, Correction } from '../../types.ts'
@@ -243,7 +243,7 @@ export function retro(a: Args): number {
     // Personal layer: the skill already edited target_path in the bake repo after the person approved (D10).
     const pr = findProposal(a, p)
     if (pr.layer !== 'personal') throw new CliError('apply is for personal-layer proposals; use propose-start/propose-finish')
-    const changed = (git(BAKE_ROOT, 'status', '--porcelain') ?? '').split('\n').filter(Boolean).map((l) => l.slice(3))
+    const changed = changedFiles(BAKE_ROOT)
     if (!changed.length) throw new CliError('no change in the bake repo to apply')
     const outside = changed.filter((f) => f !== pr.target_path && !f.startsWith('evals/'))
     if (outside.length) throw new CliError(`changes outside ${pr.target_path}: ${outside.join(', ')}`)
@@ -274,7 +274,7 @@ export function retro(a: Args): number {
     const rec = readJson<{ branch: string; worktree: string }>(path.join(p.dirs.proposals, `${pr.id}.json`))
     if (!rec) throw new CliError('run propose-start first')
     const wt = rec.worktree
-    const changed = (git(wt, 'status', '--porcelain') ?? '').split('\n').filter(Boolean).map((l) => l.slice(3))
+    const changed = changedFiles(wt)
     if (!changed.length) throw new CliError('no change in the proposal worktree')
     const allowed = p.adapter.project_layer?.proposal_paths ?? []
     const outside = changed.filter((f) => !matchesAny(f, allowed))
