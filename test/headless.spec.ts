@@ -119,3 +119,9 @@ test('shellWords and privilegedBake: plain quoting only', async () => {
   assert.equal(privilegedBake('git status'), null)
   assert.deepEqual(privilegedBake('bake ask --question q')?.sub, 'ask')
 })
+
+test('a bare --version is allowed; a path or extra arguments are not', () => {
+  assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: 'node --version' }), true)
+  assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: './x --version' }), false)
+  assert.equal(isAllowed(DEFAULT_ALLOWED_TOOLS, 'Bash', { command: 'node --version -e x' }), false)
+})

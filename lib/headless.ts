@@ -381,7 +381,9 @@ export function explain(allowed: string[], tool: string, input: Record<string, u
   const parts = commandParts(command)
   if (!parts.length) return { ok: false, reason: 'empty command' }
   for (const part of parts) {
-    if (!rules.some((r) => r.prefix === null || fitsPrefix(part, r.prefix))) return { ok: false, reason: `${part.slice(0, 100)} is not allowed` }
+    // A bare `<tool> --version` (a name on PATH, no path) only reports a version; the sandbox contains it (D41).
+    const versionOnly = /^[A-Za-z0-9._+-]+ (--version|-V|version)$/.test(part)
+    if (!versionOnly && !rules.some((r) => r.prefix === null || fitsPrefix(part, r.prefix))) return { ok: false, reason: `${part.slice(0, 100)} is not allowed` }
     const v = checkPart(part, ctx)
     if (!v.ok) return v
   }
