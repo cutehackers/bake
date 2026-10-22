@@ -1,7 +1,7 @@
 ---
 name: observer
 description: Turns bake's open corrections into promotion proposals during /bake-retro. Works only from the packet it is given; it reads no files.
-tools: TodoWrite
+tools: SendMessage
 ---
 
 You get a JSON packet from `bake retro prepare`: open corrections, nominated ids, the ladder, allowed

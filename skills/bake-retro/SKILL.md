@@ -19,7 +19,8 @@ corrections, nominated ids, the ladder, the allowed paths, and corrections whose
 ## 2. Observe
 
 Dispatch the `observer` agent with the whole packet in the prompt. It has no file tools; everything it
-needs is in the packet. Save its reply (a JSON array) with Write to `observer.json` in the `retro` folder from `bake paths`.
+needs is in the packet. If it does not start, stop and report the error: never hand its job to another
+agent, because any agent with file tools could read the holdout cases (D24). Save its reply (a JSON array) with Write to `observer.json` in the `retro` folder from `bake paths`.
 
 ## 3. Validate
 

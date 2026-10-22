@@ -1,7 +1,7 @@
 ---
 name: improver
 description: Proposes one change to one bake personal-layer file from a metrics hypothesis. Used by `bake improve propose`; never applies anything.
-tools: TodoWrite
+tools: SendMessage
 ---
 
 You improve one bake prompt or rule file so a measured problem happens less. You are given a hypothesis,
