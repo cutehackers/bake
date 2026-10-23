@@ -104,6 +104,59 @@ The adapter lives outside the plugin, so it survives updates. Without one, corre
 Advanced: if a project already has its own workflow skill, write the adapter's `skill`, `stage_map` and `graph` by hand so the pane follows
 that skill's stages. bake does not work out another skill's flow on its own.
 
+## Scenarios
+
+New to bake? Start with scenario 1. In each request, state the task, when it is done, what still has to be decided, and what is out of scope.
+
+### 1. Hand over one small feature
+
+```text
+/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests
+```
+
+- bake reads the request and the repository's rules and picks a route. A change that follows an existing pattern goes **direct**.
+- It writes tests first, implements, runs the verify command and a review, then opens a pull request.
+- **You**: the first time in a repository, answer the three setup questions. At the end, review and merge the pull request.
+
+### 2. Build a feature that needs design
+
+```text
+/bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass
+```
+
+- A new boundary or contract sends it **design-first**. bake writes a spec and asks the open decisions as questions.
+- **You**: read the spec and answer. Approve the task breakdown. bake then implements it task by task.
+
+### 3. Choose a technology first
+
+```text
+/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first
+```
+
+- This goes **research-first**. The research is saved next to the spec, and the spec questions settle the choice.
+- **You**: read the comparison and pick one. The rest is the same as scenario 2.
+
+### 4. Queue work and do something else
+
+```bash
+bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the test's expected text too"
+```
+
+- In a repository with unattended runs on, bake takes each task to a pull request in its own worktree. Queue as many as you like.
+- When it needs you, a macOS notification arrives. Review with `bake inbox --long` and answer with `bake answer <item>`, and the stopped task continues.
+- When a task hits something an unattended run cannot do, continue it interactively with `bake open <task>`. `/bake-floor` shows every task.
+- **You**: answer notifications and merge pull requests.
+
+### 5. You just corrected the agent
+
+```text
+/bake-note
+```
+
+- Run it right where you made the correction. One correction at a time, with a one-line reason.
+- When five corrections pile up, bake reminds you to run a retrospective. Approve the `/bake-retro` proposals one by one and they apply
+  from the next task. To make sure one is looked at, name it: `/bake-retro Make sure to look at this week's enum naming one`.
+
 ## Architecture
 
 ![bake architecture: you, bake inside a Claude Code session, unattended runs, the ~/.bake data, and the project repository](docs/bake-architecture.svg)
@@ -152,28 +205,6 @@ sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft
 the route with `step 5 of 12` and five phases (Understand, Design, Build, Check, Deliver), with only the current phase opened up. `✓` is done,
 `●` is now, `⏸` is waiting on you, `○` is not yet, `–` is skipped, and stages where you step in carry `you` ahead of time. When bake is not
 sure of the stage, it adds `?`.
-
-**At any stage**
-
-- When you correct the agent, run `/bake-note` right away. One correction at a time, with a one-line reason.
-- When five corrections pile up, bake reminds you to run a retrospective. Approve the `/bake-retro` proposals one by one and they apply from the next task.
-
-## Examples
-
-Put the task after `/bake`. In the request, state when it is done, what still has to be decided, and what is out of scope.
-
-| Situation                                       | Prompt                                                                                                                                                                       |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A repository you use bake in for the first time | `/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests` (you approve an adapter draft once)                                       |
-| A feature that needs design                     | `/bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass` |
-| Work that needs a technology choice             | `/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first`                                                                       |
-| Hand off a small fix                            | `bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the test's expected text too"`                           |
-| Hand off several tasks                          | Queue several with `bake add`, and when a notification comes, `bake inbox --long` and `bake answer <item>`                                                                   |
-| Right after you correct the agent               | `/bake-note`                                                                                                                                                                 |
-| When corrections pile up                        | `/bake-retro Make sure to look at this week's enum naming one`                                                                                                               |
-
-Gates come to the inbox in unattended runs too, and the same run continues once you answer. When a task needs something an unattended run
-cannot do, it moves to an interactive session that you continue with `bake open <task>`.
 
 ## Features
 
