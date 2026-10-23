@@ -160,13 +160,18 @@ async function launch(p: Project, id: string, opts: { answer?: string; reason: '
   return r === true
 }
 
-// The task's real branch: worktree.json (an adapter template may rename it), else the request's.
-export function branchOf(p: Project, id: string, req: TaskRequest | null): string | null {
-  return readJson<{ branch: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.branch ?? req?.branch ?? null
+// The task's real branch: worktree.json (an adapter template may rename it), else the request's, else the
+// last `pushed` line (an interactive task has neither, D45).
+export function branchOf(p: Project, id: string, req: TaskRequest | null, events?: TaskEvent[]): string | null {
+  const wt = readJson<{ branch: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.branch ?? req?.branch
+  if (wt) return wt
+  const evs = events ?? readEvents(p.key, id).events
+  const pushed = evs.findLast((e) => e.type === 'pushed')
+  return pushed?.type === 'pushed' ? pushed.branch : null
 }
 
 function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' | 'error' {
-  const branch = branchOf(p, id, req)
+  const branch = branchOf(p, id, req, events)
   if (!branch || !p.mainWorktree) return 'none'
   const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
   if (!touched) return 'none'
@@ -234,7 +239,7 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
   let status: TaskStatus = r.status
   switch (act.kind) {
     case 'archive':
-      writeStatus(p.key, id, { status: 'merged' })
+      writeStatus(p.key, id, { status })
       archiveTask(p, id, req)
       return { task: id, status, action: 'archived' }
     case 'relaunch':

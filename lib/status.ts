@@ -106,6 +106,13 @@ export function computeStatus(input: StatusInput): StatusResult {
 
   if (input.pr === 'merged') return { status: 'merged', action: { kind: 'archive' } }
 
+  // D45: an interactive task belongs to a person's session. tick never launches, resumes or fails it;
+  // it only archives it after the merge above or `ended abandoned`. Read before `retry` slicing.
+  if (input.events.some((e) => e.type === 'created' && e.mode === 'interactive')) {
+    if (input.events.some((e) => e.type === 'ended' && e.reason === 'abandoned')) return { status: 'manual', action: { kind: 'archive' } }
+    return { status: 'manual', action: { kind: 'none' } }
+  }
+
   const sf = input.statusFile
   if (sf?.status === 'launching') {
     const launchedAt = sf.launched_at ?? 0
