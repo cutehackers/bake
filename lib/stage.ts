@@ -128,8 +128,10 @@ export function postInput(input: Record<string, unknown>, response: unknown): Re
     if (url) out = { ...out, _pr_opened: url }
   }
   if (command && commandParts(command).some((p) => TASK_COMMAND.test(p))) {
-    const ids = [...responseText(response).matchAll(TASK_LINE)].map((m) => m[1])
-    if (ids.length > 0) out = { ...out, _task: ids[ids.length - 1] }
+    // The first task line: the bake task command prints it first, and later output of a chained command
+    // (`bake task new t && cat notes.md`) must not override it.
+    const id = new RegExp(TASK_LINE.source).exec(responseText(response))?.[1]
+    if (id) out = { ...out, _task: id }
   }
   return out
 }

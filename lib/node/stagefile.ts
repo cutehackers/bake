@@ -43,8 +43,10 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   let base: StateFile = cur
   if (typeof binding === 'string') {
     const events = readRecord(p.key, binding)
-    if (events) {
-      bindTo = { id: binding, view: foldRecord(binding, events) }
+    const view = events ? foldRecord(binding, events) : null
+    // An ended task takes no more bound or stage lines (spec §3.3), so a bind to it does nothing.
+    if (view && !view.ended) {
+      bindTo = { id: binding, view }
       // A receiving session starts at the record's last stage; a task just made keeps this session's stage.
       if (bindTo.view.state) base = { ...cur, ...seedState(bindTo.view, sessionId, p.key, now) }
     }
@@ -95,8 +97,8 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   } else if (stageChanged && taskId) {
     const events = readRecord(p.key, taskId)
     if (events) {
-      const holder = foldRecord(taskId, events).holder
-      if (holder === sessionId || !events.some((e) => e.type === 'bound')) appendEvent(p.key, taskId, stageLine(sessionId, next, now))
+      const view = foldRecord(taskId, events)
+      if (!view.ended && (view.holder === sessionId || !events.some((e) => e.type === 'bound'))) appendEvent(p.key, taskId, stageLine(sessionId, next, now))
     }
   }
   writeJsonAtomic(stateFile(p, sessionId), next)

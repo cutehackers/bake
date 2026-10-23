@@ -166,6 +166,26 @@ test('a failed bind (no task line) or a subagent call does not bind', () => {
   assert.deepEqual(types(s.lines()), ['created'])
 })
 
+test('an ended task gets no more bound or stage lines (spec §3.3)', () => {
+  const s = sandbox()
+  const a = session(s, 'SA')
+  const b = session(s, 'SB')
+  a.prompt('/bake x')
+  s.created()
+  a.bash('bake task new x', `task: ${TASK}\n`)
+  fs.appendFileSync(s.events(), JSON.stringify({ type: 'ended', at: Date.now(), reason: 'pr', pr: 'https://github.com/me/my-tool/pull/1' }) + '\n')
+  const n = s.lines().length
+  // The holding session changes stage after the end: nothing is appended.
+  a.bash('bake stage triage')
+  assert.equal(s.state('SA').stage, 'triage')
+  assert.equal(s.lines().length, n)
+  // A bind to the ended task (bake task bind refuses it; a stray task line must not bind either) writes nothing.
+  b.prompt('/bake y')
+  b.bash(`bake task bind ${TASK}`, `task: ${TASK}\n`)
+  assert.equal(s.lines().length, n)
+  assert.equal(s.state('SB').task_id ?? null, null)
+})
+
 test('A27 unattended: BAKE_TASK_ID sessions write stage lines and are not unbound by /bake', () => {
   const s = sandbox()
   const T = '20261023-run-0001'

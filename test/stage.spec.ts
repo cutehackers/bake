@@ -213,6 +213,9 @@ test('D45: bake task new|bind|unbind output binds or unbinds the session (postIn
   assert.equal(taskBinding(postBash(`bake task bind ${id}`, { stdout: `task: ${id}\n`, stderr: '', interrupted: false })), id)
   // A path or bake.ts invocation and a chained command still bind.
   assert.equal(taskBinding(postBash(`git switch main && node /x/bin/bake.ts task bind ${id}`, `Switched\ntask: ${id}\n`)), id)
+  // A chained command's later output with its own task line does not override the bake task line.
+  assert.equal(taskBinding(postBash('bake task new t && cat notes.md', `task: ${id}\nnotes\ntask: other\n`)), id)
+  assert.equal(taskBinding(postBash('bake task new t && cat notes.md', { stdout: `task: ${id}\nnotes\ntask: other\n`, stderr: '' })), id)
   // A failed bind (no such task) prints no task line and does not bind.
   assert.equal(taskBinding(postBash('bake task bind nope', 'bake: no open task nope in this project\n')), undefined)
   // `bake task end` prints `task: <id> ended pr`; it is not a binding.
