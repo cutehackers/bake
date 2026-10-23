@@ -143,6 +143,9 @@ git tag -d v0.3.0
 
 ## 6. 저장소가 비공개인 동안
 
+이 저장소 자체가 marketplace이므로, 배포는 `main`과 태그를 push하는 것까지다. Anthropic 공식 디렉터리(claude.ai plugin directory)에는
+저장소를 공개하기 전에는 제출하지 않는다. 제출에는 LICENSE도 필요하다.
+
 `cutehackers/bake`는 비공개다. README의 한 줄(`claude plugin install bake --marketplace cutehackers/bake`)은 저장소를 공개해야 동작한다.
 그전에는 접근 권한이 있는 SSH 주소로 marketplace를 추가한다. 이 PC에서는 cutehackers 키를 쓰는 별칭 `me.github.com`을 쓴다.
 
