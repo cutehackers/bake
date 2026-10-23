@@ -127,6 +127,8 @@ test('D44: remove --purge lists the person\'s files with counts before deleting 
   assert.ok(dry.stdout.includes(`${path.join(w.bakeHome, 'docs')}  2 file(s)`), dry.stdout)
   assert.ok(fs.existsSync(path.join(w.bakeHome, 'docs', 'notes.md')))
   assert.ok(fs.existsSync(w.launcher))
+  assert.equal(w.bake(['remove', '--dry-run']).status, 0)
+  assert.ok(fs.existsSync(w.launcher))
   assert.doesNotMatch(w.fakeLog(), /plugin uninstall/)
   const r = w.bake(['remove', '--purge'])
   assert.equal(r.status, 0, r.stderr)

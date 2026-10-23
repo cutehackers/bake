@@ -162,8 +162,8 @@ export function remove(a: Args): number {
   const home = bakeHome()
   const purge = has(a, 'purge')
   if (purge && (home === path.resolve(os.homedir()) || home === path.parse(home).root)) throw new CliError(`bake remove: will not delete ${home}`)
-  // --purge --dry-run: only the list of the person's files, so they can decide before anything goes.
-  if (purge && has(a, 'dry-run')) {
+  // --dry-run deletes nothing: it lists the person's files, so they can decide before anything goes.
+  if (has(a, 'dry-run')) {
     printHumanFiles(home)
     return 0
   }
