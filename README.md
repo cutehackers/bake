@@ -32,7 +32,7 @@ prepares unattended runs (launchd) for that project. To run tasks unattended in 
 
 `bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in `~/.bake` are deleted only with `--purge`.
 
-### Connect a project
+### Project Configuration
 
 bake drives each repository through one adapter file, `~/.bake/adapters/<project>.json`. It holds the verify command, the base branch,
 the paths the push gate blocks, the tools allowed in unattended runs, and where specs go. Nothing is written into the repository.

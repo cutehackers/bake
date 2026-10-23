@@ -31,7 +31,7 @@ macOS와 node 24 이상이 필요하다.
 
 `bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
 
-### 프로젝트 연동
+### 프로젝트 설정 (Project Configuration)
 
 bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)로 그 프로젝트를 다룬다. 이 파일에는 검증 명령, 기준
 브랜치, push gate가 막을 경로, 무인 실행 허용 도구, spec 위치가 들어간다. 저장소 안에는 아무것도 쓰지 않는다.
