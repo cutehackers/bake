@@ -11,17 +11,44 @@ A software factory. Bake is a Claude Code plugin that does three things for your
 bake never edits your team's skills or settings, and it writes its data only to `~/.bake`. The design and decisions are in
 [docs/SPEC.md](docs/SPEC.md) (Korean).
 
+## What it looks like
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="Desktop pane, design-first route, paused at Spec review with a YOUR TURN card"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane, direct route, working on Implementation"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Your turn.</b> A gate waits on you. The card says what to do, and the stage you are at shows a pause sign.</td>
+    <td valign="top"><b>Working.</b> The card says what bake is doing now. The route skips stages it does not need.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="Terminal pane, the same workflow drawn as text"></td>
+    <td valign="top"><img src="docs/images/pane-floor.svg" alt="Factory floor, every task and the inbox"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Terminal.</b> The same pane, drawn as text in the Claude Code terminal.</td>
+    <td valign="top"><b>Factory floor</b> (<code>/bake-floor</code>). Every unattended task and the inbox items waiting on you.</td>
+  </tr>
+</table>
+
+The pane opens by itself in a Claude Code session. Reopen it with `/bake-pane`. The images are drawn by the pane's own renderer
+([docs/images/render-pane.ts](docs/images/render-pane.ts)).
+
 ## Install
 
-```bash
-claude plugin install bake --marketplace cutehackers/bake
-```
-
-This turns bake on in every project. To use it in one project only, run the install in that repository with `--scope local`.
 bake needs macOS and Node 24 or later.
 
-After installing, run `/bake-setup` once in a Claude Code session. It creates the terminal command `bake` (`~/.local/bin/bake`) and
-prepares unattended runs (launchd) for that project. To run tasks unattended in another project, run `bake agent install` in that repository.
+1. Install the plugin. This turns bake on in every project. To use it in one project only, run it in that repository with `--scope local`.
+
+   ```bash
+   claude plugin install bake --marketplace cutehackers/bake
+   ```
+
+2. In a Claude Code session inside your repository, run `/bake-setup` once. It creates the terminal command `bake`
+   (`~/.local/bin/bake`) and prepares unattended runs (launchd) for that repository.
+3. Start your first task: `/bake <what you want done>`. The first run in a repository asks you to approve its settings
+   (see [Project Configuration](#project-configuration)).
 
 | To                      | Run                               |
 | ----------------------- | --------------------------------- |
@@ -75,6 +102,10 @@ the paths the push gate blocks, the tools allowed in unattended runs, and where 
 4. For unattended runs, run `bake agent install` once in that repository. The repository where you ran `/bake-setup` already has it.
 
 5. `bake doctor` shows how the project is connected, and `bake paths` prints the folders in use.
+
+The adapter lives outside the plugin, so it survives updates. Without one, corrections and the pane still work.
+Advanced: if a project already has its own workflow skill, write the adapter's `skill`, `stage_map` and `graph` by hand so the pane follows
+that skill's stages. bake does not work out another skill's flow on its own.
 
 ## Architecture
 
@@ -163,16 +194,6 @@ cannot do, it moves to an interactive session that you continue with `bake open 
 | Operating signals           | `bake collect`, `bake monitor`              | Turns CI failures, reverts and regressions after release into corrections or tasks                                                                                         |
 
 `bin/bake help` lists every command. `bin/bake doctor` shows what bake sees on this machine.
-
-## Fit it to a project
-
-Values that differ by project (workflow stages, the verify command, the base branch, tools allowed in unattended runs) live in one file,
-`~/.bake/adapters/<project>.json`. It is not part of the plugin, so it survives updates. When there is no adapter, `/bake` looks at the
-repository, drafts one, and asks you to approve it. Corrections and the pane work even before that.
-
-Advanced: if a project already has its own workflow skill, you can write the adapter's `skill`, `stage_map` and `graph` by hand so the
-pane follows that skill's stages (fields in [SPEC §4.9](docs/SPEC.md), Korean). bake does not work out another skill's flow on its own, so
-these rules are written by a person.
 
 ## Development
 

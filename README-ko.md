@@ -10,17 +10,44 @@ A software factory. 내 Claude Code 작업에 붙는 플러그인으로, 세 가
 
 팀 저장소의 스킬과 설정은 고치지 않고, 데이터는 `~/.bake`에만 쓴다. 설계와 결정은 [docs/SPEC.md](docs/SPEC.md)에 있다.
 
+## 화면
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="Desktop pane, design-first 경로, Spec review에서 YOUR TURN 카드로 멈춤"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane, direct 경로, Implementation 진행 중"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>내 차례.</b> gate가 나를 기다린다. 카드에 할 일이 나오고, 지금 단계에 멈춤 표시가 붙는다.</td>
+    <td valign="top"><b>진행 중.</b> 카드에 bake가 지금 하는 일이 나온다. 경로에 필요 없는 단계는 건너뛴다.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="터미널 pane, 같은 workflow를 글자로 그림"></td>
+    <td valign="top"><img src="docs/images/pane-floor.svg" alt="factory floor, 모든 작업과 inbox"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>터미널.</b> 같은 pane을 Claude Code 터미널에서 글자로 그린다.</td>
+    <td valign="top"><b>factory floor</b>(<code>/bake-floor</code>). 무인 작업 전체와 나를 기다리는 inbox 항목.</td>
+  </tr>
+</table>
+
+pane은 Claude Code 세션에서 저절로 열린다. 다시 열려면 `/bake-pane`. 이미지는 pane의 렌더러로 그렸다
+([docs/images/render-pane.ts](docs/images/render-pane.ts)).
+
 ## 설치
 
-```bash
-claude plugin install bake --marketplace cutehackers/bake
-```
-
-모든 프로젝트에서 bake가 켜진다. 한 프로젝트에서만 쓰려면 그 저장소에서 `--scope local`을 붙여 설치한다.
 macOS와 node 24 이상이 필요하다.
 
-설치한 뒤 Claude Code 세션에서 한 번 `/bake-setup`을 실행한다. 터미널 명령 `bake`(`~/.local/bin/bake`)를 만들고,
-그 프로젝트의 무인 실행(launchd)을 준비한다. 다른 프로젝트에서 무인 실행을 쓰려면 그 저장소에서 `bake agent install`을 실행한다.
+1. 플러그인을 설치한다. 모든 프로젝트에서 bake가 켜진다. 한 프로젝트에서만 쓰려면 그 저장소에서 `--scope local`을 붙인다.
+
+   ```bash
+   claude plugin install bake --marketplace cutehackers/bake
+   ```
+
+2. 저장소 안의 Claude Code 세션에서 `/bake-setup`을 한 번 실행한다. 터미널 명령 `bake`(`~/.local/bin/bake`)를 만들고,
+   그 저장소의 무인 실행(launchd)을 준비한다.
+3. 첫 작업을 시작한다: `/bake <할 일>`. 저장소에서 처음 실행하면 그 저장소의 설정을 승인하라고 묻는다
+   ([프로젝트 설정](#프로젝트-설정-project-configuration)).
 
 | 할 일         | 명령                              |
 | ------------- | --------------------------------- |
@@ -72,7 +99,11 @@ bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)
 
 4. 무인 실행을 쓰려면 그 저장소에서 `bake agent install`을 한 번 실행한다(`/bake-setup`을 실행한 저장소는 이미 되어 있다).
 
-5. 연동 상태는 `bake doctor`로, 실제로 쓰는 폴더는 `bake paths`로 확인한다.
+5. 설정 상태는 `bake doctor`로, 실제로 쓰는 폴더는 `bake paths`로 확인한다.
+
+adapter는 플러그인 밖에 있으므로 업데이트해도 남는다. adapter가 없어도 교정 기록과 pane은 동작한다.
+고급: 프로젝트에 이미 자기 workflow 스킬이 있다면 adapter의 `skill`, `stage_map`, `graph`를 직접 써서 pane이 그 스킬의 단계를
+따라가게 한다. bake는 다른 스킬의 흐름을 스스로 알아내지 않는다.
 
 ## 구조
 
@@ -158,15 +189,6 @@ bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)
 | 운영 신호         | `bake collect`, `bake monitor`              | CI 실패, revert, 출시 뒤 재발을 교정이나 작업으로 바꾼다                                                                       |
 
 모든 명령은 `bin/bake help`로 볼 수 있다. 이 PC에서 bake가 무엇을 보고 있는지는 `bin/bake doctor`로 확인한다.
-
-## 프로젝트에 맞추기
-
-프로젝트마다 다른 값(workflow 단계, 검증 명령, 기준 브랜치, 무인 실행 허용 도구)은 `~/.bake/adapters/<project>.json` 하나에 둔다.
-플러그인에는 들어 있지 않으므로 업데이트해도 그대로 남는다.
-adapter가 없으면 `/bake`가 저장소를 보고 초안을 만들어 승인을 받는다. 그전에도 교정 기록과 pane은 동작한다.
-
-고급: 프로젝트에 이미 자기 workflow 스킬이 있다면, adapter의 `skill`, `stage_map`, `graph`를 직접 써서 pane이 그 스킬의 단계를
-따라가게 할 수 있다(필드는 [SPEC §4.9](docs/SPEC.md)). bake는 다른 스킬의 흐름을 스스로 알아내지 않으므로, 이 규칙은 사람이 쓴다.
 
 ## 개발
 
