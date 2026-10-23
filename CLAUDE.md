@@ -41,7 +41,7 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
   타입 표기만 지워지는 문법만 쓴다(TS `enum`, `namespace`, parameter property 금지). import는 `.ts` 확장자까지 쓴다.
   런타임 의존성은 두지 않고, 개발 의존성은 `typescript` 하나다. adapter는 JSON.
 - `lib/*.ts`는 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다. 파일·git·잠금은
-  `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/f0.ts`–`f4.ts`.
+  `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/f0.ts`–`f4.ts`와 `task.ts`(D45).
 - 이벤트 → 단계 규칙은 `lib/stage.ts` 하나에만 둔다. hook과 mod가 같은 모듈을 쓴다(D18).
 - hook은 실패해도 작업을 막지 않는다. `$BAKE_HOME`을 못 쓰거나 예외가 나면 조용히 exit 0(§8, A4).
   예외: `headless.guard`는 막는 것이 목적이다(오류가 나면 막는다).
