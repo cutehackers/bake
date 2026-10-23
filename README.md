@@ -1,8 +1,8 @@
-# bake
+# Bake
 
 English · [한국어](README-ko.md)
 
-A private software factory. bake is a Claude Code plugin that does three things for your work:
+A software factory. Bake is a Claude Code plugin that does three things for your work:
 
 1. **Shows where you are.** A pane draws which stage of the workflow the task is in, which route it took, and what is waiting on you.
 2. **Runs without you.** Queue a task and bake takes it to a pull request on its own, collecting only the decisions that need you in an inbox.
@@ -23,12 +23,12 @@ bake needs macOS and Node 24 or later.
 After installing, run `/bake-setup` once in a Claude Code session. It creates the terminal command `bake` (`~/.local/bin/bake`) and
 prepares unattended runs (launchd) for that project. To run tasks unattended in another project, run `bake agent install` in that repository.
 
-| To | Run |
-|---|---|
-| Update | `claude plugin update bake@bake` |
-| Turn it off for now | `claude plugin disable bake@bake` |
-| Remove it | `bake remove` |
-| Remove it with its data | `bake remove --purge` |
+| To                      | Run                               |
+| ----------------------- | --------------------------------- |
+| Update                  | `claude plugin update bake@bake`  |
+| Turn it off for now     | `claude plugin disable bake@bake` |
+| Remove it               | `bake remove`                     |
+| Remove it with its data | `bake remove --purge`             |
 
 `bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in `~/.bake` are deleted only with `--purge`.
 
@@ -57,17 +57,17 @@ sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft
 
 ### What you do at each stage
 
-| Stage | Who works | What you do |
-|---|---|---|
-| intake, triage | agent | Nothing. The pane shows the chosen route |
-| interview | agent | **[You] Answer the questions.** Asked only when purpose, limits or success are still open |
-| research | research agent | Nothing |
-| spec → spec-review | specifier | **[You] Read the spec and answer.** Questions that set a new boundary or public contract always come to you |
-| slice | tasker | **[You] Approve, merge or split the task breakdown** |
-| plan | agent | **[You] Check the files and connection points.** Asked only when the change touches a public contract, a module boundary, security or dependencies |
-| implement, accept, verify | implementer, the verify command | Nothing. If verification fails, the agent fixes it and runs it again |
-| review | reviewer | Record it with `/bake-note` when you overrule a finding or add a missing one. After three failed rounds it becomes an **[You]** inbox item |
-| handoff | agent | **[You] Review and merge the pull request** |
+| Stage                     | Who works                       | What you do                                                                                                                                        |
+| ------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| intake, triage            | agent                           | Nothing. The pane shows the chosen route                                                                                                           |
+| interview                 | agent                           | **[You] Answer the questions.** Asked only when purpose, limits or success are still open                                                          |
+| research                  | research agent                  | Nothing                                                                                                                                            |
+| spec → spec-review        | specifier                       | **[You] Read the spec and answer.** Questions that set a new boundary or public contract always come to you                                        |
+| slice                     | tasker                          | **[You] Approve, merge or split the task breakdown**                                                                                               |
+| plan                      | agent                           | **[You] Check the files and connection points.** Asked only when the change touches a public contract, a module boundary, security or dependencies |
+| implement, accept, verify | implementer, the verify command | Nothing. If verification fails, the agent fixes it and runs it again                                                                               |
+| review                    | reviewer                        | Record it with `/bake-note` when you overrule a finding or add a missing one. After three failed rounds it becomes an **[You]** inbox item         |
+| handoff                   | agent                           | **[You] Review and merge the pull request**                                                                                                        |
 
 **How bake tells you it needs you**
 
@@ -90,33 +90,33 @@ sure of the stage, it adds `?`.
 
 Put the task after `/bake`. In the request, state when it is done, what still has to be decided, and what is out of scope.
 
-| Situation | Prompt |
-|---|---|
-| A repository you use bake in for the first time | `/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests` (you approve an adapter draft once) |
-| A feature that needs design | `/bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass` |
-| Work that needs a technology choice | `/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first` |
-| Hand off a small fix | `bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the test's expected text too"` |
-| Hand off several tasks | Queue several with `bake add`, and when a notification comes, `bake inbox --long` and `bake answer <item>` |
-| Right after you correct the agent | `/bake-note` |
-| When corrections pile up | `/bake-retro Make sure to look at this week's enum naming one` |
+| Situation                                       | Prompt                                                                                                                                                                       |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A repository you use bake in for the first time | `/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests` (you approve an adapter draft once)                                       |
+| A feature that needs design                     | `/bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass` |
+| Work that needs a technology choice             | `/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first`                                                                       |
+| Hand off a small fix                            | `bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the test's expected text too"`                           |
+| Hand off several tasks                          | Queue several with `bake add`, and when a notification comes, `bake inbox --long` and `bake answer <item>`                                                                   |
+| Right after you correct the agent               | `/bake-note`                                                                                                                                                                 |
+| When corrections pile up                        | `/bake-retro Make sure to look at this week's enum naming one`                                                                                                               |
 
 Gates come to the inbox in unattended runs too, and the same run continues once you answer. When a task needs something an unattended run
 cannot do, it moves to an interactive session that you continue with `bake open <task>`.
 
 ## Features
 
-| Feature | How | What it does |
-|---|---|---|
-| Workflow pane | Automatic (reopen with `/bake-pane`) | Shows what is happening now, the route and the step count, and any gate waiting on you |
-| Workflow | `/bake` | Takes a request through spec, task breakdown, implementation, verification, review and a PR |
-| Correction record | `/bake-note` | Records what you just corrected as one entry. Secrets are masked, and code is kept only as references |
-| Retrospective and promotion | `/bake-retro` | Proposes improvements from the collected corrections for you to approve one by one. bake's own layer changes right away; project rules go to that repository as a draft PR |
-| Unattended runs | `bake add "<title>" --prompt "<task>"` | Runs each task in its own worktree inside a sandbox. Pushes and opens a PR only after verification and the secret scan pass. Runs up to two at a time |
-| Inbox | `bake inbox --long`, `bake answer <item>` | Collects gates to answer, blocked tasks, PRs waiting to merge and promotion proposals. Answering continues the stopped run. Blocked work sends a macOS notification |
-| Factory floor | `/bake-floor`, `bake tasks` | Shows every project's tasks and inbox on one screen |
-| Hand off to interactive | `bake open <task>` | Continues a task that hit something an unattended run cannot do (a tool outside its allow-list, a question for you) in an interactive session |
-| Proof of improvement | `bake eval`, `bake metrics`, `bake improve` | Checks each promoted change with regression cases, and uses metrics to find improvements to bake itself and gates to remove |
-| Operating signals | `bake collect`, `bake monitor` | Turns CI failures, reverts and regressions after release into corrections or tasks |
+| Feature                     | How                                         | What it does                                                                                                                                                               |
+| --------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workflow pane               | Automatic (reopen with `/bake-pane`)        | Shows what is happening now, the route and the step count, and any gate waiting on you                                                                                     |
+| Workflow                    | `/bake`                                     | Takes a request through spec, task breakdown, implementation, verification, review and a PR                                                                                |
+| Correction record           | `/bake-note`                                | Records what you just corrected as one entry. Secrets are masked, and code is kept only as references                                                                      |
+| Retrospective and promotion | `/bake-retro`                               | Proposes improvements from the collected corrections for you to approve one by one. bake's own layer changes right away; project rules go to that repository as a draft PR |
+| Unattended runs             | `bake add "<title>" --prompt "<task>"`      | Runs each task in its own worktree inside a sandbox. Pushes and opens a PR only after verification and the secret scan pass. Runs up to two at a time                      |
+| Inbox                       | `bake inbox --long`, `bake answer <item>`   | Collects gates to answer, blocked tasks, PRs waiting to merge and promotion proposals. Answering continues the stopped run. Blocked work sends a macOS notification        |
+| Factory floor               | `/bake-floor`, `bake tasks`                 | Shows every project's tasks and inbox on one screen                                                                                                                        |
+| Hand off to interactive     | `bake open <task>`                          | Continues a task that hit something an unattended run cannot do (a tool outside its allow-list, a question for you) in an interactive session                              |
+| Proof of improvement        | `bake eval`, `bake metrics`, `bake improve` | Checks each promoted change with regression cases, and uses metrics to find improvements to bake itself and gates to remove                                                |
+| Operating signals           | `bake collect`, `bake monitor`              | Turns CI failures, reverts and regressions after release into corrections or tasks                                                                                         |
 
 `bin/bake help` lists every command. `bin/bake doctor` shows what bake sees on this machine.
 

@@ -1,6 +1,6 @@
-# bake
+# Bake
 
-private software factory. Claude Code 플러그인이다. 설계의 단일 출처는 [docs/SPEC.md](docs/SPEC.md)다.
+A software factory. Claude Code 플러그인이다. 설계의 단일 출처는 [docs/SPEC.md](docs/SPEC.md)다.
 SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 
 ## 개선 단계
