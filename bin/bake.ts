@@ -9,6 +9,7 @@ import * as setup from '../lib/node/commands/setup.ts'
 import * as f2 from '../lib/node/commands/f2.ts'
 import * as f3 from '../lib/node/commands/f3.ts'
 import * as f4 from '../lib/node/commands/f4.ts'
+import { task } from '../lib/node/commands/task.ts'
 
 const HELP = `bake: private software factory
 
@@ -20,7 +21,9 @@ const HELP = `bake: private software factory
 
   bake note --json <file|->     write one correction (used by /bake-note); --dry-run to preview
   bake stage <id> | route <id>  stage and route announcements (used by /bake)
-  bake spec new <slug> | mark <spec-id> <status> [--branch b] [--pr url] | list
+  bake spec new <slug> [--task id] | mark <spec-id> <status> [--branch b] [--pr url] | list
+  bake task new <title> | bind <task-id> | unbind   task record of this /bake session (prints task: <id>)
+  bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list
   bake adapter infer|show|validate
   bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d] [--unattended]
 
@@ -52,6 +55,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   doctor: () => f0.doctor(),
   paths: () => f0.paths(),
   spec: f0.spec,
+  task,
   adapter: f2.adapterCmd,
   add: f1.add,
   tick: f1.tick,

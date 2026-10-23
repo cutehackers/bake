@@ -17,6 +17,8 @@ import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { agentStatus } from './launchd.ts'
 import { launcherPath } from './setup.ts'
+import { openTask } from './task.ts'
+import { appendEvent } from '../tasks.ts'
 
 function readDraft(a: Args): DraftInput & { project?: string } {
   const file = flag(a, 'json')
@@ -151,7 +153,8 @@ export function paths(): number {
   return 0
 }
 
-// `bake spec new <slug>`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) and prints its paths.
+// `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) and prints its paths.
+// With --task it appends a `spec` line to that task's record (D45).
 // `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
 // `bake spec list`: each spec with its status; files from before D44 show "-".
 export function spec(a: Args): number {
@@ -160,7 +163,11 @@ export function spec(a: Args): number {
   const root = specsRoot(p)
   if (sub === 'new') {
     const slug = specSlug(a._.slice(1).join(' '))
-    if (!slug) throw new CliError('bake spec new <slug>')
+    if (!slug) throw new CliError('bake spec new <slug> [--task <task-id>]')
+    // --task links the spec to an open task record (D45); checked before the folder is made.
+    const taskId = flag(a, 'task')
+    if (has(a, 'task') && !taskId) throw new CliError('bake spec new <slug> --task <task-id>')
+    if (taskId) openTask(p.key, taskId, 'bake spec new')
     const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
     fs.mkdirSync(root, { recursive: true })
     for (let n = 1; ; n++) {
@@ -172,6 +179,7 @@ export function spec(a: Args): number {
         if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
         throw e
       }
+      if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
       out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research: path.join(dir, 'research'), tasks: path.join(dir, 'tasks'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
       return 0
     }
