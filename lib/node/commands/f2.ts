@@ -104,7 +104,8 @@ function approvedAdapter(cur: Adapter, a: Args): Adapter {
   const scope = flag(a, 'specs')
   const dir = flag(a, 'specs-dir')
   if (scope !== undefined && scope !== 'user' && scope !== 'project') throw new CliError('bake adapter approve: --specs user|project')
-  if (dir !== undefined && (path.isAbsolute(dir) || path.normalize(dir).split(path.sep).includes('..') || !dir.trim())) {
+  if (scope === 'user' && dir !== undefined) throw new CliError('bake adapter approve: --specs-dir is for project scope; leave it out with --specs user')
+  if (dir !== undefined && (path.isAbsolute(dir) || path.normalize(dir).split(path.sep).includes('..') || ['', '.'].includes(path.normalize(dir.trim()).replace(/\/+$/, '')))) {
     throw new CliError('bake adapter approve: --specs-dir is a path inside the repository, relative to its root')
   }
   if (scope === 'user') delete next.specs_dir

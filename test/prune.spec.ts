@@ -126,7 +126,7 @@ test('liveBranchShas: the HEAD of each task branch not yet archived', () => {
     const p = resolveProject(repo)
     put(path.join(p.dirs.tasks, 't1', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/t1' }))
     put(path.join(p.dirs.tasks, 't2', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/gone' }))
-    assert.deepEqual([...liveBranchShas(p)], [sha])
+    assert.deepEqual([...liveBranchShas(p)!], [sha])
   } finally {
     delete process.env.BAKE_HOME
   }
@@ -178,4 +178,17 @@ test('D44: a folder that cannot be read is skipped and tick still exits 0', () =
   const r = w.bake(['tick'])
   assert.equal(r.status, 0, r.stderr)
   assert.equal(fs.existsSync(path.join(w.dirs.verify, 'e'.repeat(40) + '.json')), false)
+})
+
+test('liveBranchShas: null when the repository is unknown, and tick then keeps every verify record', () => {
+  const w = world()
+  // Known by its adapter, but its repository is gone.
+  put(path.join(w.home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] } }))
+  put(path.join(w.dirs.root, 'project.json'), JSON.stringify({ repo: path.join(w.home, 'moved-away') }))
+  put(path.join(w.dirs.verify, 'f'.repeat(40) + '.json'), '{}', 40)
+  put(path.join(w.dirs.state, 'old.json'), '{}', 8)
+  const r = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'tick', '--project', 'tool'], { cwd: w.home, encoding: 'utf8', env: { ...process.env, BAKE_HOME: w.home, BAKE_NO_NOTIFY: '1', BAKE_NO_LAUNCHCTL: '1' } })
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(fs.existsSync(path.join(w.dirs.verify, 'f'.repeat(40) + '.json')))
+  assert.equal(fs.existsSync(path.join(w.dirs.state, 'old.json')), false)
 })

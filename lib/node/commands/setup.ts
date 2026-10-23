@@ -152,10 +152,21 @@ export function humanFiles(home: string): { path: string; files: number }[] {
   return found
 }
 
+function printHumanFiles(home: string): void {
+  const human = humanFiles(home)
+  if (human.length) out([`your files in ${home} (deleted with --purge):`, ...human.map((h) => `  ${h.path}  ${h.files} file(s)`)].join('\n'))
+  else out(`no files of yours in ${home}`)
+}
+
 export function remove(a: Args): number {
   const home = bakeHome()
   const purge = has(a, 'purge')
   if (purge && (home === path.resolve(os.homedir()) || home === path.parse(home).root)) throw new CliError(`bake remove: will not delete ${home}`)
+  // --purge --dry-run: only the list of the person's files, so they can decide before anything goes.
+  if (purge && has(a, 'dry-run')) {
+    printHumanFiles(home)
+    return 0
+  }
   const dir = agentsDir()
   const plists = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^com\.bake\..+\.plist$/.test(f)) : []
   for (const f of plists) uninstallAgentFile(path.join(dir, f))
@@ -168,8 +179,7 @@ export function remove(a: Args): number {
   fs.rmSync(path.join(home, 'bin'), { recursive: true, force: true })
   fs.rmSync(pluginRootFile(), { force: true })
   if (purge) {
-    const human = humanFiles(home)
-    if (human.length) out([`your files in ${home} (deleted with --purge):`, ...human.map((h) => `  ${h.path}  ${h.files} file(s)`)].join('\n'))
+    printHumanFiles(home)
     fs.rmSync(home, { recursive: true, force: true })
     out(`removed ${home}`)
   } else {

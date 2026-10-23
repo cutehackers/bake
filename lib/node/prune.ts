@@ -69,9 +69,11 @@ function removeOlder(dir: string, names: string[], now: number, days: number): n
 }
 
 // state/<session-id>.json and .asks/ after 7 days; verify/<sha>.json after 30 days unless `keepShas`
-// names it (the branch HEAD of a task not yet archived).
-export function pruneFiles(dirs: ProjectDirs, now: number, keepShas: Set<string>): { state: number; verify: number } {
+// names it (the branch HEAD of a task not yet archived). keepShas null: those HEADs are unknown, so
+// verify/ is left alone.
+export function pruneFiles(dirs: ProjectDirs, now: number, keepShas: Set<string> | null): { state: number; verify: number } {
   const state = removeOlder(dirs.state, entries(dirs.state).filter((f) => f.endsWith('.json') || f.endsWith('.asks')), now, PRUNE.stateDays)
+  if (!keepShas) return { state, verify: 0 }
   const verifyNames = entries(dirs.verify).filter((f) => f.endsWith('.json') && !keepShas.has(f.slice(0, -'.json'.length)))
   return { state, verify: removeOlder(dirs.verify, verifyNames, now, PRUNE.verifyDays) }
 }

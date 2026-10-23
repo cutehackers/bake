@@ -307,9 +307,10 @@ export async function tickProject(p: Project): Promise<TickReport[] | null> {
 }
 
 // HEAD of each task branch not yet archived: its verify record is what handoff reads (D25), so it stays.
-export function liveBranchShas(p: Project): Set<string> {
+// null when the repository cannot be read, so no verify record is taken for unused.
+export function liveBranchShas(p: Project): Set<string> | null {
   const shas = new Set<string>()
-  if (!p.mainWorktree) return shas
+  if (!p.mainWorktree || !git(p.mainWorktree, 'rev-parse', '--git-dir')) return null
   for (const id of taskIds(p.key)) {
     const branch = branchOf(p, id, readRequest(p.key, id))
     const sha = branch ? git(p.mainWorktree, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) : null

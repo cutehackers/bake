@@ -20,9 +20,8 @@ To run another project's tasks unattended, the person runs `bake agent install` 
 
 ## Remove
 
-Only when the person asked to remove or uninstall bake. Ask first whether to keep the data in `~/.bake`
-(corrections, task history). Then run `bake remove`, or `bake remove --purge` to delete the data too.
-It removes every launchd agent, the terminal command, and the launcher, then uninstalls the plugin. With
-`--purge` it first lists the person's own files (adapters, docs, corrections, specs, holdout) with counts;
-report that list. Tell
+Only when the person asked to remove or uninstall bake. Run `bake remove --purge --dry-run` first: it
+deletes nothing and lists the person's own files in `~/.bake` (adapters, docs, corrections, specs,
+holdout) with counts. Show that list and ask whether to keep the data. Then run `bake remove`, or `bake remove --purge` to delete the data too.
+It removes every launchd agent, the terminal command, and the launcher, then uninstalls the plugin. Tell
 the person to restart open Claude Code sessions.

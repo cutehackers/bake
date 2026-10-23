@@ -78,7 +78,8 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 ### design-first
 
 1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
-2. `bake stage spec`: run `bake spec new <slug>` once. It makes the spec folder and prints its `id`,
+2. `bake stage spec`: run `bake spec new <slug>` once per change; when research-first already made the
+   folder, reuse it. It makes the spec folder and prints its `id`,
    `spec` path, `research` and `tasks` folders. In an unattended run `bake spec` is not available: use
    the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip every `bake spec mark`.
    Dispatch `bake-specifier` with the targets, the rules you read, the answers, and the spec path.

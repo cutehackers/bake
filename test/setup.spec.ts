@@ -121,6 +121,13 @@ test('D44: remove --purge lists the person\'s files with counts before deleting 
   put('tool/holdout/h.md')
   put('tool/gates-enabled.json')
   put('tool/state/s.json')
+  // --dry-run prints the list and deletes nothing, so the person can decide first.
+  const dry = w.bake(['remove', '--purge', '--dry-run'])
+  assert.equal(dry.status, 0, dry.stderr)
+  assert.ok(dry.stdout.includes(`${path.join(w.bakeHome, 'docs')}  2 file(s)`), dry.stdout)
+  assert.ok(fs.existsSync(path.join(w.bakeHome, 'docs', 'notes.md')))
+  assert.ok(fs.existsSync(w.launcher))
+  assert.doesNotMatch(w.fakeLog(), /plugin uninstall/)
   const r = w.bake(['remove', '--purge'])
   assert.equal(r.status, 0, r.stderr)
   const listed = r.stdout.slice(0, r.stdout.indexOf(`removed ${w.bakeHome}`))
@@ -177,7 +184,7 @@ test('D44 T8: adapter approve writes the three answers: verify command, spec loc
   // No detected command: approving it as right is refused; nothing changes.
   assert.notEqual(w.bake(['adapter', 'approve', '--verify']).status, 0)
   assert.equal(read().status, 'inferred')
-  for (const bad of [['--specs', 'repo'], ['--specs-dir', '../outside'], ['--specs-dir', '/abs']]) {
+  for (const bad of [['--specs', 'repo'], ['--specs-dir', '../outside'], ['--specs-dir', '/abs'], ['--specs-dir', '.'], ['--specs', 'user', '--specs-dir', 'x']]) {
     assert.notEqual(w.bake(['adapter', 'approve', ...bad]).status, 0, bad.join(' '))
     assert.equal(read().status, 'inferred')
   }
