@@ -20,3 +20,6 @@ file. Then write the spec with these sections:
 
 Rules: one term per concept; no code longer than a signature; state the limits the person gave (time,
 scope, compatibility) as acceptance criteria, not prose. Reply with the spec path and the open decisions.
+
+Company documents (Jira, Confluence and the like): never copy their text into what you write. Give the
+source link (URL or issue key) and a summary in your own words, with secrets masked.

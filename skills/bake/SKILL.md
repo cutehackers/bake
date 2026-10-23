@@ -28,6 +28,12 @@ option, say so in one line, and continue. Otherwise ask. Pass the question with 
 for a spec gate, bake keeps asking whenever the question sets a boundary or public contract. Write every answer into the spec or task file
 before you continue.
 
+## Sources
+
+Company documents (Jira, Confluence and the like): never copy their text into a spec, a research file,
+a task file, or anything under `$BAKE_HOME`. Write the source link (URL or issue key) and a summary in
+your own words, with secrets masked. Code goes in as references (`path:line-range@sha`) only.
+
 ## 1. Intake
 
 1. `bake stage intake`
@@ -83,7 +89,8 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 `bake stage research`: dispatch one research agent per explicit question in one message (Explore for
 repository evidence, general-purpose for external sources). Make the spec folder first (design-first
 step 2) and write each answer to its `research/<topic>.md`, then continue with design-first and decide
-the technology at the spec gate.
+the technology at the spec gate. A research answer about a company document holds its source link and a
+summary, not its text. Pass this rule to each research agent.
 
 ## 4. TDD loop
 
