@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" role="img" aria-labelledby="title desc">
+  <title id="title">bake workflow</title>
+  <desc id="desc">One task goes from start through Understand, Design (design-first and research-first routes only), Build, Check and Deliver, then you merge the pull request. Gates ask you in the chat, or through the inbox when the run is unattended. Corrections recorded with /bake-note become rules through /bake-retro.</desc>
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .t { fill: #1f2328; font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .b { font-weight: 600; }
+      .s { fill: #59636e; font-size: 11.5px; }
+      .h { fill: #59636e; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+      .sec { fill: #1f2328; font-size: 14px; font-weight: 700; }
+      .num { fill: #ffffff; font-size: 11px; font-weight: 700; }
+      .numbg { fill: #1f2328; }
+      .card { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 1; }
+      .opt { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1; stroke-dasharray: 5 4; }
+      .start { fill: #ddf4ff; stroke: #54aeff; stroke-width: 1; }
+      .done { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1; }
+      .you { fill: #fff8c5; stroke: #d4a72c; stroke-width: 1; }
+      .youT { fill: #7d4e00; font-size: 10.5px; font-weight: 700; }
+      .ln { stroke: #818b98; stroke-width: 1.5; fill: none; }
+      .arrow { fill: #818b98; }
+      .rule { stroke: #d1d9e0; stroke-width: 1; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #0d1117; }
+        .t, .sec { fill: #e6edf3; }
+        .s, .h { fill: #9198a1; }
+        .numbg { fill: #e6edf3; }
+        .num { fill: #0d1117; }
+        .card { fill: #161b22; stroke: #3d444d; }
+        .opt { fill: #161b22; stroke: #656c76; }
+        .start { fill: #0c2d6b; stroke: #1f6feb; }
+        .done { fill: #04260f; stroke: #2ea043; }
+        .you { fill: #3b2e00; stroke: #9e6a03; }
+        .youT { fill: #e3b341; }
+        .ln { stroke: #656c76; }
+        .arrow { fill: #656c76; }
+        .rule { stroke: #3d444d; }
+      }
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrow" d="M0 0 L10 5 L0 10 z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="960" height="640" rx="12"/>
+
+  <!-- 1. One task -->
+  <g class="t">
+    <rect class="numbg" x="24" y="20" width="20" height="20" rx="10"/><text class="num" x="34" y="34" text-anchor="middle">1</text>
+    <text class="sec" x="54" y="35">One task, start to merge</text>
+
+    <rect class="start" x="24" y="88" width="140" height="120" rx="10"/>
+    <text class="b" x="36" y="112">Start</text>
+    <text x="36" y="134">/ship or /bake</text>
+    <text class="s" x="36" y="150">interactive session</text>
+    <text x="36" y="176">bake add</text>
+    <text class="s" x="36" y="192">unattended</text>
+
+    <rect class="card" x="186" y="78" width="124" height="144" rx="10"/>
+    <text class="h" x="198" y="100">UNDERSTAND</text>
+    <text x="198" y="126">intake</text>
+    <text x="198" y="148">triage</text>
+    <text class="s" x="198" y="166">picks a route</text>
+
+    <rect class="opt" x="330" y="78" width="164" height="144" rx="10"/>
+    <text class="h" x="342" y="100">DESIGN</text>
+    <text x="342" y="124">research</text>
+    <text x="342" y="147">interview</text><rect class="you" x="448" y="136" width="36" height="15" rx="7.5"/><text class="youT" x="466" y="147" text-anchor="middle">you?</text>
+    <text x="342" y="170">spec</text>
+    <text x="342" y="193">spec review</text><rect class="you" x="448" y="182" width="36" height="15" rx="7.5"/><text class="youT" x="466" y="193" text-anchor="middle">you</text>
+    <text x="342" y="210">task breakdown</text><rect class="you" x="448" y="199" width="36" height="15" rx="7.5"/><text class="youT" x="466" y="210" text-anchor="middle">you</text>
+
+    <rect class="card" x="514" y="78" width="140" height="144" rx="10"/>
+    <text class="h" x="526" y="100">BUILD</text>
+    <text x="526" y="126">plan</text><rect class="you" x="608" y="115" width="36" height="15" rx="7.5"/><text class="youT" x="626" y="126" text-anchor="middle">you?</text>
+    <text x="526" y="148">implement</text>
+    <text class="s" x="526" y="164">tests first</text>
+    <text x="526" y="186">accept</text>
+
+    <rect class="card" x="674" y="78" width="120" height="144" rx="10"/>
+    <text class="h" x="686" y="100">CHECK</text>
+    <text x="686" y="126">verify</text>
+    <text x="686" y="148">code review</text>
+
+    <rect class="card" x="814" y="78" width="122" height="144" rx="10"/>
+    <text class="h" x="826" y="100">DELIVER</text>
+    <text x="826" y="126">handoff</text>
+    <text class="s" x="826" y="142">push, open the PR</text>
+    <rect class="done" x="826" y="170" width="98" height="30" rx="15"/>
+    <text class="b" x="875" y="190" text-anchor="middle">you merge</text>
+
+    <path class="ln" d="M164 150 H184" marker-end="url(#a)"/>
+    <path class="ln" d="M310 150 H328" marker-end="url(#a)"/>
+    <path class="ln" d="M494 150 H512" marker-end="url(#a)"/>
+    <path class="ln" d="M654 150 H672" marker-end="url(#a)"/>
+    <path class="ln" d="M794 150 H812" marker-end="url(#a)"/>
+    <path class="ln" d="M248 78 V62 H584 V76" marker-end="url(#a)"/>
+    <rect class="bg" x="386" y="53" width="52" height="18"/>
+    <text class="s" x="412" y="66" text-anchor="middle">direct</text>
+    <text class="s" x="412" y="238" text-anchor="middle">design-first and research-first routes only</text>
+
+    <rect class="you" x="24" y="252" width="36" height="15" rx="7.5"/><text class="youT" x="42" y="263" text-anchor="middle">you</text>
+    <text class="s" x="68" y="264">the agent stops and asks you</text>
+    <rect class="you" x="250" y="252" width="36" height="15" rx="7.5"/><text class="youT" x="268" y="263" text-anchor="middle">you?</text>
+    <text class="s" x="294" y="264">asks only when needed (open purpose or limits; a contract, boundary, security or dependency change)</text>
+  </g>
+
+  <line class="rule" x1="24" y1="284" x2="936" y2="284"/>
+
+  <!-- 2. When it needs you -->
+  <g class="t">
+    <rect class="numbg" x="24" y="302" width="20" height="20" rx="10"/><text class="num" x="34" y="316" text-anchor="middle">2</text>
+    <text class="sec" x="54" y="317">When it needs you</text>
+
+    <rect class="you" x="24" y="344" width="190" height="64" rx="10"/>
+    <text class="b" x="38" y="368">A gate asks you</text>
+    <text class="s" x="38" y="388">interview, spec review,</text>
+    <text class="s" x="38" y="402">task breakdown, plan</text>
+
+    <rect class="card" x="300" y="334" width="270" height="44" rx="10"/>
+    <text class="b" x="314" y="353">Interactive</text><text x="392" y="353">answer in the chat</text>
+    <text class="s" x="314" y="370">the pane shows ⏸ YOUR TURN and what to do</text>
+
+    <rect class="card" x="300" y="390" width="270" height="44" rx="10"/>
+    <text class="b" x="314" y="409">Unattended</text><text x="396" y="409">inbox + notification</text>
+    <text class="s" x="314" y="426">reply with bake answer &lt;item&gt;</text>
+
+    <rect class="done" x="656" y="362" width="200" height="44" rx="10"/>
+    <text class="b" x="756" y="381" text-anchor="middle">The same run continues</text>
+    <text class="s" x="756" y="398" text-anchor="middle">toward the next stage</text>
+
+    <path class="ln" d="M214 368 C250 368 262 356 298 356" marker-end="url(#a)"/>
+    <path class="ln" d="M214 386 C250 386 262 412 298 412" marker-end="url(#a)"/>
+    <path class="ln" d="M570 356 C610 356 618 378 654 378" marker-end="url(#a)"/>
+    <path class="ln" d="M570 412 C610 412 618 392 654 392" marker-end="url(#a)"/>
+
+    <text class="s" x="24" y="458">An unattended run that needs a tool it may not use hands the task to you: bake open &lt;task&gt; continues it in an interactive session.</text>
+  </g>
+
+  <line class="rule" x1="24" y1="480" x2="936" y2="480"/>
+
+  <!-- 3. Learn from corrections -->
+  <g class="t">
+    <rect class="numbg" x="24" y="498" width="20" height="20" rx="10"/><text class="num" x="34" y="512" text-anchor="middle">3</text>
+    <text class="sec" x="54" y="513">Learn from corrections</text>
+
+    <rect class="card" x="24" y="540" width="170" height="56" rx="10"/>
+    <text class="b" x="38" y="562">You correct the agent</text>
+    <text class="s" x="38" y="580">or overrule a review finding</text>
+
+    <rect class="start" x="216" y="546" width="104" height="44" rx="10"/>
+    <text class="b" x="268" y="573" text-anchor="middle">/bake-note</text>
+
+    <rect class="card" x="342" y="546" width="110" height="44" rx="22"/>
+    <text x="397" y="566" text-anchor="middle">corrections</text>
+    <text class="s" x="397" y="581" text-anchor="middle">~/.bake</text>
+
+    <rect class="start" x="474" y="532" width="184" height="72" rx="10"/>
+    <text class="b" x="488" y="554">/bake-retro</text>
+    <text class="s" x="488" y="572">reminded at 5 open corrections</text>
+    <text class="s" x="488" y="588">observer proposes, you approve</text>
+
+    <rect class="done" x="700" y="522" width="236" height="44" rx="10"/>
+    <text class="b" x="714" y="541">bake's own rules</text>
+    <text class="s" x="714" y="558">skill, agent or hook + regression case</text>
+
+    <rect class="card" x="700" y="576" width="236" height="44" rx="10"/>
+    <text class="b" x="714" y="595">Project rule</text>
+    <text class="s" x="714" y="612">draft PR to the project, you merge</text>
+
+    <path class="ln" d="M194 568 H214" marker-end="url(#a)"/>
+    <path class="ln" d="M320 568 H340" marker-end="url(#a)"/>
+    <path class="ln" d="M452 568 H472" marker-end="url(#a)"/>
+    <path class="ln" d="M658 556 C680 556 680 544 698 544" marker-end="url(#a)"/>
+    <path class="ln" d="M658 580 C680 580 680 598 698 598" marker-end="url(#a)"/>
+  </g>
+</svg>
