@@ -1,16 +1,22 @@
 // bake workflow pane (D16, D18, D21, D27).
 //
 // Own-session view: no timer. On this session's events (session.start, prompt.submit, tool.call,
-// turn.complete) it runs lib/stage.ts and redraws only when the stage changed. It never reads the
-// state file (D18); the hooks write that for headless runs.
-// Factory floor view: while it is open, every 10 s it compares the mtimes of queue/, tasks/, inbox/
-// and state/ across projects and redraws only when one changed (D27).
+// turn.complete) it runs lib/stage.ts and redraws only when what it draws changed (D16, D18).
+// A session bound to a task (D45) draws that task's record instead: it reads this session's
+// state/<session-id>.json once at start for task_id, follows `bake task` results after that, and on its own
+// events compares the record's mtime and reads it only when it changed. It never lists tasks/.
+// Factory floor view: while it is open, every 10 s it compares the mtimes of queue/, tasks/, inbox/,
+// state/, answers/ and each task's folder and events.jsonl across projects and redraws only when one
+// changed (D27).
 // Desktop and VS Code draw an Svg; the terminal draws Box/Text lines (F1).
 
-import { detect, postInput } from '../lib/stage.ts'
+import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
 import { paneModel, renderFloorLines, renderFloorSvg, renderLines, renderSvg } from '../lib/render.ts'
-import type { FloorItem, FloorModel, FloorTask, TermLine } from '../lib/render.ts'
+import type { FloorItem, FloorModel, FloorTask, PaneTaskContext, TermLine } from '../lib/render.ts'
+import { parseEvents } from '../lib/status.ts'
+import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
+import type { TaskView } from '../lib/taskrecord.ts'
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
@@ -26,6 +32,17 @@ let floor: FloorModel = { tasks: [], items: [] }
 let floorSig = ''
 let stopFloor: (() => void) | null = null
 let home = ''
+let sessionId = 'unknown'
+// An unattended session (BAKE_TASK_ID) stays bound through a new /bake, as in the hook.
+let unattended = false
+// D45: the task this session points at, the record's mtime when it was last read, and what was read.
+let taskId: string | null = null
+let taskMtime = -2
+let task: TaskView | null = null
+let taskArchived = false
+let seed = false
+// What was last drawn, so a read record that draws the same does not redraw.
+let drawnSig = ''
 // Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
 let renderLog: string[] | null = null
 
@@ -71,12 +88,22 @@ async function safe<T>(p: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
+// $.env.get takes a literal name at the call site, so callers pass the read in.
+async function envText(read: () => Promise<unknown>): Promise<string> {
+  const v = await safe(read, undefined)
+  return typeof v === 'string' ? v.trim() : ''
+}
+
 async function loadProject($: any): Promise<void> {
   const remote = await sh($, ['git', 'remote', 'get-url', 'origin'])
   const common = await sh($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
   const cwd = String(await safe(() => $.session.cwd(), ''))
   const main = common ? common.replace(/\/[^/]+\/?$/, '') : cwd
-  const dir = $.plugin.root + '/adapters'
+  const envHome = await envText(() => $.env.get('BAKE_HOME'))
+  home = envHome || (await envText(() => $.env.get('HOME'))) + '/.bake'
+  // Adapters are the person's data in $BAKE_HOME/adapters, as lib/node/project.ts reads them (D43).
+  const override = await envText(() => $.env.get('BAKE_ADAPTERS_DIR'))
+  const dir = override ? (override.startsWith('/') ? override : cwd + '/' + override) : home + '/adapters'
   const adapters: Adapter[] = []
   for (const name of await listNames($, dir, 'file')) {
     if (!name.endsWith('.json')) continue
@@ -88,11 +115,9 @@ async function loadProject($: any): Promise<void> {
   const key = projectKey(selected, ctx)
   adapter = effectiveAdapter(selected, key)
   skillName = adapter.skill ?? 'bake'
-  const sid = await safe(() => $.session.id(), 'unknown')
-  state = emptyState(String(sid), key, Date.now())
-  const envHome = await safe(() => $.env.get('BAKE_HOME'), undefined)
-  const userHome = await safe(() => $.env.get('HOME'), '')
-  home = envHome ? String(envHome) : String(userHome ?? '') + '/.bake'
+  sessionId = String(await safe(() => $.session.id(), 'unknown'))
+  state = emptyState(sessionId, key, Date.now())
+  unattended = Boolean(await envText(() => $.env.get('BAKE_TASK_ID')))
   renderLog = (await safe(() => $.fs.exists(home + '/.debug-render'), false)) ? [] : null
   await logRender($, { event: 'start', project: key, skill: skillName, surfaces: await safe(() => $.session.surfaces(), []) })
 }
@@ -103,18 +128,95 @@ async function logRender($: any, entry: Record<string, unknown>): Promise<void> 
   await safe(() => $.fs.write(home + '/render.log', renderLog!.slice(-200).join('\n') + '\n'), undefined)
 }
 
-async function apply($: any, ev: BakeEvent): Promise<void> {
-  if (!adapter) await loadProject($)
-  if (!adapter) return
-  const r = detect(adapter, state, ev, Date.now())
-  if (!r.changed) return
-  state = r.state
-  if (!placed && state.stage) {
+function taskRecord(id: string): string {
+  return home + '/' + state.project + '/tasks/' + id + '/events.jsonl'
+}
+
+function point(id: string | null): void {
+  seed = false
+  taskId = id
+  taskMtime = -2
+  task = null
+  taskArchived = false
+}
+
+// At start: this session's state file, task_id only (D18). Nothing else under the project is read.
+async function loadPointer($: any): Promise<void> {
+  const st = await readJson($, home + '/' + state.project + '/state/' + sessionId + '.json')
+  point(typeof st?.task_id === 'string' && st.task_id ? st.task_id : null)
+}
+
+// On an own event: re-read the record only when its mtime moved. A missing task folder means it was
+// archived: keep what was read, say archived, and let go of the pointer. A read error skips this round.
+async function refreshTask($: any): Promise<void> {
+  if (!taskId) return
+  const path = taskRecord(taskId)
+  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
+  if (m === taskMtime) return
+  if (m < 0) {
+    const folder = await safe(() => $.fs.exists(home + '/' + state.project + '/tasks/' + taskId), true)
+    if (folder) return
+    taskArchived = true
+    taskId = null
+    return
+  }
+  try {
+    const text = String(await $.fs.read(path))
+    task = foldRecord(taskId, parseEvents(text).events)
+    taskMtime = m
+    if (seed && task.state) state = seedState(task, sessionId, state.project, Date.now())
+    seed = false
+  } catch {
+    // read error: try again on the next event
+  }
+}
+
+// What the pane draws: the task record while bound (or just archived), this session's own state otherwise.
+function drawn(): { state: StageState; ctx?: PaneTaskContext } {
+  if (!task || (!taskId && !taskArchived)) return { state }
+  const ctx: PaneTaskContext = {
+    id: task.id,
+    title: task.title,
+    holder: task.holder,
+    mine: task.holder === null || task.holder === sessionId,
+    ended: task.ended?.reason ?? null,
+    archived: taskArchived,
+  }
+  return { state: task.state ? { ...task.state, project: state.project } : state, ctx }
+}
+
+async function redraw($: any): Promise<void> {
+  const d = drawn()
+  const sig = JSON.stringify([d.state.stage, d.state.route, d.state.done, d.state.waiting, d.state.uncertain, d.state.actor, d.state.project, d.ctx ?? null])
+  if (sig === drawnSig) return
+  drawnSig = sig
+  if (!placed && d.state.stage) {
     const res = await $.ui.open({ id: PANE, title: 'bake' })
     placed = Boolean(res && res.isPlaced)
     await logRender($, { event: 'open', placed, reason: res?.reason ?? null })
   }
   $.ui.invalidate('ui.render')
+}
+
+async function apply($: any, ev: BakeEvent | null): Promise<void> {
+  if (!adapter) await loadProject($)
+  if (!adapter) return
+  if (ev) {
+    // Detection keeps running while bound, so this session's state is ready when the pointer goes.
+    const r = detect(adapter, state, ev, Date.now())
+    if (r.changed) state = r.state
+    // Same order as the hook (D45 §3.6): a new /bake entry lets go, then a `bake task` result binds or unbinds.
+    if (r.rule?.reset && !unattended && (taskId || taskArchived)) point(null)
+    else if (r.changed && taskArchived) point(null)
+    const bind = unattended ? undefined : taskBinding(ev)
+    if (bind !== undefined) {
+      point(bind)
+      // Like the hook, a receiving session continues from the record's last stage once it is read.
+      seed = bind !== null
+    }
+  }
+  await refreshTask($)
+  await redraw($)
 }
 
 function toolInput(e: Record<string, unknown>): Record<string, unknown> {
@@ -137,26 +239,29 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
     const ids = new Set<string>((await listNames($, root + '/queue', 'file')).map((n) => n.replace(/\.json$/, '')))
     for (const d of await listNames($, root + '/tasks', 'dir')) ids.add(d)
     for (const id of ids) {
-      sig.push(await mtime($, root + '/tasks/' + id))
+      const dir = root + '/tasks/' + id
+      // An appended line moves the file's mtime, not the folder's (D45).
+      sig.push(await mtime($, dir), await mtime($, dir + '/events.jsonl'))
       const req = await readJson($, root + '/queue/' + id + '.json')
-      const st = await readJson($, root + '/tasks/' + id + '/status.json')
-      let stage: string | null = null
-      let session: string | null = null
-      try {
-        const lines = String(await $.fs.read(root + '/tasks/' + id + '/events.jsonl')).split('\n')
-        for (const line of lines) {
-          try {
-            const ev = JSON.parse(line)
-            if (ev.type === 'started') session = ev.session_id
-          } catch {
-            // skip broken lines
-          }
-        }
-      } catch {
-        // no events yet
+      const st = await readJson($, dir + '/status.json')
+      const text = await safe(async () => String(await $.fs.read(dir + '/events.jsonl')), '')
+      const events = parseEvents(text).events
+      const view = foldRecord(id, events)
+      // Listed until it ends or is archived; time is not looked at (결정10).
+      if (!isOpen(view)) continue
+      // The stage comes from the record's last `stage` line; a record without one falls back to the state
+      // file of the last session that started the task.
+      let stage: string | null = view.state?.stage ?? null
+      let waiting = view.state?.waiting ?? false
+      if (!view.state) {
+        let session: string | null = null
+        for (const ev of events) if (ev.type === 'started' && typeof ev.session_id === 'string') session = ev.session_id
+        const ss = session ? await readJson($, root + '/state/' + session + '.json') : null
+        stage = ss?.stage ?? null
+        waiting = ss?.waiting === true
       }
-      if (session) stage = (await readJson($, root + '/state/' + session + '.json'))?.stage ?? null
-      tasks.push({ id, project, title: req?.title ?? id, status: st?.status ?? 'pending', stage })
+      const status = st?.status ?? (view.mode === 'interactive' ? 'manual' : 'pending')
+      tasks.push({ id, project, title: req?.title ?? view.title ?? id, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting })
     }
     for (const name of await listNames($, root + '/inbox', 'file')) {
       const id = name.replace(/\.json$/, '')
@@ -212,13 +317,18 @@ export function register(on: any): void {
   on('session.start', async ($: any, e: any, next: any) => {
     await $.command.register({ name: 'bake-pane', description: 'Show the bake workflow pane for this session', immediate: true })
     await $.command.register({ name: 'bake-floor', description: 'Show every bake task and the inbox (factory floor)', immediate: true })
-    await loadProject($)
+    await safe(async () => {
+      await loadProject($)
+      await loadPointer($)
+      await apply($, null)
+    }, undefined)
     return next(e)
   })
 
   on('command.run', { command: 'bake-pane' }, async ($: any) => {
     view = 'session'
     endFloor()
+    await safe(() => refreshTask($), undefined)
     const res = await $.ui.open({ id: PANE, title: 'bake' })
     placed = Boolean(res && res.isPlaced)
     $.ui.invalidate('ui.render')
@@ -237,7 +347,7 @@ export function register(on: any): void {
   })
 
   on('prompt.submit', async ($: any, e: any, next: any) => {
-    if (e.origin?.kind === 'composer' && typeof e.text === 'string') await apply($, { kind: 'prompt', text: e.text })
+    await apply($, e.origin?.kind === 'composer' && typeof e.text === 'string' ? { kind: 'prompt', text: e.text } : null)
     return next(e)
   }).catch(passOn)
 
@@ -255,6 +365,7 @@ export function register(on: any): void {
 
   on('turn.complete', async ($: any, e: any, next: any) => {
     if (view === 'floor') await refreshFloor($)
+    else if (!e.agentId) await safe(() => apply($, null), undefined)
     return next(e)
   })
 
@@ -279,8 +390,9 @@ export function register(on: any): void {
       return linesTree(Box, Text, renderFloorLines(floor))
     }
     if (!adapter) return Text({ children: ['bake: no project yet'] })
-    const model = paneModel(adapter.graph, state, skillName)
-    await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: state.project, stage: state.stage, waiting: state.waiting, route: state.route })
+    const d = drawn()
+    const model = paneModel(adapter.graph, d.state, skillName, d.ctx)
+    await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: d.state.project, stage: d.state.stage, waiting: d.state.waiting, route: d.state.route, task: d.ctx?.id ?? null })
     const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)
     if (drawSvg) return Svg({ source: renderSvg(model, width), alt: renderLines(model, cols).map((l) => l.text).join('\n') })
     return linesTree(Box, Text, renderLines(model, cols))

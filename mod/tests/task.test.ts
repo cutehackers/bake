@@ -1,0 +1,322 @@
+// D45: the own-session pane draws the task record its session points at (A24, A25, A29), and the factory
+// floor lists interactive tasks with their stage, holding session and waiting mark (A26).
+// The world beneath the plugin is in memory: $BAKE_HOME is /h, the repo is /repo with origin acme/repo.
+import { expect, mock, test } from 'claude-code/testing'
+
+const A = 'aaaa1111-session-A'
+const B = 'bbbb2222-session-B'
+const PANE = { component: 'Pane', requestId: 'bake', props: { title: 'bake', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { bodyRows: 40 }, view: undefined } } as const
+const REMOTE = 'git@github.com:acme/repo.git'
+
+interface World {
+  files: Map<string, string>
+  mtimes: Map<string, number>
+  log: string[]
+  invalidations: number
+  everies: number
+  out: Map<string, string>
+  tick: () => void
+  write: (path: string, text: string) => void
+  append: (path: string, ev: Record<string, unknown>) => void
+  remove: (prefix: string) => void
+}
+
+function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {}): World {
+  let now = 1
+  const w: World = {
+    files: new Map(),
+    mtimes: new Map(),
+    log: [],
+    invalidations: 0,
+    everies: 0,
+    out: new Map(),
+    tick: () => {},
+    write(path, text) {
+      w.files.set(path, text)
+      w.mtimes.set(path, ++now)
+    },
+    append(path, ev) {
+      w.write(path, (w.files.get(path) ?? '') + JSON.stringify({ at: 1_000 + now, ...ev }) + '\n')
+    },
+    remove(prefix) {
+      for (const k of [...w.files.keys()]) if (k.startsWith(prefix)) w.files.delete(k)
+      for (const k of [...w.mtimes.keys()]) if (k.startsWith(prefix)) w.mtimes.delete(k)
+    },
+  }
+  const isDir = (p: string) => [...w.files.keys()].some((k) => k.startsWith(p + '/'))
+  mock.env(on, opts.env ?? { BAKE_HOME: '/h', HOME: '/u' })
+  on('session.id', () => ({ value: opts.sid ?? A }))
+  on('session.cwd', () => ({ value: '/repo' }))
+  on('session.start', (_$: any, e: any) => ({ cwd: e.cwd ?? '/repo' }))
+  on('command.register', () => ({ value: undefined }))
+  on('process.run', (_$: any, e: any) => {
+    const argv = e.argv.join(' ')
+    if (argv.includes('remote get-url')) return { value: { exitCode: 0, stdout: REMOTE, stderr: '' } }
+    if (argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: '/repo/.git', stderr: '' } }
+    return { value: { exitCode: 1, stdout: '', stderr: '' } }
+  })
+  on('fs.read', (_$: any, e: any) => {
+    w.log.push('read ' + e.path)
+    const t = w.files.get(e.path)
+    return t === undefined ? { deny: 'ENOENT' } : { value: t }
+  })
+  on('fs.stat', (_$: any, e: any) => {
+    w.log.push('stat ' + e.path)
+    const file = w.files.has(e.path)
+    if (!file && !isDir(e.path)) return { deny: 'ENOENT' }
+    return { value: { kind: file ? 'file' : 'dir', size: 0, mtimeMs: w.mtimes.get(e.path) ?? 1, isLink: false } }
+  })
+  on('fs.exists', (_$: any, e: any) => {
+    w.log.push('exists ' + e.path)
+    return { value: w.files.has(e.path) || isDir(e.path) }
+  })
+  on('fs.list', (_$: any, e: any) => {
+    w.log.push('list ' + e.path)
+    if (!isDir(e.path)) return { deny: 'ENOENT' }
+    const names = new Map<string, 'file' | 'dir'>()
+    for (const k of w.files.keys()) {
+      if (!k.startsWith(e.path + '/')) continue
+      const rest = k.slice(e.path.length + 1).split('/')
+      names.set(rest[0], rest.length > 1 ? 'dir' : 'file')
+    }
+    return { value: [...names].map(([name, kind]) => ({ name, kind, size: 0, mtimeMs: 1, isLink: false })) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('turn.complete', (_$: any, e: any) => ({ text: e.answer ?? '' }))
+  on('command.run', () => ({}))
+  on('ui.invalidate', () => {
+    w.invalidations++
+    return { value: undefined }
+  })
+  // The floor's 10 s wait is held until the test ticks it.
+  on('clock.every', async () => {
+    w.everies++
+    await new Promise<void>((r) => (w.tick = r))
+    return { value: undefined }
+  })
+  on('tool.call', (_$: any, e: any) => ({ result: w.out.get(String(e.command)) ?? 'ok' }))
+  return w
+}
+
+const record = (project: string, id: string) => `/h/${project}/tasks/${id}/events.jsonl`
+const stateFile = (project: string, sid: string) => `/h/${project}/state/${sid}.json`
+const stageLine = (session: string, stage: string, extra: Record<string, unknown> = {}) => ({
+  type: 'stage',
+  session_id: session,
+  stage,
+  route: 'design-first',
+  done: ['intake', 'triage', 'spec'],
+  waiting: false,
+  uncertain: false,
+  actor: null,
+  ...extra,
+})
+
+async function paneText($: any): Promise<string> {
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  const found = await term.findAll({ type: 'Text' })
+  await term.unmount()
+  return found.map((f: any) => f.text).join('\n')
+}
+
+function seedTask(w: World, project = 'repo', holder = A): void {
+  const p = record(project, 'T1')
+  w.append(p, { type: 'created', mode: 'interactive', title: 'Fix login', project })
+  w.append(p, { type: 'bound', session_id: holder })
+  w.append(p, stageLine(holder, 'spec-review'))
+}
+
+test('A24(1) a bound session draws the record\'s last stage and the task line, with no other-session line', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1', stage: null }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const t = await paneText($)
+  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/● Now · Spec review/)
+  expect(t).not.toMatch(/Continued in session/)
+  expect(w.everies).toBe(0)
+})
+
+test('A24(2), A25 a handed-over session redraws only on its own event, then shows the other session', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  // Session B binds and moves on; nothing happens in A yet.
+  w.append(record('repo', 'T1'), { type: 'bound', session_id: B })
+  w.append(record('repo', 'T1'), stageLine(B, 'implement'))
+  const before = w.invalidations
+  let t = await paneText($)
+  expect(t).toMatch(/Spec review/)
+  expect(t).not.toMatch(/Continued in session/)
+  expect(w.invalidations).toBe(before)
+  // A's own event: the record changed, so it is read and drawn again.
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(w.invalidations).toBeGreaterThan(before)
+  t = await paneText($)
+  expect(t).toMatch(/● Now · Implementation/)
+  expect(t).toMatch(/Continued in session bbbb2222 · \/bake-floor/)
+  // A25: an own event with the record unchanged does not read it and does not redraw.
+  const reads = w.log.filter((l) => l === 'read ' + record('repo', 'T1')).length
+  const after = w.invalidations
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  expect(w.log.filter((l) => l === 'read ' + record('repo', 'T1')).length).toBe(reads)
+  expect(w.invalidations).toBe(after)
+  expect(w.everies).toBe(0)
+})
+
+test('A24(2) a waiting task held by another session points the person there', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w, 'repo', B)
+  w.append(record('repo', 'T1'), stageLine(B, 'spec-review', { waiting: true }))
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const t = await paneText($)
+  expect(t).toMatch(/YOUR TURN · Spec review/)
+  expect(t).toMatch(/Answer in the other session\./)
+  expect(t).toMatch(/Continued in session bbbb2222/)
+})
+
+test('Bash results bind and unbind; a new /bake clears the pointer', async ($: any, on: any) => {
+  const w = world(on)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  // The hook wrote the record by the time the result is read (created, bound, stage).
+  seedTask(w)
+  w.out.set('bake task new "Fix login"', 'task: T1\n')
+  await $.tool.call({ tool: 'Bash', command: 'bake task new "Fix login"' })
+  let t = await paneText($)
+  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/Spec review/)
+  w.out.set('bake task unbind', 'task: none\n')
+  await $.tool.call({ tool: 'Bash', command: 'bake task unbind' })
+  t = await paneText($)
+  expect(t).not.toMatch(/Task:/)
+  // Bind again, then a new /bake entry clears it and the pane follows this session's events.
+  w.out.set('bake task bind T1', 'task: T1\n')
+  await $.tool.call({ tool: 'Bash', command: 'bake task bind T1' })
+  expect(await paneText($)).toMatch(/Task: Fix login/)
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  t = await paneText($)
+  expect(t).not.toMatch(/Task:/)
+  expect(t).toMatch(/Now · Intake/)
+})
+
+test('an ended task says so; an archived one says archived and then lets go of the pointer', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  w.append(record('repo', 'T1'), { type: 'ended', reason: 'pr', pr: 'https://github.com/acme/repo/pull/1' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(await paneText($)).toMatch(/Task: Fix login · ended \(PR opened\)/)
+  w.remove('/h/repo/tasks/T1')
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  const t = await paneText($)
+  expect(t).toMatch(/Task: Fix login · archived/)
+  expect(t).toMatch(/Spec review/)
+  const stats = w.log.filter((l) => l.startsWith('stat /h/repo/tasks/')).length
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't3', reason: 'answer' })
+  expect(w.log.filter((l) => l.startsWith('stat /h/repo/tasks/')).length).toBe(stats)
+})
+
+test('A24(3) an unbound session draws as before and never reads or lists tasks/', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w, 'repo', B)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: null }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.tool.call({ tool: 'Bash', command: 'bake route design-first' })
+  await $.tool.call({ tool: 'Bash', command: 'bake stage spec' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  const t = await paneText($)
+  expect(t).toMatch(/● Now · Spec/)
+  expect(t).toMatch(/Design-first · step 4 of 12/)
+  expect(t).not.toMatch(/Task:|Continued in session/)
+  expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
+  expect(w.everies).toBe(0)
+})
+
+const SHIP = {
+  project: 'team-app',
+  match: { remote: 'github.com/acme/repo' },
+  status: 'approved',
+  skill: 'flow',
+  stage_map: [{ on: 'pre', tool: 'Skill', field: 'skill', match: '^flow$', stage: 'intake', reset: true }],
+  graph: { nodes: [{ id: 'intake', label: 'Ship intake' }, { id: 'implement', label: 'Build' }], routes: [] },
+}
+
+test('A24(4) an unbound project-skill session draws as before', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/team-app.json', JSON.stringify(SHIP))
+  seedTask(w, 'team-app', B)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'flow' })
+  const t = await paneText($)
+  expect(t).toMatch(/bake · team-app · flow/)
+  expect(t).toMatch(/Now · Ship intake/)
+  expect(t).not.toMatch(/Task:/)
+  expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
+})
+
+test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the repo name finds the same tasks/', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/team-app.json', JSON.stringify({ ...SHIP, skill: undefined, stage_map: [], graph: { nodes: [], routes: [] } }))
+  seedTask(w, 'team-app')
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const t = await paneText($)
+  expect(t).toMatch(/bake · team-app · bake/)
+  expect(t).toMatch(/Task: Fix login/)
+  expect(w.log).toContain('list /h/adapters')
+  expect(w.log.some((l) => l.startsWith('list ') && l.endsWith('/adapters') && l !== 'list /h/adapters')).toBe(false)
+})
+
+test('A29 BAKE_ADAPTERS_DIR overrides where adapters are read', async ($: any, on: any) => {
+  const w = world(on, { env: { BAKE_HOME: '/h', HOME: '/u', BAKE_ADAPTERS_DIR: '/ad' } })
+  w.write('/ad/team-app.json', JSON.stringify(SHIP))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'flow' })
+  expect(await paneText($)).toMatch(/bake · team-app · flow/)
+  expect(w.log).toContain('list /ad')
+  expect(w.log).not.toContain('list /h/adapters')
+})
+
+test('A26 the floor lists interactive tasks until they end, with stage, holding session and waiting; one 10 s timer', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w, 'repo', B)
+  w.append(record('repo', 'T1'), stageLine(B, 'implement'))
+  // An old interactive task with no end is still listed.
+  const old = record('repo', 'T2')
+  w.write(old, JSON.stringify({ type: 'created', at: 1, mode: 'interactive', title: 'Old work', project: 'repo' }) + '\n')
+  w.append(old, { type: 'bound', session_id: A })
+  w.append(old, stageLine(A, 'spec-review', { waiting: true }))
+  // An ended interactive task is not.
+  const done = record('repo', 'T3')
+  w.append(done, { type: 'created', mode: 'interactive', title: 'Done work', project: 'repo' })
+  w.append(done, { type: 'ended', reason: 'abandoned' })
+  // An unattended task: queue request, status, stage line from its session.
+  w.write('/h/repo/queue/T4.json', JSON.stringify({ title: 'Bot work' }))
+  w.write('/h/repo/tasks/T4/status.json', JSON.stringify({ status: 'running' }))
+  w.append(record('repo', 'T4'), { type: 'started', session_id: 'cccc3333' })
+  w.append(record('repo', 'T4'), stageLine('cccc3333', 'verify'))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(w.everies).toBe(1)
+  let t = await paneText($)
+  expect(t).toMatch(/repo\/T1 {2}manual @ implement · session bbbb2222 {2}Fix login/)
+  expect(t).toMatch(/repo\/T2 {2}manual @ spec-review · session aaaa1111 · waiting {2}Old work/)
+  expect(t).not.toMatch(/T3/)
+  expect(t).toMatch(/repo\/T4 {2}running @ verify · unattended {2}Bot work/)
+  // A line appended to one record changes only that file's mtime; the next 10 s round redraws.
+  w.append(record('repo', 'T1'), stageLine(B, 'verify'))
+  const before = w.invalidations
+  w.tick()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(w.invalidations).toBeGreaterThan(before)
+  t = await paneText($)
+  expect(t).toMatch(/repo\/T1 {2}manual @ verify · session bbbb2222/)
+  expect(w.everies).toBe(2)
+})

@@ -76,6 +76,30 @@ export interface PaneModel {
   phases: PanePhase[]
   choices: string | null
   offRoute: string[]
+  // D45: the task this session points at (a line under the title), and the line saying another session holds it.
+  task: string | null
+  elsewhere: string | null
+}
+
+// What the own-session pane knows about the task its session points at (D45 §3.9).
+export interface PaneTaskContext {
+  id: string
+  title: string | null
+  holder: string | null
+  // True when this session holds the task, or nobody does.
+  mine: boolean
+  ended: 'pr' | 'abandoned' | null
+  archived: boolean
+}
+
+const OTHER_SESSION = 'Answer in the other session.'
+
+function taskLine(ctx: PaneTaskContext): string {
+  const name = `Task: ${ctx.title ?? ctx.id}`
+  if (ctx.archived) return `${name} · archived`
+  if (ctx.ended === 'pr') return `${name} · ended (PR opened)`
+  if (ctx.ended === 'abandoned') return `${name} · abandoned`
+  return name
 }
 
 function phaseOf(id: string): PhaseId {
@@ -93,7 +117,7 @@ function joinOr(xs: string[]): string {
   return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`
 }
 
-export function paneModel(graph: Graph, state: StageState, skill: string): PaneModel {
+export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: PaneTaskContext): PaneModel {
   const routeLabel = graph.routes.find((r) => r.id === state.route)?.label ?? state.route
   const statusOf = (n: GraphNode) => nodeStatus(graph, state, n)
   // Before a route is chosen only the shared stages are drawn; a stage that ran or runs now always is.
@@ -149,13 +173,15 @@ export function paneModel(graph: Graph, state: StageState, skill: string): PaneM
   const next = after ? `Next: ${after.label}${asks}` : null
   let card: PaneModel['card']
   if (state.stage === null) card = { kind: 'idle', heading: 'Not started', body: `Run /${skill} <task> to start.`, next: null }
-  else if (state.waiting) card = { kind: 'you', heading: `YOUR TURN · ${label}`, body: info?.you ?? ASK_IN_CHAT, next }
+  else if (state.waiting) card = { kind: 'you', heading: `YOUR TURN · ${label}`, body: ctx && !ctx.mine ? OTHER_SESSION : (info?.you ?? ASK_IN_CHAT), next }
   else {
     const doing = state.stage === 'triage' && routeLabel ? `Route chosen: ${routeLabel}` : (info?.doing ?? 'Working')
     card = { kind: 'now', heading: `Now · ${label}`, body: `${doing}${state.actor ? ` (${state.actor})` : ''}`, next }
   }
   const choices = state.route === null && !triagePassed && graph.routes.length ? `Next: ${joinOr(graph.routes.map((r) => r.label))}` : null
-  return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute }
+  const task = ctx ? taskLine(ctx) : null
+  const elsewhere = ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
+  return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute, task, elsewhere }
 }
 
 function esc(s: string): string {
@@ -209,6 +235,8 @@ function row(left: string, right: string, cols: number): string[] {
 export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const lines: TermLine[] = []
   push(lines, cols, { text: m.title, bold: true })
+  if (m.task) push(lines, cols, { text: m.task })
+  if (m.elsewhere) push(lines, cols, { text: m.elsewhere, color: 'yellow' })
   if (m.progress) push(lines, cols, { text: m.progress, dim: true })
   lines.push({ text: '' })
   const mark = m.card.kind === 'you' ? '⏸' : m.card.kind === 'now' ? '●' : '○'
@@ -272,6 +300,14 @@ export function renderSvg(m: PaneModel, width = 360): string {
   let y = 20
   parts.push(text(x, y, 13, fit(m.title, inner, 13), 'font-weight="600"'))
   y += 17
+  if (m.task) {
+    parts.push(text(x, y, 12, fit(m.task, inner, 12)))
+    y += 16
+  }
+  if (m.elsewhere) {
+    parts.push(text(x, y, 11.5, fit(m.elsewhere, inner, 11.5), `fill="${C.waiting}" font-weight="600"`))
+    y += 15
+  }
   if (m.progress) {
     parts.push(text(x, y, 11.5, fit(m.progress, inner, 11.5), SOFT))
     y += 14
@@ -369,6 +405,10 @@ export interface FloorTask {
   title: string
   status: string
   stage: string | null
+  // D45: the holding session's first 8 characters, the task's kind, and whether it waits on the person.
+  holder: string | null
+  mode: 'interactive' | 'unattended'
+  waiting: boolean
 }
 
 export interface FloorItem {
@@ -388,8 +428,9 @@ export function renderFloorLines(f: FloorModel): TermLine[] {
   const lines: TermLine[] = [{ text: 'factory floor', bold: true }]
   if (!f.tasks.length) lines.push({ text: '  no tasks', dim: true })
   for (const t of f.tasks) {
-    const color = t.status === 'running' ? 'blue' : t.status === 'waiting' || t.status === 'interactive' || t.status === 'failed' ? 'yellow' : t.status === 'done' ? 'green' : undefined
-    lines.push({ text: `  ${t.project}/${t.id}  ${t.status}${t.stage ? ' @ ' + t.stage : ''}  ${t.title}`, color })
+    const color = t.waiting || t.status === 'waiting' || t.status === 'interactive' || t.status === 'failed' ? 'yellow' : t.status === 'running' ? 'blue' : t.status === 'done' ? 'green' : undefined
+    const who = t.mode === 'unattended' ? ' · unattended' : t.holder ? ` · session ${t.holder}` : ''
+    lines.push({ text: `  ${t.project}/${t.id}  ${t.status}${t.stage ? ' @ ' + t.stage : ''}${who}${t.waiting ? ' · waiting' : ''}  ${t.title}`, color })
   }
   const blocking = f.items.filter((i) => i.blocking)
   const other = f.items.filter((i) => !i.blocking)

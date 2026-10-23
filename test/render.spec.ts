@@ -4,6 +4,7 @@ import { nodeStatus, paneModel, renderLines, renderSvg, renderFloorLines, render
 import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
+import type { PaneTaskContext } from '../lib/render.ts'
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
@@ -121,9 +122,81 @@ test('svg: same content, escaped labels, a card and one marker per step', () => 
   assert.match(tri, />Research-first</)
 })
 
+// D45 §3.9: what the own-session pane adds when the session points at a task record.
+const taskCtx = (over: Partial<PaneTaskContext> = {}): PaneTaskContext => ({ id: 't-1', title: 'Fix login', holder: 'sess-A', mine: true, ended: null, archived: false, ...over })
+const taskText = (s: StageState, ctx?: PaneTaskContext) => renderLines(paneModel(BAKE_GRAPH, s, 'bake', ctx), 80).map((l) => l.text)
+
+test('D45 bound and holding: the task title line under the title, no other-session line', () => {
+  const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
+  const m = paneModel(BAKE_GRAPH, s, 'bake', taskCtx())
+  assert.equal(m.task, 'Task: Fix login')
+  assert.equal(m.elsewhere, null)
+  const t = taskText(s, taskCtx())
+  assert.equal(t[0], 'bake · team-app · bake')
+  assert.equal(t[1], 'Task: Fix login')
+  assert.doesNotMatch(t.join('\n'), /Continued in session/)
+  assert.match(t.join('\n'), /● Now · Implementation/)
+})
+
+test('D45 handed over: the other session line with its first 8 characters, and a waiting card points there', () => {
+  const ctx = taskCtx({ holder: 'abcdef0123456789', mine: false })
+  const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
+  const t = taskText(s, ctx).join('\n')
+  assert.match(t, /^Task: Fix login$/m)
+  assert.match(t, /^Continued in session abcdef01 · \/bake-floor$/m)
+  const w = taskText(state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true }), ctx).join('\n')
+  assert.match(w, /⏸ YOUR TURN · Spec review/)
+  assert.match(w, /^ {2}Answer in the other session\.$/m)
+  // The person's turn in the holding session reads as before.
+  assert.match(taskText(state({ stage: 'spec-review', route: 'design-first', waiting: true }), taskCtx()).join('\n'), /Read the spec, then answer/)
+})
+
+test('D45 ended, abandoned and archived tasks say so on the task line', () => {
+  const s = state({ stage: 'handoff', route: 'direct' })
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'pr' })).task, 'Task: Fix login · ended (PR opened)')
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'abandoned' })).task, 'Task: Fix login · abandoned')
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'pr', archived: true })).task, 'Task: Fix login · archived')
+  // No title: the task id stands in.
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: null })).task, 'Task: t-1')
+})
+
+test('D45 without a task the pane is as before: no task line, no other-session line', () => {
+  const s = state({ stage: 'implement', route: 'direct' })
+  const m = paneModel(BAKE_GRAPH, s, 'bake')
+  assert.equal(m.task, null)
+  assert.equal(m.elsewhere, null)
+  assert.doesNotMatch(renderLines(m, 80).map((l) => l.text).join('\n'), /Task:|Continued in session/)
+  assert.doesNotMatch(renderSvg(m), /Task:|Continued in session/)
+})
+
+test('D45 svg draws the task line and the other-session line', () => {
+  const s = state({ stage: 'implement', route: 'direct' })
+  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: 'Fix <login>', holder: 'abcdef0123', mine: false })))
+  assert.match(svg, />Task: Fix &lt;login&gt;</)
+  assert.match(svg, />Continued in session abcdef01 · \/bake-floor</)
+})
+
+test('D45 floor: interactive tasks show the holding session and waiting, unattended ones say so', () => {
+  const f = {
+    tasks: [
+      { id: 't1', project: 'p', title: 'fix', status: 'manual', stage: 'implement', holder: 'abcdef01', mode: 'interactive' as const, waiting: false },
+      { id: 't2', project: 'p', title: 'ask', status: 'manual', stage: 'spec-review', holder: '12345678', mode: 'interactive' as const, waiting: true },
+      { id: 't3', project: 'p', title: 'bot', status: 'running', stage: 'verify', holder: null, mode: 'unattended' as const, waiting: false },
+    ],
+    items: [],
+  }
+  const lines = renderFloorLines(f)
+  const txt = lines.map((l) => l.text).join('\n')
+  assert.match(txt, /^ {2}p\/t1 {2}manual @ implement · session abcdef01 {2}fix$/m)
+  assert.match(txt, /^ {2}p\/t2 {2}manual @ spec-review · session 12345678 · waiting {2}ask$/m)
+  assert.match(txt, /^ {2}p\/t3 {2}running @ verify · unattended {2}bot$/m)
+  assert.equal(lines.find((l) => l.text.includes('p/t2'))?.color, 'yellow')
+  assert.match(renderFloorSvg(f), /session abcdef01/)
+})
+
 test('floor lists tasks and blocking items first', () => {
   const f = {
-    tasks: [{ id: 't1', project: 'p', title: 'fix', status: 'waiting', stage: 'spec-review' }],
+    tasks: [{ id: 't1', project: 'p', title: 'fix', status: 'waiting', stage: 'spec-review', holder: null, mode: 'unattended' as const, waiting: true }],
     items: [
       { id: 'i2', project: 'p', kind: 'pr', blocking: false, title: 'PR ready' },
       { id: 'i1', project: 'p', kind: 'gate', blocking: true, title: 'Approve spec?' },
@@ -131,7 +204,7 @@ test('floor lists tasks and blocking items first', () => {
   }
   const lines = renderFloorLines(f)
   const txt = lines.map((l) => l.text).join('\n')
-  assert.match(txt, /p\/t1 {2}waiting @ spec-review/)
+  assert.match(txt, /p\/t1 {2}waiting @ spec-review · unattended · waiting/)
   assert.match(txt, /1 blocking, 1 other/)
   assert.ok(txt.indexOf('Approve spec?') < txt.indexOf('PR ready'))
   assert.match(renderFloorSvg(f), /Approve spec\?/)
