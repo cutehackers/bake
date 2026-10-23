@@ -1,3 +1,41 @@
+# OS
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# Editor, IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node.js
 node_modules/
+npm-debug.log*
+.npm/
+
+# TypeScript
+*.tsbuildinfo
+
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
+# claude plugin이 만드는 mod 타입 (npm run typecheck:mod용)
 .claude-plugin/types/
+
+# Test, coverage
+coverage/
+.nyc_output/
+
+# Logs, temp
 *.log
+*.tmp
+tmp/
+
+# Secrets (D24: 비밀값과 회사 데이터는 저장소에 두지 않는다)
+.env
+.env.*
+*.pem
+*.key
