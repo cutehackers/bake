@@ -127,7 +127,8 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     test/                            node:test suites
     docs/SPEC.md
 
-  $BAKE_HOME/                        data (never committed, never project code: D32)
+  $BAKE_HOME/                        data (never committed, never project code or company
+                                     documents: D32, D44; lifetime: 4.4.1)
     adapters/<project>.json          how bake drives one project (schema: 4.9, D43)
     .wake                            file run-task touches on exit;
                                      every project's agent watches it
@@ -135,6 +136,7 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     bin/bake                         fixed launcher for the terminal and launchd (D42)
     plugin-root                      installed plugin folder the launcher runs (setup.refresh)
     notifications.jsonl              every notification sent (D27)
+    docs/                            the person's own notes; bake never writes here
 
   $BAKE_HOME/<project>/
     project.json                     path of the main worktree, for tick under launchd
@@ -144,8 +146,10 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     gates.jsonl                      every answered gate question with its wait time (D29)
     reads.jsonl                      observer read paths (hook read.log, A18)
     reviews/<sha>                    bake-reviewer verdicts (hook review.record)
+    reviews/log.jsonl                every verdict per branch, for the rework cap (§8)
     verify/<sha>.json                bake verify result: exit code and tests that ran (D25)
     state/<session-id>.json          current stage per session (hook stage.detect)
+    state/<session-id>.asks/         open gate questions, for their wait time (D29)
     queue/<task-id>.json             task request (bake add)       [watched]
     answers/<item-id>.json           my answer (bake answer)       [watched]
     tasks/<task-id>/status.json      task status (tick only)
@@ -156,19 +160,62 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     tasks/<task-id>/runner.log       the runner's own stderr (launch failures)
     inbox/<item-id>.json             item (written once by its creator)
     tick.lock                        guards a manual "bake tick"
-    archive/YYYY-MM/<task-id>/       finished tasks with their items and answers
+    tick.log                         launchd stdout and stderr of tick (kept under 1MB, D44)
+    prune.json                       when tick last cleaned regenerable files (tick only, D44)
+    archive/YYYY-MM/<task-id>/       finished tasks with their items and answers (kept)
     proposals/                       proposal records: correction ids, draft PR link or bake
                                      commit, status only, no file content (F2, D33)
     retro/                           the last retro packet and observer output (F2)
     retro-remind.json                the day retro.remind last spoke (F2)
     gates-enabled.json               when each gate kind became automatic (D29)
-    state/<session-id>.asks/         open gate questions, for their wait time (D29)
-    reviews/log.jsonl                every verdict per branch, for the rework cap (§8)
     collector.json, monitor.json     what the failure collector and monitor have seen (F2, F4)
-    specs/                           /bake specs and tasks by default (F1)
+    specs/<spec-id>/                 one /bake spec (F1, D44); <spec-id> = YYYY-MM-DD-<slug>
+      spec.md                        the spec
+      research/<topic>.md            research answers for this spec (links and summaries only)
+      tasks/<n>-<slug>.md            task files from bake-tasker
+      status.jsonl                   spec status lines (bake spec mark only, append only)
+    specs/*.md                       specs written before D44, left as they are
     holdout/                         eval-only cases, hidden from observer (F3)
     improve/                         self-improvement candidates, evaluations, releases (F3)
 ```
+
+### 4.4.1 File lifecycle (파일 수명)
+
+종류: `config`(설정), `decision`(사람의 결정), `log`(기록), `derived`(다시 만들 수 있는 상태), `lock`, `work`(작업 산출물), `archive`(보관).
+정리: "없음"은 bake가 지우지 않는다. "자동"은 `tick`의 하루 한 번 정리다. "보관"은 지우지 않고 `archive/`로 옮긴다.
+bake는 `log`, `archive`, `decision`을 지우지 않는다. 지울 수 있는 것은 사람과 `bake remove --purge`(A20)뿐이다.
+
+| 경로 | 종류 | 쓰는 쪽 | 수명 | 정리 | 민감도 | 재생성 |
+|---|---|---|---|---|---|---|
+| `adapters/<project>.json` | config, decision | `bake adapter` 명령 | 영구 | 없음 | `refs` | 아니오 |
+| `.wake`, `launch.lock` | lock | `run-task`, `tick` | 설치 동안 | 없음 | `metrics` | 예 |
+| `bin/bake`, `plugin-root` | config | `bake setup`, `setup.refresh` | 설치 동안 | `bake remove` | `metrics` | 예 |
+| `notifications.jsonl` | log | 알림을 보낸 쪽(덧붙이기만) | 영구 | 없음 | `refs` | 아니오 |
+| `docs/` | 사람의 문서 | 사람 | 영구 | 없음 | `refs` | 아니오 |
+| `project.json` | config | bake 명령(주 worktree를 알게 될 때) | 영구 | 없음 | `refs` | 예 |
+| `corrections/` | decision | `/bake-note`, failure collector(D8) | 영구 | 없음 | `refs` | 아니오 |
+| `runs.jsonl`, `stage-log.jsonl`, `reads.jsonl` | log | 각 hook(덧붙이기만) | 영구 | 없음 | `metrics` | 아니오 |
+| `gates.jsonl` | log, decision | gate 답을 기록하는 쪽(덧붙이기만) | 영구 | 없음 | `metrics` | 아니오 |
+| `reviews/<sha>`, `reviews/log.jsonl` | log | `review.record` | 영구 | 없음 | `refs`, `metrics` | 아니오 |
+| `verify/<sha>.json` | derived | `verify.record` | 30일 | 자동 | `metrics` | 예 |
+| `state/<session-id>.json`, `state/<session-id>.asks/` | derived | `stage.*` hook | 마지막 수정 뒤 7일 | 자동 | `metrics` | 예 |
+| `queue/`, `answers/` | work, decision | `bake add`, `bake answer` | 작업 보관까지 | 보관(§8) | `refs` | 아니오 |
+| `inbox/` | work | 항목을 만든 쪽 | 작업 보관까지. 작업이 없는 항목은 영구 | 보관(작업이 있는 항목만) | `refs` | 아니오 |
+| `tasks/<task-id>/` | work | D20의 각 쓰는 쪽 | 병합까지 | 보관(§8) | `refs`(`usage.jsonl`은 `metrics`) | 아니오 |
+| `tick.lock` | lock | `bake tick` | 설치 동안 | 없음 | `metrics` | 예 |
+| `tick.log` | derived | launchd | 1MB까지 | 자동(뒤쪽 256KB만 남김) | `refs` | 예 |
+| `prune.json` | derived | `tick` | 덮어씀 | 없음 | `metrics` | 예 |
+| `archive/YYYY-MM/` | archive | `tick` | 영구 | 없음 | `refs` | 아니오 |
+| `proposals/` | decision | 승격 명령(F2) | 영구 | 없음 | `refs` | 아니오 |
+| `retro/` | derived | `bake retro prepare`, observer 결과 저장 | 다음 retro까지 | 덮어씀 | `refs` | 예 |
+| `retro-remind.json` | derived | `retro.remind` | 덮어씀 | 없음 | `metrics` | 예 |
+| `gates-enabled.json` | decision | `bake gates accept` | 영구 | 없음 | `metrics` | 아니오 |
+| `collector.json`, `monitor.json` | derived | failure collector, monitor | 덮어씀 | 없음 | `metrics` | 조건부(§9) |
+| `specs/<spec-id>/spec.md`, `tasks/` | work, decision(승인 뒤) | `/bake`(`bake-specifier`, `bake-tasker`) | 영구 | 없음 | `refs` | 아니오 |
+| `specs/<spec-id>/research/` | work | `/bake` research 단계 | 영구 | 없음 | `refs` | 예(다시 조사) |
+| `specs/<spec-id>/status.jsonl` | log, decision | `bake spec mark`(덧붙이기만) | 영구 | 없음 | `refs` | 아니오 |
+| `holdout/` | decision | 사람 | 영구 | 없음 | `refs` | 아니오 |
+| `improve/` | work, decision(`releases.jsonl`) | `bake improve` | 영구 | 없음 | `refs` | 아니오 |
 
 ### 4.5 Generic core and adapters
 
@@ -392,6 +439,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D41 | 무인 실행의 경계 | 무인 실행(`run-task`)은 Claude Code sandbox 안에서 돈다. `--settings`로 그 세션에만 준다(설정 파일을 쓰지 않음): `enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false`, `autoAllowBashIfSandboxed: false`(허용 목록이 그대로 적용), `excludedCommands` 없음(sandbox 밖으로 나가는 명령이 없다). Bash는 worktree와 그 worktree의 git 디렉터리, 공용 `objects`·`refs/heads`·`logs`에 쓴다. 공용 `config`·`hooks`·`info`·`packed-refs`·`HEAD`·`index`·`refs/remotes`·`refs/replace`, 기준 브랜치의 ref, 다른 worktree의 git 디렉터리, worktree의 `.git` 파일과 그 git 디렉터리의 `commondir`·`gitdir`·`config.worktree`는 쓰지 못한다. 자격 증명 폴더(`~/.ssh` 등)와 `$BAKE_HOME`의 개인 데이터는 읽지 못한다(specs 폴더는 읽고 쓴다). 네트워크는 adapter `headless.allowed_domains`뿐이다. Edit·Write는 permission 규칙으로 worktree와 specs 폴더에만 허용하고, `headless.guard`도 실제 경로(대소문자 무시)로 같은 범위와 `.git`·`.claude` 금지를 검사한다. bake 데이터를 쓰거나 push해야 하는 `bake ask`와 `bake handoff`는 sandbox 안에서 돌지 않는다: 정확히 그 명령 하나가 평범한 따옴표로 오면 `headless.guard`(sandbox 밖의 hook)가 셸 없이 argv로 bake를 직접 실행하고, 원래 도구 호출은 실행되지 않는다. sandbox 밖에서 bake가 부르는 git(`handoff`, `review.record`, `verify.record`)은 worktree를 만들 때 sandbox 밖에서 기록한 git 경로와 기준 커밋(`tasks/<task-id>/worktree.json`)만 쓰고(`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`), fsmonitor·hook·replace 객체·graft를 끈다. push gate는 기록한 기준 커밋부터 검사한 커밋까지를 `--text --no-textconv --no-ext-diff`로 읽어 검사한다(`.gitattributes`로 가릴 수 없다). push는 검사한 커밋 그대로(`<sha>:refs/heads/<branch>`) 하고, 원격 브랜치가 그 커밋인지 확인한 뒤에만 PR을 연다. PR 본문 파일은 커밋된 blob에서 읽는다. 검증 기록은 실제 `bake verify` 호출의 출력에서 `verify.record` hook(sandbox 밖)만 쓴다: 그 호출이 worktree에서 돌았고, 출력이 밝힌 커밋과 작업 트리 상태가 hook이 신뢰할 git으로 본 것과 같을 때만. `bake verify`는 늘 저장소 최상위에서 돈다. 질문이 잘못 써져 `bake ask`가 실패하면 세션을 끝내지 않고 고치게 한다. `handoff`는 git hook을 끄고(`core.hooksPath=/dev/null`, `--no-verify`) push하고, worktree의 remote URL이 주 checkout의 것과 같을 때만 push한다. 무인 ship의 push는 sandbox 네트워크에 막혀 사람에게 넘어간다 [결정 2026-10-22: 2·3·4차 독립 리뷰] [확인 실제 무인 실행: 밖에 쓰기 거부, sandbox 예외 없이 PR까지; 테스트: `.git` 포인터 변조, 기준 ref 이동, 심은 검증 기록이 모두 무시됨] | 문자열 검사(`headless.guard`)만으로는 셸의 우회(heredoc 확장, 대소문자, 인터프리터)를 다 막지 못하고, sandbox 안에서 바뀐 git 메타데이터를 sandbox 밖의 git이 읽으면 경계가 무너진다. 운영체제가 막는 경계와 신뢰할 기록이 있어야 D10과 D19가 실제로 지켜진다. guard는 그 위의 작업 규칙 층이다. 남는 위험: 테스트 코드는 프로젝트 코드라 스스로 통과를 꾸밀 수 있다(검증 기록은 "검증 명령이 돌았다"는 증거이지 증명이 아니다) |
 | D42 | 배포, 설치, 삭제 | 이 저장소가 marketplace `bake`이고 플러그인 id는 `bake@bake`다. **설치**: `claude plugin install bake --marketplace cutehackers/bake` 한 줄. **설정**: 첫 세션에서 `/bake-setup`이 `bake setup`을 돌려 터미널 명령 `~/.local/bin/bake`(고정 launcher `$BAKE_HOME/bin/bake`로 가는 링크)를 만들고, 그 세션이 git 저장소 안이면(macOS) 그 프로젝트의 launchd 에이전트도 만든다. 설치본은 버전마다 다른 폴더에 있으므로 플러그인 밖에서 bake를 부르는 것(터미널 명령, launchd)은 고정 launcher를 거치고, launcher는 `$BAKE_HOME/plugin-root`가 가리키는 설치본을 실행한다. `setup.refresh` hook이 세션을 시작할 때마다 그 값을 지금 실린 설치본으로 맞춘다(setup을 한 뒤에만). **삭제**: `bake remove`가 모든 프로젝트의 launchd 에이전트, 터미널 명령, launcher를 지우고 `claude plugin uninstall bake@bake`와 `claude plugin marketplace remove bake`까지 한다. 데이터(`$BAKE_HOME`)는 남기고, `--purge`면 함께 지운다. **배포 버전**: `plugin.json`의 `version`을 올려 push해야 사용자가 `claude plugin update`로 받는다 [결정 2026-10-22] | Claude Code에는 설치·삭제 때 도는 hook이 없어서, 플러그인 밖에 만든 것(launchd, 링크)은 bake가 지워야 한다 [외부: hooks 문서]. 설치본 경로 `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`에는 버전이 들어가고 옛 버전 폴더는 업데이트 뒤 지워진다 [외부: plugins/loading]. 플러그인의 `bin/`은 세션의 Bash 도구에서만 PATH에 있다 [외부: plugins/manifest-reference] |
 | D43 | adapter 위치 | adapter는 사용자 데이터 `$BAKE_HOME/adapters/<project>.json`에 둔다. 플러그인에는 특정 프로젝트의 adapter를 넣지 않는다. `bake adapter approve`도 이 폴더에 쓴다. `BAKE_ADAPTERS_DIR`가 있으면 그 폴더를 대신 쓴다(테스트용) [결정 2026-10-22] | 플러그인 폴더는 버전마다 바뀌는 설치본이라, 그 안에 쓴 adapter는 업데이트 때 사라진다(D42). 회사 저장소 주소, 브랜치 규칙, 명령이 공개 marketplace 저장소에 올라가지 않는다(D32) |
+| D44 | bake가 만드는 파일의 수명과 정리 | `$BAKE_HOME`의 파일마다 종류, 쓰는 쪽, 수명, 정리, 민감도 등급, 재생성 여부를 §4.4.1 표 하나에 정한다. 새 파일은 이 표에 먼저 넣는다. **기록은 영구 보관**: `runs.jsonl`, `stage-log.jsonl`, `gates.jsonl`, `reads.jsonl`, `notifications.jsonl`, `reviews/<sha>`, `reviews/log.jsonl`, `archive/`는 bake가 지우지 않는다. 사람의 결정(교정, 답, `gates-enabled.json`, spec, `status.jsonl`, 제안 기록, adapter, holdout, `docs/`)도 지우지 않는다. **자동 정리**: `tick`이 하루 한 번, 다시 만들 수 있는 파일만 정리한다: `state/<session-id>.json`과 `.asks/`는 마지막 수정 뒤 7일, `verify/<sha>.json`은 30일(보관되지 않은 작업의 브랜치 HEAD 기록은 남김), `tick.log`는 1MB를 넘으면 뒤쪽 256KB만 남긴다. 마지막 정리 시각은 `prune.json`(`tick`만 씀)에 남기고 24시간이 지난 첫 `tick`에서 한다. 정리는 상태 계산과 실행기 띄우기 뒤에 하고, 실패해도 `tick`을 멈추지 않는다. hook은 정리하지 않는다. 자동 정리는 `queue/`와 `answers/`를 건드리지 않는다(D7: `tick`이 스스로를 깨우지 않게). **spec 폴더**: spec 하나가 `specs/<spec-id>/` 폴더 하나다(`spec.md`, `research/<topic>.md`, `tasks/<n>-<slug>.md`, `status.jsonl`). 상태 값은 `draft`, `approved`, `implemented`, `abandoned`이고, 한 줄에 상태 하나와 `branch`, `pr`을 적는다. `bake spec mark`만 덧붙이고, 마지막 줄이 지금 상태다. `status.jsonl`은 adapter `specs_dir`이 저장소를 가리켜도 늘 `$BAKE_HOME/<project>/specs/<spec-id>/`에 둔다. D44 전의 평면 파일(`specs/*.md`)은 옮기지 않고 상태 없음으로 읽는다. **프로젝트 설정**: 첫 `/bake`의 adapter 승인 gate는 세 가지를 묻는다: 감지한 검증 명령이 맞는지(맞음 또는 직접 입력), spec 위치(user 기본 `$BAKE_HOME/<project>/specs/`, 또는 project `specs_dir`), 무인 실행을 켤지. 답은 `bake adapter approve`가 adapter에 적고(쓰는 쪽은 그 명령 하나), 무인 실행을 켜면 `bake agent install`까지 한다. 사람이 JSON을 고칠 필요가 없다. `/bake-setup`을 저장소 안에서 실행하면 그 승인까지 이어서 한다. **민감도**: 등급은 `metrics`, `refs` 둘이다. D32를 회사 문서(Jira, Confluence 등)로 넓힌다: 회사 문서의 본문은 `$BAKE_HOME`, spec, 조사 파일, bake 저장소, 프로젝트 저장소 어디에도 옮겨 적지 않는다. 출처 링크(URL 또는 이슈 키)와 사람이나 에이전트가 직접 쓴 요약만 두고, 쓰기 전에 비밀값 패턴을 가린다 [결정 2026-10-23: spec gate] | 다시 만들 수 있는 파일만 지우면 잘못 지워도 잃는 것이 없다. 기록을 남기면 지표, 리뷰 3회 상한, self-improvement의 출시 전후 비교가 정리 때문에 바뀌지 않는다. spec을 폴더로 묶으면 조사 파일 이름이 spec 사이에 겹치지 않는다. 상태를 덧붙이기만 하면 여러 시점(spec gate, handoff, 병합 뒤)에 적어도 D20을 지킨다. 저장소 안에 상태를 쓰지 않으면 bake가 저장소를 더럽히지 않는다(D2). 회사 문서도 코드와 같은 보관 정책 문제가 있고, 링크가 있으면 원문을 다시 찾을 수 있다 |
 
 D17은 D6에 합쳤다.
 
@@ -600,6 +648,12 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
   Bash 명령을 `&&`, `;`, `|`로 나눠 앞에서부터 차례로 판별한다 [확인 실제 Desktop 실행에서 경로를 놓친 뒤 고침].
 - 회사 코드를 두지 않는다는 원칙(D32)은 `/bake-note`가 코드 블록을 참조로 바꾸는 데 기댄다. 모델이 산문에 코드를 섞어 적으면
   걸러지지 않을 수 있다. 확인 단계(D35)에서 사람이 본다.
+- 기록은 영구 보관이라 `runs.jsonl`, `stage-log.jsonl`, `reads.jsonl`, `notifications.jsonl`, `archive/`가 계속 커진다 [결정 2026-10-23: spec gate]. 지표(`gatherMetrics`)는 매번 `archive/`의 모든 달을 읽는다 [확인 `lib/node/commands/f3.ts:38-47`]. 크기나 읽는 시간이 문제가 되면 그때 정한다.
+- `tick.log`는 launchd가 열어 둔 채 덧붙인다. `tick`이 잘라 내도 launchd가 이어서 제대로 쓰는지 확인하지 않았다 [가정]. 실제 launchd에서 확인한다.
+- `collector.json`, `monitor.json`을 지우면 collector와 monitor가 이미 본 실패를 다시 새 실패로 보고 교정이나 inbox 항목을 다시 만들 수 있다 [가정]. 그래서 자동 정리 대상에서 뺐다.
+- 작업이 없는 inbox 항목(승격 제안, 롤백 제안)은 병합 보관(§8)에 들어가지 않는다 [확인 `lib/node/commands/f1.ts:199` `itemsForTask`]. `inbox/`에 계속 남는다 [결정 2026-10-23: spec gate 결정8, 옮기지 않음].
+- `bake remove --purge`는 `$BAKE_HOME`을 통째로 지운다(A20). 사람이 쓴 `docs/`, `holdout/`, spec도 함께 지워진다. 그래서 지우기 전에 사람의 결정으로 분류된 경로와 파일 수를 먼저 보여 준다 [결정 2026-10-23: spec gate]. 저장소 안의 `specs_dir`은 지우지 않는다.
+- 회사 문서를 옮겨 적지 않는다는 규칙(D44)은 D32처럼 모델이 원문과 요약을 구분해 적는 데 기댄다. spec gate에서 사람이 본다.
 
 ## 10. Acceptance criteria (완료 조건)
 
