@@ -32,16 +32,49 @@ prepares unattended runs (launchd) for that project. To run tasks unattended in 
 
 `bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in `~/.bake` are deleted only with `--purge`.
 
-### Where specs are kept
+### Connect a project
 
-`/bake` writes specs and their task files for each project. You choose where, per project:
+bake drives each repository through one adapter file, `~/.bake/adapters/<project>.json`. It holds the verify command, the base branch,
+the paths the push gate blocks, the tools allowed in unattended runs, and where specs go. Nothing is written into the repository.
 
-- **User scope (default)**: `~/.bake/<project>/specs/`. Outside the repository, so nothing is committed.
-- **Project scope**: set `specs_dir` in `~/.bake/adapters/<project>.json` to a path relative to the repository root, for example
-  `"specs_dir": "docs/specs"`. Specs then live in the repository and go into the pull request with the change. In a team repository,
-  agree on this with the team first.
+1. The first `/bake` in a repository looks at it, drafts an adapter, and asks you to approve it. To do it from the terminal:
 
-`bake paths` prints the folder in use.
+   ```bash
+   cd ~/work/my-app
+   bake adapter infer              # writes the draft to ~/.bake/adapters/my-app.json
+   bake adapter show               # review the draft
+   bake adapter approve --verify   # approve; add --verify only if the verify command really runs the tests
+   ```
+
+   Unattended runs push and open a pull request only after the verify command is approved with `--verify`. Without it they stop at the
+   commit and ask in the inbox.
+
+2. Fields you usually edit in the draft (an excerpt):
+
+   ```json
+   {
+     "project": "my-app",
+     "match": { "remote": "github.com/acme/my-app" },
+     "verify": { "command": "npm test", "approved": true },
+     "git": {
+       "base": "main",
+       "allowed_remotes": ["origin"],
+       "sensitive_paths": [".env*", "infra/**"]
+     },
+     "specs_dir": "docs/specs"
+   }
+   ```
+
+   After editing, run `bake adapter validate`. All fields are in [SPEC §4.9](docs/SPEC.md) (Korean).
+
+3. Choose where specs and their task files go.
+   - **User scope (default)**: leave `specs_dir` out. They go to `~/.bake/<project>/specs/` and are never committed.
+   - **Project scope**: set `specs_dir` to a path relative to the repository root (`docs/specs` above). Specs then live in the repository
+     and go into the pull request with the change. In a team repository, agree on this with the team first.
+
+4. For unattended runs, run `bake agent install` once in that repository. The repository where you ran `/bake-setup` already has it.
+
+5. `bake doctor` shows how the project is connected, and `bake paths` prints the folders in use.
 
 ## Architecture
 

@@ -31,15 +31,48 @@ macOS와 node 24 이상이 필요하다.
 
 `bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
 
-### spec을 두는 곳
+### 프로젝트 연동
 
-`/bake`는 프로젝트마다 spec과 task 파일을 쓴다. 위치는 프로젝트마다 고른다.
+bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)로 그 프로젝트를 다룬다. 이 파일에는 검증 명령, 기준
+브랜치, push gate가 막을 경로, 무인 실행 허용 도구, spec 위치가 들어간다. 저장소 안에는 아무것도 쓰지 않는다.
 
-- **user scope(기본)**: `~/.bake/<project>/specs/`. 저장소 밖이라 커밋되지 않는다.
-- **project scope**: `~/.bake/adapters/<project>.json`의 `specs_dir`에 저장소 최상위 기준 경로를 적는다(예: `"specs_dir": "docs/specs"`).
-  spec이 저장소 안에 생기고 변경과 함께 PR에 들어간다. 팀 저장소라면 팀과 먼저 합의한다.
+1. 저장소에서 처음 `/bake`를 실행하면 bake가 저장소를 보고 adapter 초안을 만들어 승인을 묻는다. 터미널에서 직접 하려면:
 
-지금 쓰는 폴더는 `bake paths`로 확인한다.
+   ```bash
+   cd ~/work/my-app
+   bake adapter infer              # 초안을 ~/.bake/adapters/my-app.json에 쓴다
+   bake adapter show               # 초안 확인
+   bake adapter approve --verify   # 승인. --verify는 검증 명령이 실제로 테스트를 돌릴 때만 붙인다
+   ```
+
+   `--verify`로 검증 명령을 승인해야 무인 실행이 push와 PR까지 간다. 승인하지 않으면 커밋까지만 하고 inbox에 묻는다.
+
+2. 초안에서 자주 고치는 필드(일부만 보인다):
+
+   ```json
+   {
+     "project": "my-app",
+     "match": { "remote": "github.com/acme/my-app" },
+     "verify": { "command": "npm test", "approved": true },
+     "git": {
+       "base": "main",
+       "allowed_remotes": ["origin"],
+       "sensitive_paths": [".env*", "infra/**"]
+     },
+     "specs_dir": "docs/specs"
+   }
+   ```
+
+   고친 뒤에는 `bake adapter validate`로 형식을 확인한다. 필드 전체는 [SPEC §4.9](docs/SPEC.md)에 있다.
+
+3. spec과 task 파일을 둘 곳을 고른다.
+   - **user scope(기본)**: `specs_dir`를 비워 둔다. `~/.bake/<project>/specs/`에 쌓이고 커밋되지 않는다.
+   - **project scope**: `specs_dir`에 저장소 최상위 기준 경로를 적는다(위 예의 `docs/specs`). spec이 저장소 안에 생겨 변경과 함께
+     PR에 들어간다. 팀 저장소라면 팀과 먼저 합의한다.
+
+4. 무인 실행을 쓰려면 그 저장소에서 `bake agent install`을 한 번 실행한다(`/bake-setup`을 실행한 저장소는 이미 되어 있다).
+
+5. 연동 상태는 `bake doctor`로, 실제로 쓰는 폴더는 `bake paths`로 확인한다.
 
 ## 구조
 
