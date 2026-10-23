@@ -109,12 +109,38 @@ function sameState(a: StageState, b: StageState): boolean {
 const PR_COMMAND = /(?:^|[\s;&|(])(?:gh\s+pr\s+create|(?:\S*\/)?bake(?:\.ts)?\s+handoff)(?:\s|$)/
 const PR_URL = /https?:\/\/[^\s"'\\]+\/pull\/\d+/
 
+// `bake task new|bind|unbind` prints `task: <id>` or `task: none` as its first line (D45). Only a command part
+// that is itself `bake task ...` counts, so quoted text inside another command never binds. The result is read,
+// so a failed bind (no task line) does not bind. `bake task end` prints `task: <id> ended <reason>`, not a binding.
+const TASK_COMMAND = /^(?:\w+=\S*\s+)*(?:node\s+)?(?:\S*\/)?bake(?:\.ts)?\s+task\s+(?:new|bind|unbind)(?:\s|$)/
+// A line start is a real newline, an escaped one (a JSON-encoded result) or the start of a JSON string.
+const TASK_LINE = /(?:^|\n|\\n|")task: ([A-Za-z0-9][A-Za-z0-9._-]*)(?=\r|\n|\\r|\\n|"|$)/g
+
+function responseText(response: unknown): string {
+  return typeof response === 'string' ? response : JSON.stringify(response ?? '')
+}
+
 export function postInput(input: Record<string, unknown>, response: unknown): Record<string, unknown> {
   const command = typeof input.command === 'string' ? input.command : ''
-  if (!PR_COMMAND.test(command)) return input
-  const text = typeof response === 'string' ? response : JSON.stringify(response ?? '')
-  const url = PR_URL.exec(text)?.[0]
-  return url ? { ...input, _pr_opened: url } : input
+  let out = input
+  if (PR_COMMAND.test(command)) {
+    const url = PR_URL.exec(responseText(response))?.[0]
+    if (url) out = { ...out, _pr_opened: url }
+  }
+  if (command && commandParts(command).some((p) => TASK_COMMAND.test(p))) {
+    const ids = [...responseText(response).matchAll(TASK_LINE)].map((m) => m[1])
+    if (ids.length > 0) out = { ...out, _task: ids[ids.length - 1] }
+  }
+  return out
+}
+
+// What a post-call Bash event does to the session's task pointer (D45): an id binds, null unbinds,
+// undefined leaves it. Calls inside a subagent leave it, like the stage (isSubagentCall).
+export function taskBinding(ev: BakeEvent): string | null | undefined {
+  if (ev.kind !== 'tool' || ev.phase !== 'post' || ev.tool !== 'Bash' || isSubagentCall(ev)) return undefined
+  const task = ev.input._task
+  if (typeof task !== 'string' || !task) return undefined
+  return task === 'none' ? null : task
 }
 
 // Applies one event. Returns the same state object when nothing changed. A Bash command chained with

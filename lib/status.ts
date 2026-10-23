@@ -1,6 +1,8 @@
 // Task status (SPEC §8.1). The table's row order is the rule: the first matching row decides.
 // Pure: `bake tick` gathers the inputs and acts on the returned action.
 
+import type { StageId } from './types.ts'
+
 export type TaskStatus =
   | 'merged'
   | 'launching'
@@ -27,6 +29,23 @@ export type TaskEvent =
   | { type: 'note'; at: number; text: string }
   // `bake retry` (the person): everything before it no longer decides the status.
   | { type: 'retry'; at: number }
+  // Task record lines (D45). `computeStatus` does not read them.
+  | { type: 'created'; at: number; mode: 'interactive'; title: string; project: string }
+  | { type: 'bound'; at: number; session_id: string }
+  | { type: 'unbound'; at: number; session_id: string; reason: 'unbind' | 'reset' }
+  | {
+      type: 'stage'
+      at: number
+      session_id: string
+      stage: StageId | null
+      route: string | null
+      done: StageId[]
+      waiting: boolean
+      uncertain: boolean
+      actor: string | null
+    }
+  | { type: 'spec'; at: number; spec_id: string }
+  | { type: 'ended'; at: number; reason: 'pr' | 'abandoned'; branch?: string; pr?: string }
 
 export interface StatusFile {
   status: TaskStatus

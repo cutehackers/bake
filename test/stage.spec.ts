@@ -194,3 +194,40 @@ test('발견5: when gh pr create or bake handoff prints a pull request URL, hand
   assert.equal(t.stage, 'handoff')
   assert.equal(t.waiting, true)
 })
+
+test('D45: bake task new|bind|unbind output binds or unbinds the session (postInput, taskBinding)', async () => {
+  const { postInput, taskBinding } = await import('../lib/stage.ts')
+  const postBash = (command: string, response: unknown, agentId?: string): BakeEvent => ({
+    kind: 'tool',
+    phase: 'post',
+    tool: 'Bash',
+    input: postInput({ command }, response),
+    agentId,
+  })
+  const id = '20261023-add-subtract-1a2b'
+  // new and bind print `task: <id>` first; unbind prints `task: none`.
+  assert.equal(taskBinding(postBash('bake task new "add subtract"', `task: ${id}\n`)), id)
+  assert.equal(taskBinding(postBash(`bake task bind ${id}`, `task: ${id}\n`)), id)
+  assert.equal(taskBinding(postBash('bake task unbind', 'task: none\n')), null)
+  // The hook gets the Bash result as an object; the stdout inside it is read the same way.
+  assert.equal(taskBinding(postBash(`bake task bind ${id}`, { stdout: `task: ${id}\n`, stderr: '', interrupted: false })), id)
+  // A path or bake.ts invocation and a chained command still bind.
+  assert.equal(taskBinding(postBash(`git switch main && node /x/bin/bake.ts task bind ${id}`, `Switched\ntask: ${id}\n`)), id)
+  // A failed bind (no such task) prints no task line and does not bind.
+  assert.equal(taskBinding(postBash('bake task bind nope', 'bake: no open task nope in this project\n')), undefined)
+  // `bake task end` prints `task: <id> ended pr`; it is not a binding.
+  assert.equal(taskBinding(postBash(`bake task end ${id} pr`, `task: ${id} ended pr\n`)), undefined)
+  // Quoted text inside another command is not a bake task command, even when the output has a task line.
+  assert.equal(taskBinding(postBash(`echo "bake task bind ${id}"`, `bake task bind ${id}\n`)), undefined)
+  assert.equal(taskBinding(postBash(`echo "task: ${id}"`, `task: ${id}\n`)), undefined)
+  assert.equal(taskBinding(postBash(`bake ask --question "run bake task bind ${id}?"`, `task: ${id}\n`)), undefined)
+  // Calls inside a subagent never move the main session's binding.
+  assert.equal(taskBinding(postBash(`bake task bind ${id}`, `task: ${id}\n`, 'agent-1')), undefined)
+  // Other events carry no binding.
+  assert.equal(taskBinding({ kind: 'prompt', text: '/bake x' }), undefined)
+  assert.equal(taskBinding(pre('Bash', { command: `bake task bind ${id}` })), undefined)
+  // The PR reading still works alongside.
+  const pr = postInput({ command: 'bake handoff --title t' }, 'https://github.com/acme/tool/pull/12')
+  assert.equal(pr._pr_opened, 'https://github.com/acme/tool/pull/12')
+  assert.equal(pr._task, undefined)
+})
