@@ -28,7 +28,8 @@ import { isInside, realish } from '../paths.ts'
 import { gitOps, readTrusted, trustedEnv } from '../trusted.ts'
 import { readReview } from '../reviews.ts'
 import { notify } from '../notify.ts'
-import { CliError, flag, has, out } from '../cli.ts'
+import { pruneDue, pruneFiles, trimTickLog, writePruneRecord } from '../prune.ts'
+import { CliError, err, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
 export const GLOBAL_CONCURRENT = (): number => Number(process.env.BAKE_CONCURRENT ?? 2)
@@ -305,6 +306,32 @@ export async function tickProject(p: Project): Promise<TickReport[] | null> {
   }
 }
 
+// HEAD of each task branch not yet archived: its verify record is what handoff reads (D25), so it stays.
+export function liveBranchShas(p: Project): Set<string> {
+  const shas = new Set<string>()
+  if (!p.mainWorktree) return shas
+  for (const id of taskIds(p.key)) {
+    const branch = branchOf(p, id, readRequest(p.key, id))
+    const sha = branch ? git(p.mainWorktree, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) : null
+    if (sha) shas.add(sha)
+  }
+  return shas
+}
+
+// D44: once a day, after the tasks are ticked. A failure is reported and never fails tick. tick.log is
+// trimmed last, so nothing this tick prints lands after the trim.
+function autoPrune(p: Project, now: number): void {
+  try {
+    if (!pruneDue(p.dirs, now)) return
+    const r = pruneFiles(p.dirs, now, liveBranchShas(p))
+    out(`prune: ${r.state} state file(s), ${r.verify} verify record(s)`)
+    const trimmed = trimTickLog(p.dirs.tickLog)
+    writePruneRecord(p.dirs, { at: new Date(now).toISOString(), state: r.state, verify: r.verify, tick_log_bytes: trimmed })
+  } catch (e) {
+    err(`prune: ${e instanceof Error ? e.message : String(e)}`)
+  }
+}
+
 export async function tick(a: Args): Promise<number> {
   const p = projectFor(a)
   const reports = await tickProject(p)
@@ -313,6 +340,7 @@ export async function tick(a: Args): Promise<number> {
     return 0
   }
   for (const r of reports) out(`${r.task}: ${r.status} (${r.action})`)
+  autoPrune(p, Date.now())
   return 0
 }
 
@@ -679,7 +707,7 @@ export interface VerifyRecord {
 }
 
 export function verifyFile(p: Project, sha: string): string {
-  return path.join(p.dirs.root, 'verify', `${sha}.json`)
+  return path.join(p.dirs.verify, `${sha}.json`)
 }
 
 export function verify(a: Args): number {

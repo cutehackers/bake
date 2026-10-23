@@ -19,12 +19,15 @@ export interface ProjectDirs {
   gates: string
   reads: string
   reviews: string
+  verify: string
   state: string
   queue: string
   answers: string
   tasks: string
   inbox: string
   tickLock: string
+  tickLog: string
+  prune: string
   archive: string
   proposals: string
   specs: string
@@ -44,12 +47,15 @@ export function projectDirs(project: string, home = bakeHome()): ProjectDirs {
     gates: path.join(root, 'gates.jsonl'),
     reads: path.join(root, 'reads.jsonl'),
     reviews: path.join(root, 'reviews'),
+    verify: path.join(root, 'verify'),
     state: path.join(root, 'state'),
     queue: path.join(root, 'queue'),
     answers: path.join(root, 'answers'),
     tasks: path.join(root, 'tasks'),
     inbox: path.join(root, 'inbox'),
     tickLock: path.join(root, 'tick.lock'),
+    tickLog: path.join(root, 'tick.log'),
+    prune: path.join(root, 'prune.json'),
     archive: path.join(root, 'archive'),
     proposals: path.join(root, 'proposals'),
     specs: path.join(root, 'specs'),

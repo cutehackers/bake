@@ -33,7 +33,7 @@ export function plistXml(project: string, env: { path: string; home: string; bak
   const dirs = projectDirs(project, env.bakeHome)
   const args = [env.launcher, 'tick', '--project', project]
   const watch = [dirs.queue, dirs.answers, path.join(env.bakeHome, '.wake')]
-  const log = path.join(dirs.root, 'tick.log')
+  const log = dirs.tickLog
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
