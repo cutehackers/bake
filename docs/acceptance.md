@@ -44,7 +44,7 @@
 - pane 개선(SPEC §4.6, 0.2.2)을 실제 터미널 Claude Code(2.1.307, `--plugin-dir`, tmux)에서 `/bake` 직행 실행으로 확인했다:
   `⏸ YOUR TURN · Plan`과 할 일 → 답 뒤 `● Now · Code review (bake-reviewer)`와 `Next: Handoff · you will be asked` →
   `● Now · Handoff`. 묶음 접기, `step N of 8`, `Not on this route: Design`이 나왔다. Desktop Svg는 같은 모델을 브라우저에서
-  밝은·어두운 테마, 260·420px로 확인했다(Desktop 창 캡처는 아직).
+  밝은·어두운 테마, 260·420px로 확인했다(Desktop 창 캡처는 다음 항목).
 - pane을 다시 그린 뒤(SPEC §4.6, 0.2.2) 실제 Desktop 창에서 다시 캡처했다(2026-10-23, scratch 저장소의 `/bake` 직행 실행, plan gate):
   `Direct · step 3 of 8`, 주황 `YOUR TURN · Plan` 카드와 할 일("Check the files and connection points, then answer in the chat."),
   `Next: Implementation`, 접힌 `✓ UNDERSTAND`(Intake, Triage → Direct), 펼친 `● BUILD`(⏸ Plan `you`, ○ Implementation, ○ Acceptance),
