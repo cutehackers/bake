@@ -31,6 +31,16 @@ macOS와 node 24 이상이 필요하다.
 
 `bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
 
+### spec을 두는 곳
+
+`/bake`는 프로젝트마다 spec과 task 파일을 쓴다. 위치는 프로젝트마다 고른다.
+
+- **user scope(기본)**: `~/.bake/<project>/specs/`. 저장소 밖이라 커밋되지 않는다.
+- **project scope**: `~/.bake/adapters/<project>.json`의 `specs_dir`에 저장소 최상위 기준 경로를 적는다(예: `"specs_dir": "docs/specs"`).
+  spec이 저장소 안에 생기고 변경과 함께 PR에 들어간다. 팀 저장소라면 팀과 먼저 합의한다.
+
+지금 쓰는 폴더는 `bake paths`로 확인한다.
+
 ## 구조
 
 ![bake 구조: 사람, Claude Code 세션 안의 bake, 무인 실행, ~/.bake 데이터, 프로젝트 저장소](docs/bake-architecture.svg)

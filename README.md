@@ -32,6 +32,17 @@ prepares unattended runs (launchd) for that project. To run tasks unattended in 
 
 `bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in `~/.bake` are deleted only with `--purge`.
 
+### Where specs are kept
+
+`/bake` writes specs and their task files for each project. You choose where, per project:
+
+- **User scope (default)**: `~/.bake/<project>/specs/`. Outside the repository, so nothing is committed.
+- **Project scope**: set `specs_dir` in `~/.bake/adapters/<project>.json` to a path relative to the repository root, for example
+  `"specs_dir": "docs/specs"`. Specs then live in the repository and go into the pull request with the change. In a team repository,
+  agree on this with the team first.
+
+`bake paths` prints the folder in use.
+
 ## Architecture
 
 ![bake architecture: you, bake inside a Claude Code session, unattended runs, the ~/.bake data, and the project repository](docs/bake-architecture.svg)
