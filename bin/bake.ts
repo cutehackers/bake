@@ -21,7 +21,8 @@ const HELP = `bake: private software factory
   bake note --json <file|->     write one correction (used by /bake-note); --dry-run to preview
   bake stage <id> | route <id>  stage and route announcements (used by /bake)
   bake spec new <slug> | mark <spec-id> <status> [--branch b] [--pr url] | list
-  bake adapter infer|approve|show|validate
+  bake adapter infer|show|validate
+  bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d] [--unattended]
 
   bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all]
   bake tick [--project p]       supervise one project bake answer <item> [--option n|--choice q=a|--text]
@@ -75,7 +76,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   monitor: f4.monitor,
 }
 
-const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge']
+const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended']
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)

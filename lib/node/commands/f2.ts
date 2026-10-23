@@ -20,6 +20,7 @@ import { sanitize } from '../../mask.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { forbiddenNames, scanCore } from './f0.ts'
+import { installAgent } from './launchd.ts'
 import { createItem } from '../inbox.ts'
 
 function projectFor(a: Args): Project {
@@ -83,6 +84,34 @@ export function inferAdapter(p: Project): Adapter {
   }
 }
 
+const DEFAULT_PROJECT_SPECS = 'docs/specs'
+
+// The answers of the adapter gate (D44): the verify command (--verify: the detected one is right;
+// --verify-command: the person's own), where specs go, and unattended runs (installed by the caller).
+function approvedAdapter(cur: Adapter, a: Args): Adapter {
+  const next: Adapter = { ...cur, status: 'approved' }
+  const command = flag(a, 'verify-command')?.trim()
+  if (command) {
+    next.verify = { ...cur.verify, command, approved: true }
+    const first = command.split(/\s+/).slice(0, 2).join(' ')
+    const tool = `Bash(${first}:*)`
+    const allowed = cur.headless?.allowed_tools
+    if (allowed && !allowed.includes(tool)) next.headless = { ...cur.headless, allowed_tools: [...allowed, tool] }
+  } else if (has(a, 'verify')) {
+    if (!cur.verify?.command) throw new CliError('bake adapter approve: no verify command was detected; pass --verify-command <cmd>')
+    next.verify = { ...cur.verify, approved: true }
+  }
+  const scope = flag(a, 'specs')
+  const dir = flag(a, 'specs-dir')
+  if (scope !== undefined && scope !== 'user' && scope !== 'project') throw new CliError('bake adapter approve: --specs user|project')
+  if (dir !== undefined && (path.isAbsolute(dir) || path.normalize(dir).split(path.sep).includes('..') || !dir.trim())) {
+    throw new CliError('bake adapter approve: --specs-dir is a path inside the repository, relative to its root')
+  }
+  if (scope === 'user') delete next.specs_dir
+  else if (scope === 'project' || dir !== undefined) next.specs_dir = dir ?? cur.specs_dir ?? DEFAULT_PROJECT_SPECS
+  return next
+}
+
 function adapterFile(key: string): string {
   return path.join(adaptersDir(), `${key}.json`)
 }
@@ -115,15 +144,24 @@ export function adapterCmd(a: Args): number {
   if (sub === 'approve') {
     const cur = readJson<Adapter>(file)
     if (!cur) throw new CliError(`no adapter at ${file}`)
-    const next: Adapter = { ...cur, status: 'approved', ...(cur.verify ? { verify: { ...cur.verify, approved: has(a, 'verify') ? true : cur.verify.approved } } : {}) }
+    const next = approvedAdapter(cur, a)
     const errs = validateAdapter(next)
     if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
     fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n')
     // D10: only the person runs approve. The adapter is their data in $BAKE_HOME/adapters (D43), not a bake commit.
     out(`approved ${file}`)
+    out(`verify: ${next.verify?.command || 'none'}${next.verify?.approved ? ' (approved)' : ' (not approved: unattended runs stop at the commit)'}`)
+    out(next.specs_dir ? `specs: project (${next.specs_dir}, in the repository and its pull requests)` : `specs: user (${p.dirs.specs})`)
+    if (has(a, 'unattended')) {
+      if (process.platform !== 'darwin' && process.env.BAKE_NO_LAUNCHCTL !== '1') out('unattended runs: launchd is macOS only; not installed')
+      else {
+        rememberProject(p)
+        out(`unattended runs: ${installAgent(p.key)}`)
+      }
+    }
     return 0
   }
-  throw new CliError('bake adapter show|infer|approve [--verify]|validate')
+  throw new CliError('bake adapter show|infer|validate|approve [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--unattended]')
 }
 
 // ---------- retro ----------

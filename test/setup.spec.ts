@@ -168,3 +168,37 @@ test('--help after a command prints help and runs nothing; adapter approve write
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).status, 'approved')
   assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout, head, 'nothing committed to the bake repo')
 })
+
+test('D44 T8: adapter approve writes the three answers: verify command, spec location, unattended runs', () => {
+  const w = world()
+  assert.equal(w.bake(['adapter', 'infer']).status, 0)
+  const file = path.join(w.bakeHome, 'adapters', 'tool.json')
+  const read = () => JSON.parse(fs.readFileSync(file, 'utf8'))
+  // No detected command: approving it as right is refused; nothing changes.
+  assert.notEqual(w.bake(['adapter', 'approve', '--verify']).status, 0)
+  assert.equal(read().status, 'inferred')
+  for (const bad of [['--specs', 'repo'], ['--specs-dir', '../outside'], ['--specs-dir', '/abs']]) {
+    assert.notEqual(w.bake(['adapter', 'approve', ...bad]).status, 0, bad.join(' '))
+    assert.equal(read().status, 'inferred')
+  }
+  const r = w.bake(['adapter', 'approve', '--verify-command', 'npm run check', '--specs', 'project', '--unattended'])
+  assert.equal(r.status, 0, r.stderr)
+  const a = read()
+  assert.equal(a.status, 'approved')
+  assert.deepEqual(a.verify, { command: 'npm run check', approved: true })
+  assert.equal(a.specs_dir, 'docs/specs')
+  assert.ok(a.headless.allowed_tools.includes('Bash(npm run:*)'))
+  assert.match(r.stdout, /specs: project \(docs\/specs/)
+  if (process.platform === 'darwin') {
+    assert.ok(fs.existsSync(path.join(w.agents, 'com.bake.tool.plist')))
+    assert.match(r.stdout, /unattended runs: .*com\.bake\.tool\.plist/)
+  }
+  // Answers again: user scope removes specs_dir; --verify keeps the command and approves it.
+  const r2 = w.bake(['adapter', 'approve', '--verify', '--specs', 'user'])
+  assert.equal(r2.status, 0, r2.stderr)
+  assert.equal(read().specs_dir, undefined)
+  assert.deepEqual(read().verify, { command: 'npm run check', approved: true })
+  assert.match(r2.stdout, /specs: user/)
+  assert.equal(w.bake(['adapter', 'approve', '--specs-dir', 'design/specs']).status, 0)
+  assert.equal(read().specs_dir, 'design/specs')
+})

@@ -12,11 +12,17 @@ repository on macOS, the launchd agent that runs this project's queued tasks. Re
 If it says `~/.local/bin` is not on PATH, tell the person the line to add to their shell profile:
 `export PATH="$HOME/.local/bin:$PATH"`. Do not edit their profile yourself.
 
+When this session is in a git repository, continue with the adapter gate of `/bake` (its intake step 3):
+run `bake doctor`, and if it says `no adapter: /bake` or the adapter is `inferred`, run
+`bake adapter infer`, ask the three questions, and run `bake adapter approve` with the answers.
+
 To run another project's tasks unattended, the person runs `bake agent install` in that project.
 
 ## Remove
 
 Only when the person asked to remove or uninstall bake. Ask first whether to keep the data in `~/.bake`
 (corrections, task history). Then run `bake remove`, or `bake remove --purge` to delete the data too.
-It removes every launchd agent, the terminal command, and the launcher, then uninstalls the plugin. Tell
+It removes every launchd agent, the terminal command, and the launcher, then uninstalls the plugin. With
+`--purge` it first lists the person's own files (adapters, docs, corrections, specs, holdout) with counts;
+report that list. Tell
 the person to restart open Claude Code sessions.

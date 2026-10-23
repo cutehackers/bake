@@ -56,52 +56,50 @@ macOS와 node 24 이상이 필요하다.
 | 삭제          | `bake remove`                     |
 | 기록까지 삭제 | `bake remove --purge`             |
 
-`bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
+`bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다. `--purge`는 지우기 전에 그 안의 내 파일(adapter, spec, 교정 등)의 경로와 개수를 보여 준다.
 
 ### 프로젝트 설정 (Project Configuration)
 
 bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)로 그 프로젝트를 다룬다. 이 파일에는 검증 명령, 기준
 브랜치, push gate가 막을 경로, 무인 실행 허용 도구, spec 위치가 들어간다. 저장소 안에는 아무것도 쓰지 않는다.
 
-1. 저장소에서 처음 `/bake`를 실행하면 bake가 저장소를 보고 adapter 초안을 만들어 승인을 묻는다. 터미널에서 직접 하려면:
+1. 저장소에서 처음 `/bake`를 실행하면(또는 저장소 안에서 `/bake-setup`을 실행하면) bake가 adapter 초안을 만들고 세 가지를 묻는다.
+
+   | 질문      | 답                                                                                                   |
+   | --------- | ---------------------------------------------------------------------------------------------------- |
+   | 검증 명령 | 감지한 명령이 맞음, 또는 테스트를 돌리는 명령을 직접 입력                                             |
+   | spec 위치 | **user**(기본): `~/.bake/<project>/specs/`, 커밋되지 않음. **project**: 저장소의 `docs/specs/`, spec이 변경과 함께 PR에 들어감. 팀 저장소라면 팀과 먼저 합의한다 |
+   | 무인 실행 | 켬(launchd가 이 저장소의 대기 작업을 돌림), 또는 나중에                                              |
+
+   bake가 답을 adapter에 적고, 무인 실행을 켜면 launchd 에이전트까지 설치한다. JSON을 직접 고칠 필요가 없다.
+   검증 명령이 승인되어야 무인 실행이 push와 PR까지 간다. 승인되지 않았으면 커밋까지만 하고 inbox에 묻는다.
+
+2. 터미널에서 같은 일을 하려면:
 
    ```bash
    cd ~/work/my-app
-   bake adapter infer              # 초안을 ~/.bake/adapters/my-app.json에 쓴다
-   bake adapter show               # 초안 확인
-   bake adapter approve --verify   # 승인. --verify는 검증 명령이 실제로 테스트를 돌릴 때만 붙인다
+   bake adapter infer        # 초안을 ~/.bake/adapters/my-app.json에 쓴다
+   bake adapter show         # 초안 확인
+   bake adapter approve --verify --specs user --unattended
    ```
 
-   `--verify`로 검증 명령을 승인해야 무인 실행이 push와 PR까지 간다. 승인하지 않으면 커밋까지만 하고 inbox에 묻는다.
+   | 플래그                     | 뜻                                                  |
+   | -------------------------- | --------------------------------------------------- |
+   | `--verify`                 | 감지한 검증 명령이 실제로 테스트를 돌린다           |
+   | `--verify-command "<cmd>"` | 이 명령을 검증 명령으로 쓰고 승인한다               |
+   | `--specs user\|project`    | spec 위치. project는 `docs/specs`                   |
+   | `--specs-dir <path>`       | 다른 폴더를 쓰는 project scope. 저장소 최상위 기준 경로 |
+   | `--unattended`             | `bake agent install`까지 한다                       |
 
-2. 초안에서 자주 고치는 필드(일부만 보인다):
+   답을 바꾸려면 다른 답으로 `bake adapter approve`를 다시 실행한다.
 
-   ```json
-   {
-     "project": "my-app",
-     "match": { "remote": "github.com/acme/my-app" },
-     "verify": { "command": "npm test", "approved": true },
-     "git": {
-       "base": "main",
-       "allowed_remotes": ["origin"],
-       "sensitive_paths": [".env*", "infra/**"]
-     },
-     "specs_dir": "docs/specs"
-   }
-   ```
+3. spec 하나는 폴더 하나(`specs/<YYYY-MM-DD>-<slug>/`)이고 `spec.md`, `research/`, `tasks/`가 들어간다. `bake spec list`가 spec마다
+   상태(draft, approved, implemented, abandoned)를 보여 준다. 상태는 project scope에서도 늘 `~/.bake`에 둔다.
 
-   고친 뒤에는 `bake adapter validate`로 형식을 확인한다. 필드 전체는 [SPEC §4.9](docs/SPEC.md)에 있다.
+4. 설정 상태는 `bake doctor`로, 실제로 쓰는 폴더는 `bake paths`로 확인한다.
 
-3. spec과 task 파일을 둘 곳을 고른다.
-   - **user scope(기본)**: `specs_dir`를 비워 둔다. `~/.bake/<project>/specs/`에 쌓이고 커밋되지 않는다.
-   - **project scope**: `specs_dir`에 저장소 최상위 기준 경로를 적는다(위 예의 `docs/specs`). spec이 저장소 안에 생겨 변경과 함께
-     PR에 들어간다. 팀 저장소라면 팀과 먼저 합의한다.
-
-4. 무인 실행을 쓰려면 그 저장소에서 `bake agent install`을 한 번 실행한다(`/bake-setup`을 실행한 저장소는 이미 되어 있다).
-
-5. 설정 상태는 `bake doctor`로, 실제로 쓰는 폴더는 `bake paths`로 확인한다.
-
-adapter는 플러그인 밖에 있으므로 업데이트해도 남는다. adapter가 없어도 교정 기록과 pane은 동작한다.
+adapter는 플러그인 밖에 있으므로 업데이트해도 남는다. adapter가 없어도 교정 기록과 pane은 동작한다. 나머지 필드는
+[SPEC §4.9](docs/SPEC.md)에 있고, 파일을 직접 고쳤다면 `bake adapter validate`로 형식을 확인한다.
 고급: 프로젝트에 이미 자기 workflow 스킬이 있다면 adapter의 `skill`, `stage_map`, `graph`를 직접 써서 pane이 그 스킬의 단계를
 따라가게 한다. bake는 다른 스킬의 흐름을 스스로 알아내지 않는다.
 

@@ -38,10 +38,19 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 
 1. `bake stage intake`
 2. Read CLAUDE.md, AGENTS.md and README at the repository root, and only the sections that apply.
-3. Run `bake doctor`. If it says `no adapter: /bake` or the adapter status is `inferred`:
-   run `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed
-   tools) and ask once whether to approve it. On approval run `bake adapter approve`, adding
-   `--verify` only when the person confirmed the verify command really runs the tests.
+3. Run `bake doctor`. If it says `no adapter: /bake` or the adapter status is `inferred`: run
+   `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools),
+   and ask the adapter gate as three questions in one AskUserQuestion call:
+   - Verify command: "Does `<detected command>` run this repository's tests?" Options: it is right
+     (Recommended), or the person types the command. With no detected command, ask for it.
+   - Spec location: user (Recommended), specs in `$BAKE_HOME/<project>/specs/`, never committed; or
+     project, specs in `docs/specs/` of the repository, so they go into the pull request with the change
+     (in a team repository, agree on it with the team first).
+   - Unattended runs: turn them on (launchd runs queued tasks), or not now.
+   Then run `bake adapter approve` once with the answers: `--verify` when the detected command is right,
+   or `--verify-command "<cmd>"`; `--specs user` or `--specs project` (`--specs-dir <path>` when the
+   person named another folder); `--unattended` when they turned it on. Report what it prints. The
+   person never edits the adapter JSON.
 4. If the current branch is the base branch, create a feature branch now:
    `git switch -c bake/<short-slug>`. Never commit on the base branch.
 
