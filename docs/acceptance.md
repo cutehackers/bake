@@ -60,6 +60,28 @@
   `tick`의 출력 43바이트가 잘린 파일 끝(262,187바이트)에 붙었다. launchd는 매 실행마다 파일 끝에 덧붙인다. 확인 뒤 에이전트를
   지웠다(`bake agent uninstall`).
 
+## D45 확인(2026-10-23)
+
+실제 `claude -p`(Claude Code 2.1.309, node v26.10.0)로 scratch git 저장소와 scratch `BAKE_HOME`에서 돌렸다. 이 checkout은
+`--plugin-dir`로 실었고 사용자 설정에는 설치하지 않았다. 세션 안의 `bake`가 설치본 launcher(`~/.local/bin/bake`)가 아니라 이
+checkout을 부르도록 `PATH` 앞에 이 checkout의 `bin/`을 두었다. 세션 id는 `--session-id`로 정했다.
+
+- **위험1(hook 쪽) 확인**: `PostToolUse`의 Bash `tool_response`에서 `bake task` 출력 `task: <id>`를 읽어 묶는다. 세션 A가
+  `bake task new "t8 add subtract"` → `bake stage intake` → `bake stage spec`을 부르자 `tasks/<id>/events.jsonl`에
+  `created`, `bound(A)`, `stage`(null), `stage intake`, `stage spec`이 이 순서로 붙었고, A의 상태 파일 `task_id`가 그 id였다(A21).
+- **넘기기 확인**: 새 `claude -p` 세션 B가 `bake task bind <id>` → `bake stage implement`를 부르자 `bound(B)`, B의 `stage spec`
+  (기록의 마지막 단계에서 시작, `waiting: false`), `stage implement`(`done: intake, spec`)가 붙었다. 그 뒤 `--resume`으로 A를 다시
+  열어 `bake stage spec-review`를 부르자 A의 상태 파일은 `spec-review`로 바뀌었지만 기록 줄 수는 8줄 그대로였다(A22).
+- **끝내기와 `tick` 확인**(`gh` 가짜): 열린 작업에서 `bake tick`은 `manual (none)`을 썼고 `inbox/`가 생기지 않았고 `gh`를
+  부르지 않았다. `bake task end <id> pr --branch feat/t8 --pr <url>`이 `pushed`, `pr`, `ended pr`을 덧붙였다. PR이 열려 있을 때
+  `tick`은 `manual`로 두었고(`gh pr view feat/t8` 한 번), 병합으로 바꾸자 `merged (archived)`로 `archive/2026-10/`에 옮겼다.
+  `bake task end <id> abandoned` 뒤 `tick`은 `manual (archived)`로 보관했다. 어느 경우에도 `failed`나 inbox 항목이 없었다(A27).
+- scratch 저장소의 `git status`는 비어 있었고, 사용자 `~/.bake`에는 아무것도 생기지 않았다(`plugin-root`도 그대로).
+- **무인 실행으로 확인할 수 없어 사람에게 남긴 것**: A28 전체(Desktop 세션 A와 B). Desktop pane이 묶인 작업의 단계와
+  `Continued in session <B의 앞 8자> · /bake-floor`를 그리는지, `/bake-floor`가 10초 회차에 다른 세션의 `events.jsonl` 변화를
+  다시 그리는지(위험8), 대화형 세션의 mod가 `tool.call` 결과에서 `task: <id>`를 읽는지(위험1의 mod 쪽), `$.fs.stat`이 다른
+  프로세스가 덧붙인 파일의 새 수정 시각을 돌려주는지(위험2). `claude -p`는 mod pane을 그리지 않는다. A28은 아직 충족이 아니다.
+
 ## 후속(팀 저장소)
 
 - A5 draft PR(팀 저장소)은 `sprint`에 squash merge됐다(`c1cfec92`).
