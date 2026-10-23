@@ -58,6 +58,16 @@ export function readEvents(project: string, id: string): { events: TaskEvent[]; 
   }
 }
 
+// The task record for the stage hooks (D45): null when the file is missing or cannot be read, so a caller
+// can tell "no record" from "a record with no lines" and never recreates an archived folder.
+export function readRecord(project: string, id: string): TaskEvent[] | null {
+  try {
+    return parseEvents(fs.readFileSync(eventsFile(project, id), 'utf8')).events
+  } catch {
+    return null
+  }
+}
+
 export function statusFile(project: string, id: string): string {
   return path.join(taskDir(project, id), 'status.json')
 }
