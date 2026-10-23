@@ -5,6 +5,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable } from '../home.ts'
 import { resolveProject, loadAdapters, rememberProject } from '../project.ts'
+import type { Project } from '../project.ts'
+import { appendJsonl } from '../fsx.ts'
+import { SPEC_STATUSES, isSpecId, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
+import type { SpecStatusLine } from '../../spec.ts'
 import { writeCorrection } from '../corrections.ts'
 import { buildCorrection, serializeCorrection } from '../../correction.ts'
 import type { DraftInput } from '../../correction.ts'
@@ -136,12 +140,74 @@ export function checkCore(): number {
   return 1
 }
 
-// Paths the skills need, as JSON.
+function specsRoot(p: Project): string {
+  return p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
+}
+
+// Paths the skills need, as JSON. spec_status is where status.jsonl lives, always in $BAKE_HOME (D44).
 export function paths(): number {
   const p = resolveProject(process.cwd())
-  const specs = p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
-  out(JSON.stringify({ bake_root: BAKE_ROOT, bake_home: bakeHome(), project: p.key, project_dir: p.dirs.root, specs, corrections: p.dirs.corrections, retro: path.join(p.dirs.root, 'retro'), holdout: p.dirs.holdout }, null, 2))
+  out(JSON.stringify({ bake_root: BAKE_ROOT, bake_home: bakeHome(), project: p.key, project_dir: p.dirs.root, specs: specsRoot(p), spec_status: p.dirs.specs, corrections: p.dirs.corrections, retro: path.join(p.dirs.root, 'retro'), holdout: p.dirs.holdout }, null, 2))
   return 0
+}
+
+// `bake spec new <slug>`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) and prints its paths.
+// `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
+// `bake spec list`: each spec with its status; files from before D44 show "-".
+export function spec(a: Args): number {
+  const sub = a._[0]
+  const p = resolveProject(process.cwd())
+  const root = specsRoot(p)
+  if (sub === 'new') {
+    const slug = specSlug(a._.slice(1).join(' '))
+    if (!slug) throw new CliError('bake spec new <slug>')
+    const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
+    fs.mkdirSync(root, { recursive: true })
+    for (let n = 1; ; n++) {
+      const id = n === 1 ? base : `${base}-${n}`
+      const dir = path.join(root, id)
+      try {
+        fs.mkdirSync(dir)
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
+        throw e
+      }
+      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research: path.join(dir, 'research'), tasks: path.join(dir, 'tasks'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
+      return 0
+    }
+  }
+  if (sub === 'mark') {
+    const [id, status] = [a._[1] ?? '', a._[2] ?? '']
+    if (!isSpecStatus(status)) throw new CliError(`bake spec mark <spec-id> <${SPEC_STATUSES.join('|')}> [--branch b] [--pr url]`)
+    if (!isSpecId(id) || !fs.existsSync(path.join(root, id))) throw new CliError(`bake spec mark: no spec folder ${path.join(root, id)}`)
+    const branch = flag(a, 'branch')
+    const pr = flag(a, 'pr')
+    const line: SpecStatusLine = { at: new Date().toISOString(), status, ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) }
+    appendJsonl(path.join(p.dirs.specs, id, 'status.jsonl'), line)
+    out(`${id}: ${status}`)
+    return 0
+  }
+  if (sub === 'list' || sub === undefined) {
+    let names: fs.Dirent[] = []
+    try {
+      names = fs.readdirSync(root, { withFileTypes: true })
+    } catch {
+      // no specs yet
+    }
+    for (const e of names.sort((x, y) => x.name.localeCompare(y.name))) {
+      if (e.isDirectory() && isSpecId(e.name)) {
+        let text = ''
+        try {
+          text = fs.readFileSync(path.join(p.dirs.specs, e.name, 'status.jsonl'), 'utf8')
+        } catch {
+          // draft
+        }
+        out(`${e.name}  ${specStatus(text)}`)
+      } else if (e.isFile() && e.name.endsWith('.md')) out(`${e.name}  -`)
+    }
+    return 0
+  }
+  throw new CliError('bake spec new <slug> | mark <spec-id> <status> [--branch b] [--pr url] | list')
 }
 
 export function doctor(): number {
@@ -154,7 +220,7 @@ export function doctor(): number {
     `skill: ${p.adapter.skill ?? 'bake'}`,
     `remote: ${p.remote ?? 'none'}`,
     `launchd agent: ${process.platform === 'darwin' ? (agentStatus(p.key).loaded ? 'loaded' : 'not loaded') : 'n/a'}`,
-    `specs: ${p.adapter.specs_dir ?? p.dirs.specs}`,
+    `specs: ${specsRoot(p)}`,
     `setup: ${fs.existsSync(launcherPath()) ? 'done (launcher ' + launcherPath() + ')' : 'not yet: run /bake-setup or bake setup'}`,
   ]
   out(lines.join('\n'))

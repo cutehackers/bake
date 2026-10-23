@@ -8,6 +8,6 @@ First message: read the spec and return a breakdown. Each task has: id, title, t
 blockers (task ids), the acceptance criteria it covers, focused check commands, and "Done when" boxes.
 Tasks that write the same file are never in the same wave. Write nothing yet.
 
-When the approved breakdown comes back with SendMessage, write one file per task next to the spec in a
-`tasks/` folder, `T-<n>-<slug>.md`, with the fields above and unchecked `Done when` boxes. Reply with the
-paths.
+When the approved breakdown comes back with SendMessage, write one file per task in the `tasks/` folder
+of the spec's folder (beside `spec.md`), `<n>-<slug>.md`, with the fields above and unchecked
+`Done when` boxes. Reply with the paths.

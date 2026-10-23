@@ -20,6 +20,7 @@ const HELP = `bake: private software factory
 
   bake note --json <file|->     write one correction (used by /bake-note); --dry-run to preview
   bake stage <id> | route <id>  stage and route announcements (used by /bake)
+  bake spec new <slug> | mark <spec-id> <status> [--branch b] [--pr url] | list
   bake adapter infer|approve|show|validate
 
   bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all]
@@ -49,6 +50,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   'check-core': () => f0.checkCore(),
   doctor: () => f0.doctor(),
   paths: () => f0.paths(),
+  spec: f0.spec,
   adapter: f2.adapterCmd,
   add: f1.add,
   tick: f1.tick,

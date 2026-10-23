@@ -63,13 +63,15 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 ### design-first
 
 1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
-2. `bake stage spec`: dispatch `bake-specifier` with the targets, the rules you read, the answers, and
-   the spec path. Spec path: `specs` from `bake paths`.
+2. `bake stage spec`: run `bake spec new <slug>` once. It makes the spec folder and prints its `id`,
+   `spec` path, `research` and `tasks` folders. In an unattended run `bake spec` is not available: use
+   the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip every `bake spec mark`.
+   Dispatch `bake-specifier` with the targets, the rules you read, the answers, and the spec path.
 3. `bake stage spec-review`: spec gate with the summary, what could be wrong, and each open decision.
-   Rewrite the passages the answers change.
+   Rewrite the passages the answers change. When the person approves, run `bake spec mark <id> approved`.
 4. `bake stage slice`: dispatch `bake-tasker` with the spec path; it returns a breakdown and writes
    nothing. Slice gate: approve, merge, or split. Send the approved breakdown back to the same tasker
-   with SendMessage so it writes the task files.
+   with SendMessage so it writes the task files in the spec folder's `tasks/`.
 5. Plan gate as in direct, when it applies.
 6. `bake stage implement`: work in waves. A wave is every task whose blockers are done. Dispatch one
    `bake-implementer` per task in one message when the tasks write disjoint files, at most three at
@@ -79,8 +81,9 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 ### research-first
 
 `bake stage research`: dispatch one research agent per explicit question in one message (Explore for
-repository evidence, general-purpose for external sources). Write the answers next to the spec as
-`RESEARCH-<topic>.md`, then continue with design-first and decide the technology at the spec gate.
+repository evidence, general-purpose for external sources). Make the spec folder first (design-first
+step 2) and write each answer to its `research/<topic>.md`, then continue with design-first and decide
+the technology at the spec gate.
 
 ## 4. TDD loop
 
@@ -102,6 +105,8 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    quotes; do not write a body file). It checks the
    branch, the verification (D25), the review record, the push gate and the remote, then pushes and
    opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
+   After the pull request opens, run `bake spec mark <id> implemented --branch <branch> --pr <url>` when
+   this change has a spec folder. If the person drops the spec, mark it `abandoned`.
 
 ## 6. Report
 
