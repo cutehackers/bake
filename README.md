@@ -1,127 +1,134 @@
 # bake
 
-private software factory. 내 Claude Code 작업에 붙는 플러그인으로, 세 가지를 한다.
+English · [한국어](README-ko.md)
 
-1. **지금 어디인지 보여 준다.** 작업이 workflow의 어느 단계에 있는지, 어느 경로로 가는지, 무엇이 나를 기다리는지 pane에 그린다.
-2. **사람 없이 돌린다.** 작업을 대기열에 넣어 두면 bake가 혼자 PR까지 진행하고, 내 판단이 필요한 것만 inbox로 모은다.
-3. **고친 것을 규칙으로 만든다.** 내가 에이전트를 고친 일을 기록해 두면, 회고에서 lint·표준·프롬프트로 바꿔 다음 실행부터 반영한다.
+A private software factory. bake is a Claude Code plugin that does three things for your work:
 
-팀 저장소의 스킬과 설정은 고치지 않고, 데이터는 `~/.bake`에만 쓴다. 설계와 결정은 [docs/SPEC.md](docs/SPEC.md), ship과의 연결은
-[docs/bake-ship-map.html](docs/bake-ship-map.html)에 있다.
+1. **Shows where you are.** A pane draws which stage of the workflow the task is in, which route it took, and what is waiting on you.
+2. **Runs without you.** Queue a task and bake takes it to a pull request on its own, collecting only the decisions that need you in an inbox.
+3. **Turns corrections into rules.** Record each time you correct an agent, and a retrospective turns those corrections into lint rules, standards or prompts for the next run.
 
-## 설치
+bake never edits your team's skills or settings, and it writes its data only to `~/.bake`. The design and decisions are in
+[docs/SPEC.md](docs/SPEC.md), and how bake connects to a team workflow skill (ship) is in [docs/bake-ship-map.html](docs/bake-ship-map.html)
+(both in Korean).
+
+## Install
 
 ```bash
 claude plugin install bake --marketplace cutehackers/bake
 ```
 
-모든 프로젝트에서 bake가 켜진다. 한 프로젝트에서만 쓰려면 그 저장소에서 `--scope local`을 붙여 설치한다.
-macOS와 node 24 이상이 필요하다.
+This turns bake on in every project. To use it in one project only, run the install in that repository with `--scope local`.
+bake needs macOS and Node 24 or later.
 
-설치한 뒤 Claude Code 세션에서 한 번 `/bake-setup`을 실행한다. 터미널 명령 `bake`(`~/.local/bin/bake`)를 만들고,
-그 프로젝트의 무인 실행(launchd)을 준비한다. 다른 프로젝트에서 무인 실행을 쓰려면 그 저장소에서 `bake agent install`을 실행한다.
+After installing, run `/bake-setup` once in a Claude Code session. It creates the terminal command `bake` (`~/.local/bin/bake`) and
+prepares unattended runs (launchd) for that project. To run tasks unattended in another project, run `bake agent install` in that repository.
 
-| 할 일 | 명령 |
+| To | Run |
 |---|---|
-| 업데이트 | `claude plugin update bake@bake` |
-| 잠시 끄기 | `claude plugin disable bake@bake` |
-| 삭제 | `bake remove` |
-| 기록까지 삭제 | `bake remove --purge` |
+| Update | `claude plugin update bake@bake` |
+| Turn it off for now | `claude plugin disable bake@bake` |
+| Remove it | `bake remove` |
+| Remove it with its data | `bake remove --purge` |
 
-`bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
+`bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in `~/.bake` are deleted only with `--purge`.
 
-## 구조
+## Architecture
 
-![bake 구조: 사람, Claude Code 세션 안의 bake, 무인 실행, ~/.bake 데이터, 프로젝트 저장소](docs/bake-architecture.svg)
+![bake architecture: you, bake inside a Claude Code session, unattended runs, the ~/.bake data, and the project repository](docs/bake-architecture.svg)
 
-대화형 세션에서는 프로젝트의 workflow 스킬이나 `/bake`가 일하고, bake의 hook이 도구 호출마다 단계를 읽어 pane에 그린다. 무인 실행은
-`bake add`로 넣은 작업을 launchd가 깨워 작업마다 worktree 하나에서 sandbox 안의 `claude -p`로 돌린다. 기록은 모두 `~/.bake`에 남고,
-프로젝트 저장소에는 브랜치와 PR, 승인한 규칙의 draft PR만 나간다.
+In an interactive session, the project's workflow skill or `/bake` does the work, and bake's hooks read every tool call to draw the stage in
+the pane. For unattended runs, launchd picks up tasks queued with `bake add` and runs each one with `claude -p` in its own worktree, inside a
+sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft PRs for rules you approved reach the project repository.
 
-## 작업 흐름
+## Workflow
 
-![bake 작업 흐름: 한 작업의 단계, 내가 필요할 때, 교정에서 배우기](docs/bake-flow.svg)
+![bake workflow: one task from start to merge, when it needs you, and learning from corrections](docs/bake-flow.svg)
 
-1. **한 작업의 흐름.** 프로젝트에 workflow 스킬이 있으면(예: ship) 그 스킬이 단계를 진행하고, bake는 단계를 pane에 표시하고 기록한다.
-   없으면 `/bake`가 같은 단계로 진행한다. triage가 경로를 고른다. 직행(direct)은 기존 패턴을 따르는 한 영역의 변경이라 DESIGN을 건너뛰고,
-   설계 먼저(design-first)는 새 경계나 계약이 생기는 변경, 조사 먼저(research-first)는 외부 기술을 골라야 하는 변경이다.
-2. **내가 필요할 때.** gate는 대화형 세션에서는 그 자리에서 묻고, 무인 실행에서는 inbox와 알림으로 온다. 답하면 멈춘 세션이 이어서 진행한다.
-3. **교정에서 배우기.** 에이전트를 고친 일을 `/bake-note`로 남기면, `/bake-retro`에서 규칙으로 바꿔 다음 작업부터 반영한다.
+1. **One task.** If the project has its own workflow skill (for example ship), that skill moves through the stages while bake shows and
+   records them in the pane. Otherwise `/bake` runs the same stages. Triage picks a route. **Direct** is a change that follows an existing
+   pattern in one area, so it skips DESIGN. **Design-first** is a change that adds a new boundary or contract. **Research-first** is a change
+   that needs an outside technology chosen first.
+2. **When it needs you.** A gate asks you right in an interactive session. In an unattended run it arrives in the inbox with a notification,
+   and the stopped run continues once you answer.
+3. **Learning from corrections.** Record a correction with `/bake-note`, and `/bake-retro` turns it into a rule for the next tasks.
 
-### 스킬별 흐름
+### Skills, step by step
 
-![bake 스킬별 흐름: /bake, ship, /bake-note, /bake-retro, /bake-setup, bake remove](docs/bake-skills.svg)
+![bake skills step by step: /bake, ship, /bake-note, /bake-retro, /bake-setup and bake remove](docs/bake-skills.svg)
 
-### 단계마다 할 일
+### What you do at each stage
 
-| 단계 | 진행하는 쪽 | 사람이 할 일 |
+| Stage | Who works | What you do |
 |---|---|---|
-| intake, triage | 에이전트 | 없음. pane에 고른 경로가 표시된다 |
-| interview | 에이전트 | **[개입] 질문에 답한다.** 목적, 한계, 성공 기준이 정해지지 않았을 때만 묻는다 |
-| research | 조사 에이전트 | 없음 |
-| spec → spec-review | specifier | **[개입] spec을 읽고 답한다.** 새 경계나 공개 계약을 정하는 질문은 늘 사람에게 온다 |
-| slice | tasker | **[개입] 작업 나누기를 승인하거나 합치거나 쪼갠다** |
-| plan | 에이전트 | **[개입] 바꿀 파일과 연결 지점을 확인한다.** 공개 계약, 모듈 경계, 보안, 의존성을 건드릴 때만 묻는다 |
-| implement, accept, verify | implementer, 검증 명령 | 없음. 검증이 실패하면 에이전트가 고치고 다시 돌린다 |
-| review | reviewer | 지적을 기각하거나 보탤 때 `/bake-note`로 남긴다. 3회 고쳐도 통과하지 못하면 **[개입]** inbox 항목이 된다 |
-| handoff | 에이전트 | **[개입] PR을 검토하고 merge한다** |
+| intake, triage | agent | Nothing. The pane shows the chosen route |
+| interview | agent | **[You] Answer the questions.** Asked only when purpose, limits or success are still open |
+| research | research agent | Nothing |
+| spec → spec-review | specifier | **[You] Read the spec and answer.** Questions that set a new boundary or public contract always come to you |
+| slice | tasker | **[You] Approve, merge or split the task breakdown** |
+| plan | agent | **[You] Check the files and connection points.** Asked only when the change touches a public contract, a module boundary, security or dependencies |
+| implement, accept, verify | implementer, the verify command | Nothing. If verification fails, the agent fixes it and runs it again |
+| review | reviewer | Record it with `/bake-note` when you overrule a finding or add a missing one. After three failed rounds it becomes an **[You]** inbox item |
+| handoff | agent | **[You] Review and merge the pull request** |
 
-**개입 지점을 알리는 방법**
+**How bake tells you it needs you**
 
-- 대화형 세션: 질문 창이 뜨고, pane의 그 단계에 `⏸ WAITING ON YOU`가 붙는다. 답하면 표시가 사라진다.
-- 무인 실행: 질문과 막힌 일은 inbox 항목이 되고 macOS 알림이 온다. PR이 열려도 알림이 온다. `bake inbox --long`으로 보고
-  `bake answer <item>`으로 답하면 멈춘 세션이 이어서 진행한다. 무인으로 못 하는 일은 `bake open <task>`로 이어서 연다.
+- Interactive session: the question appears in the chat, and the pane's card turns into `⏸ YOUR TURN` with what to do. It goes back once you answer.
+- Unattended run: questions and blocked work become inbox items with a macOS notification. An opened PR also sends one. Review them with
+  `bake inbox --long` and answer with `bake answer <item>`, and the stopped run continues. Work the run is not allowed to do continues
+  interactively with `bake open <task>`.
 
-**pane 표시**: 맨 위 카드가 지금 하는 일(`● Now`)이나 내 차례(`⏸ YOUR TURN`와 할 일)를 쓰고, 그 아래에 경로와 `step 5 of 12`,
-다섯 묶음(Understand, Design, Build, Check, Deliver)이 나온다. 지금 묶음만 펼쳐진다. `✓` 끝남, `●` 지금, `⏸` 나를 기다림, `○` 아직,
-`–` 건너뜀이고, 사람이 나서는 단계에는 `you`가 미리 붙는다. 단계를 확신하지 못하면 `?`가 붙는다.
+**The pane**: the card at the top says what is happening now (`● Now`) or that it is your turn (`⏸ YOUR TURN` and what to do). Below it come
+the route with `step 5 of 12` and five phases (Understand, Design, Build, Check, Deliver), with only the current phase opened up. `✓` is done,
+`●` is now, `⏸` is waiting on you, `○` is not yet, `–` is skipped, and stages where you step in carry `you` ahead of time. When bake is not
+sure of the stage, it adds `?`.
 
-**어느 단계에서든**
+**At any stage**
 
-- 에이전트가 틀린 것을 고쳤으면 그 자리에서 `/bake-note`를 실행한다. 한 번에 한 건, 이유를 한 줄 넣는다.
-- 교정이 5건 쌓이면 bake가 회고를 알린다. `/bake-retro`에서 제안을 하나씩 승인하면 다음 작업부터 반영된다.
+- When you correct the agent, run `/bake-note` right away. One correction at a time, with a one-line reason.
+- When five corrections pile up, bake reminds you to run a retrospective. Approve the `/bake-retro` proposals one by one and they apply from the next task.
 
-## 사용 예
+## Examples
 
-workflow 스킬이 있는 프로젝트(예: ship)는 `/ship`으로, 없는 프로젝트는 `/bake`로 시작한다. 요청에는 완료 기준, 정해야 할 것, 범위 밖을 적는다.
+Start with `/ship` in a project that has its own workflow skill (for example ship), and with `/bake` otherwise. In the request, state when it is done, what still has to be decided, and what is out of scope.
 
-| 상황 | 프롬프트 |
+| Situation | Prompt |
 |---|---|
-| 설계가 필요한 기능(ship) | `/ship 셀에 즐겨찾기 표시 추가. 상태는 서버에 저장, 오프라인 처리는 정해야 해. 완료: 길게 눌러 토글, 새로고침 후 유지, 위젯 테스트` |
-| 작은 수정을 맡기기(ship) | `bake add "버튼 문구" --prompt "로그인 버튼 문구를 '시작하기'로. 다른 화면은 건드리지 마. 위젯 테스트 기대값도 고쳐 줘"` |
-| 처음 쓰는 저장소(/bake) | `/bake CSV 내보내기 추가. 완료: 목록 화면 버튼, UTF-8 BOM, 단위 테스트` (처음 한 번 adapter 초안을 승인한다) |
-| 기술을 골라야 하는 일(/bake) | `/bake 영수증 PDF 생성. 라이브러리 후보를 라이선스, 크기, 한글 폰트로 비교해 먼저 보여 줘` |
-| 여러 작업을 맡기기(/bake) | `bake add "타임아웃 설정" --prompt "..."`를 여러 개 넣고, 알림이 오면 `bake inbox --long`, `bake answer <item>` |
-| 에이전트를 고친 직후 | `/bake-note` |
-| 교정이 쌓였을 때 | `/bake-retro 이번 주 enum 이름 건은 꼭 봐 줘` |
+| A feature that needs design (ship) | `/ship Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, widget tests pass` |
+| Hand off a small fix (ship) | `bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the widget test's expected text too"` |
+| A repository you use bake in for the first time (/bake) | `/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests` (you approve an adapter draft once) |
+| Work that needs a technology choice (/bake) | `/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first` |
+| Hand off several tasks (/bake) | Queue several with `bake add "Timeout setting" --prompt "..."`, and when a notification comes, `bake inbox --long` and `bake answer <item>` |
+| Right after you correct the agent | `/bake-note` |
+| When corrections pile up | `/bake-retro Make sure to look at this week's enum naming one` |
 
-무인 실행에서 ship은 직행으로 끝나는 작은 일만 맡는다. 질문이 나오면 그 작업은 대화형으로 넘어오고 `bake open <task>`로 이어 연다.
-`/bake`는 무인 실행에서도 gate를 inbox로 보내고 답을 받아 이어서 진행한다.
+In unattended runs, ship takes only small tasks that finish on the direct route. When a question comes up, the task moves to an interactive
+session that you continue with `bake open <task>`. `/bake` sends its gates to the inbox even when unattended, and continues once you answer.
 
-## 기능
+## Features
 
-| 기능 | 쓰는 법 | 하는 일 |
+| Feature | How | What it does |
 |---|---|---|
-| 진행 pane | 자동(`/bake-pane`으로 다시 열기) | 현재 단계, 고른 경로, 답을 기다리는 gate를 다이어그램으로 보여 준다. 프로젝트의 workflow(예: ship)를 그대로 따라간다 |
-| 기본 workflow | `/bake` | workflow 스킬이 없는 저장소에서 요청을 받아 spec, 작업 나누기, 구현, 검증, 리뷰, PR까지 진행한다 |
-| 교정 기록 | `/bake-note` | 방금 고친 것을 한 건으로 남긴다. 비밀값은 가리고, 코드는 참조로만 남긴다 |
-| 회고와 승격 | `/bake-retro` | 쌓인 교정에서 개선 제안을 받아 하나씩 승인한다. 내 층(bake)은 바로 반영하고, 프로젝트 규칙은 그 저장소에 draft PR로 낸다 |
-| 무인 실행 | `bake add "<제목>" --prompt "<할 일>"` | 작업마다 worktree를 하나 만들어 sandbox 안에서 돌린다. 검증과 비밀값 검사를 통과해야 push하고 PR을 연다. 동시에 2개까지 돌린다 |
-| inbox | `bake inbox --long`, `bake answer <item>` | 답할 gate, 막힌 작업, 병합 대기 PR, 승격 제안을 한곳에 모은다. 답하면 멈춘 세션이 이어서 진행한다. 막히면 macOS 알림이 온다 |
-| factory floor | `/bake-floor`, `bake tasks` | 모든 프로젝트의 작업 위치와 inbox를 한 화면에 보여 준다 |
-| 대화형으로 넘기기 | `bake open <task>` | 무인으로 못 하는 일(허용 밖 도구, 사람에게 묻기)을 만난 작업을 대화형 세션으로 이어서 연다 |
-| 개선 증명 | `bake eval`, `bake metrics`, `bake improve` | 승격한 변경마다 회귀 사례로 확인하고, 지표로 bake 자체의 개선 후보와 줄일 gate를 찾는다 |
-| 운영 신호 | `bake collect`, `bake monitor` | CI 실패, revert, 출시 뒤 재발을 교정이나 작업으로 바꾼다 |
+| Workflow pane | Automatic (reopen with `/bake-pane`) | Shows the current stage, the chosen route and any gate waiting on you. Follows the project's own workflow (for example ship) |
+| Default workflow | `/bake` | In a repository without a workflow skill, takes a request through spec, task breakdown, implementation, verification, review and a PR |
+| Correction record | `/bake-note` | Records what you just corrected as one entry. Secrets are masked, and code is kept only as references |
+| Retrospective and promotion | `/bake-retro` | Proposes improvements from the collected corrections for you to approve one by one. bake's own layer changes right away; project rules go to that repository as a draft PR |
+| Unattended runs | `bake add "<title>" --prompt "<task>"` | Runs each task in its own worktree inside a sandbox. Pushes and opens a PR only after verification and the secret scan pass. Runs up to two at a time |
+| Inbox | `bake inbox --long`, `bake answer <item>` | Collects gates to answer, blocked tasks, PRs waiting to merge and promotion proposals. Answering continues the stopped run. Blocked work sends a macOS notification |
+| Factory floor | `/bake-floor`, `bake tasks` | Shows every project's tasks and inbox on one screen |
+| Hand off to interactive | `bake open <task>` | Continues a task that hit something an unattended run cannot do (a tool outside its allow-list, a question for you) in an interactive session |
+| Proof of improvement | `bake eval`, `bake metrics`, `bake improve` | Checks each promoted change with regression cases, and uses metrics to find improvements to bake itself and gates to remove |
+| Operating signals | `bake collect`, `bake monitor` | Turns CI failures, reverts and regressions after release into corrections or tasks |
 
-모든 명령은 `bin/bake help`로 볼 수 있다. 이 PC에서 bake가 무엇을 보고 있는지는 `bin/bake doctor`로 확인한다.
+`bin/bake help` lists every command. `bin/bake doctor` shows what bake sees on this machine.
 
-## 프로젝트에 맞추기
+## Fit it to a project
 
-프로젝트마다 다른 값(workflow 단계, 검증 명령, 기준 브랜치, 무인 실행 허용 도구)은 `~/.bake/adapters/<project>.json` 하나에 둔다.
-플러그인에는 들어 있지 않으므로 업데이트해도 그대로 남는다.
-adapter가 없으면 `/bake`가 저장소를 보고 초안을 만들어 승인을 받는다. 그전에도 교정 기록과 pane은 동작한다.
+Values that differ by project (workflow stages, the verify command, the base branch, tools allowed in unattended runs) live in one file,
+`~/.bake/adapters/<project>.json`. It is not part of the plugin, so it survives updates. When there is no adapter, `/bake` looks at the
+repository, drafts one, and asks you to approve it. Corrections and the pane work even before that.
 
-## 개발
+## Development
 
 ```bash
 npm install
@@ -131,9 +138,9 @@ npm install
 npm run check
 ```
 
-`check`는 타입 검사, node 테스트, mod 테스트(`claude plugin test`), core 검사(core에 프로젝트 이름이 없는지)를 돌린다.
-고친 bake를 바로 써 보려면 `bin/bake dev`로 Claude Code를 연다. 설치본 대신 이 checkout이 실린다.
-배포는 `.claude-plugin/plugin.json`의 `version`을 올려 push하면 되고, 사용자는 `claude plugin update`로 받는다.
+`check` runs the type check, the node tests, the mod tests (`claude plugin test`) and the core check (no project names in core).
+To try a changed bake right away, open Claude Code with `bin/bake dev`, which loads this checkout instead of the installed copy.
+To release, bump `version` in `.claude-plugin/plugin.json` and push; users get it with `claude plugin update`.
 
-작업 규칙은 [CLAUDE.md](CLAUDE.md), 완료 조건 검증 기록은 [docs/acceptance.md](docs/acceptance.md), 지난 기록은
-[docs/history/](docs/history/)에 있다.
+Working rules are in [CLAUDE.md](CLAUDE.md), the acceptance record in [docs/acceptance.md](docs/acceptance.md), and past records in
+[docs/history/](docs/history/) (all in Korean).
