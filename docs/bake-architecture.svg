@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="608" viewBox="0 0 960 608" role="img" aria-labelledby="title desc">
   <title id="title">bake architecture</title>
-  <desc id="desc">You work in a Claude Code session where the project's workflow skill or /bake runs, with bake's skills, agents, hooks and the workflow pane. Hooks and the bake CLI write to ~/.bake. Unattended runs go from the queue through launchd and bake tick to bake run-task, which runs claude -p in a worktree inside a sandbox. Results land in the project repository as branches and pull requests; questions come back to you through the inbox and notifications.</desc>
+  <desc id="desc">You work in a Claude Code session where /bake runs, with bake's skills, agents, hooks and the workflow pane. Hooks and the bake CLI write to ~/.bake. Unattended runs go from the queue through launchd and bake tick to bake run-task, which runs claude -p in a worktree inside a sandbox. Results land in the project repository as branches and pull requests; questions come back to you through the inbox and notifications.</desc>
   <defs>
     <style>
       .bg { fill: #ffffff; }
@@ -74,9 +74,9 @@
     <text class="zoneT" x="214" y="76">CLAUDE CODE SESSION (TERMINAL OR DESKTOP)</text>
 
     <rect class="start" x="214" y="88" width="230" height="74" rx="10"/>
-    <text class="b" x="226" y="110">Workflow skill</text>
-    <text x="226" y="130">project skill (e.g. ship)</text>
-    <text class="s" x="226" y="148">or /bake when there is none</text>
+    <text class="b" x="226" y="110">/bake workflow</text>
+    <text x="226" y="130">intake to pull request</text>
+    <text class="s" x="226" y="148">or your own skill, via an adapter</text>
 
     <rect class="start" x="458" y="88" width="232" height="74" rx="10"/>
     <text class="b" x="470" y="110">bake skills</text>

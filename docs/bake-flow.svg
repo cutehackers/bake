@@ -51,7 +51,7 @@
 
     <rect class="start" x="24" y="88" width="140" height="120" rx="10"/>
     <text class="b" x="36" y="112">Start</text>
-    <text x="36" y="134">/ship or /bake</text>
+    <text x="36" y="134">/bake + task</text>
     <text class="s" x="36" y="150">interactive session</text>
     <text x="36" y="176">bake add</text>
     <text class="s" x="36" y="192">unattended</text>

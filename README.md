@@ -9,8 +9,7 @@ A private software factory. bake is a Claude Code plugin that does three things 
 3. **Turns corrections into rules.** Record each time you correct an agent, and a retrospective turns those corrections into lint rules, standards or prompts for the next run.
 
 bake never edits your team's skills or settings, and it writes its data only to `~/.bake`. The design and decisions are in
-[docs/SPEC.md](docs/SPEC.md), and how bake connects to a team workflow skill (ship) is in [docs/bake-ship-map.html](docs/bake-ship-map.html)
-(both in Korean).
+[docs/SPEC.md](docs/SPEC.md) (Korean).
 
 ## Install
 
@@ -37,7 +36,7 @@ prepares unattended runs (launchd) for that project. To run tasks unattended in 
 
 ![bake architecture: you, bake inside a Claude Code session, unattended runs, the ~/.bake data, and the project repository](docs/bake-architecture.svg)
 
-In an interactive session, the project's workflow skill or `/bake` does the work, and bake's hooks read every tool call to draw the stage in
+In an interactive session, `/bake` does the work, and bake's hooks read every tool call to draw the stage in
 the pane. For unattended runs, launchd picks up tasks queued with `bake add` and runs each one with `claude -p` in its own worktree, inside a
 sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft PRs for rules you approved reach the project repository.
 
@@ -45,17 +44,16 @@ sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft
 
 ![bake workflow: one task from start to merge, when it needs you, and learning from corrections](docs/bake-flow.svg)
 
-1. **One task.** If the project has its own workflow skill (for example ship), that skill moves through the stages while bake shows and
-   records them in the pane. Otherwise `/bake` runs the same stages. Triage picks a route. **Direct** is a change that follows an existing
-   pattern in one area, so it skips DESIGN. **Design-first** is a change that adds a new boundary or contract. **Research-first** is a change
-   that needs an outside technology chosen first.
+1. **One task.** `/bake` moves through the stages while bake shows and records them in the pane. Triage picks a route. **Direct** is a
+   change that follows an existing pattern in one area, so it skips DESIGN. **Design-first** is a change that adds a new boundary or contract.
+   **Research-first** is a change that needs an outside technology chosen first.
 2. **When it needs you.** A gate asks you right in an interactive session. In an unattended run it arrives in the inbox with a notification,
    and the stopped run continues once you answer.
 3. **Learning from corrections.** Record a correction with `/bake-note`, and `/bake-retro` turns it into a rule for the next tasks.
 
 ### Skills, step by step
 
-![bake skills step by step: /bake, ship, /bake-note, /bake-retro, /bake-setup and bake remove](docs/bake-skills.svg)
+![bake skills step by step: /bake, /bake-note, /bake-retro, /bake-setup and bake remove](docs/bake-skills.svg)
 
 ### What you do at each stage
 
@@ -90,27 +88,27 @@ sure of the stage, it adds `?`.
 
 ## Examples
 
-Start with `/ship` in a project that has its own workflow skill (for example ship), and with `/bake` otherwise. In the request, state when it is done, what still has to be decided, and what is out of scope.
+Put the task after `/bake`. In the request, state when it is done, what still has to be decided, and what is out of scope.
 
 | Situation | Prompt |
 |---|---|
-| A feature that needs design (ship) | `/ship Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, widget tests pass` |
-| Hand off a small fix (ship) | `bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the widget test's expected text too"` |
-| A repository you use bake in for the first time (/bake) | `/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests` (you approve an adapter draft once) |
-| Work that needs a technology choice (/bake) | `/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first` |
-| Hand off several tasks (/bake) | Queue several with `bake add "Timeout setting" --prompt "..."`, and when a notification comes, `bake inbox --long` and `bake answer <item>` |
+| A repository you use bake in for the first time | `/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests` (you approve an adapter draft once) |
+| A feature that needs design | `/bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass` |
+| Work that needs a technology choice | `/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first` |
+| Hand off a small fix | `bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the test's expected text too"` |
+| Hand off several tasks | Queue several with `bake add`, and when a notification comes, `bake inbox --long` and `bake answer <item>` |
 | Right after you correct the agent | `/bake-note` |
 | When corrections pile up | `/bake-retro Make sure to look at this week's enum naming one` |
 
-In unattended runs, ship takes only small tasks that finish on the direct route. When a question comes up, the task moves to an interactive
-session that you continue with `bake open <task>`. `/bake` sends its gates to the inbox even when unattended, and continues once you answer.
+Gates come to the inbox in unattended runs too, and the same run continues once you answer. When a task needs something an unattended run
+cannot do, it moves to an interactive session that you continue with `bake open <task>`.
 
 ## Features
 
 | Feature | How | What it does |
 |---|---|---|
-| Workflow pane | Automatic (reopen with `/bake-pane`) | Shows the current stage, the chosen route and any gate waiting on you. Follows the project's own workflow (for example ship) |
-| Default workflow | `/bake` | In a repository without a workflow skill, takes a request through spec, task breakdown, implementation, verification, review and a PR |
+| Workflow pane | Automatic (reopen with `/bake-pane`) | Shows what is happening now, the route and the step count, and any gate waiting on you |
+| Workflow | `/bake` | Takes a request through spec, task breakdown, implementation, verification, review and a PR |
 | Correction record | `/bake-note` | Records what you just corrected as one entry. Secrets are masked, and code is kept only as references |
 | Retrospective and promotion | `/bake-retro` | Proposes improvements from the collected corrections for you to approve one by one. bake's own layer changes right away; project rules go to that repository as a draft PR |
 | Unattended runs | `bake add "<title>" --prompt "<task>"` | Runs each task in its own worktree inside a sandbox. Pushes and opens a PR only after verification and the secret scan pass. Runs up to two at a time |
@@ -127,6 +125,10 @@ session that you continue with `bake open <task>`. `/bake` sends its gates to th
 Values that differ by project (workflow stages, the verify command, the base branch, tools allowed in unattended runs) live in one file,
 `~/.bake/adapters/<project>.json`. It is not part of the plugin, so it survives updates. When there is no adapter, `/bake` looks at the
 repository, drafts one, and asks you to approve it. Corrections and the pane work even before that.
+
+Advanced: if a project already has its own workflow skill, you can write the adapter's `skill`, `stage_map` and `graph` by hand so the
+pane follows that skill's stages (fields in [SPEC §4.9](docs/SPEC.md), Korean). bake does not work out another skill's flow on its own, so
+these rules are written by a person.
 
 ## Development
 

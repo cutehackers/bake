@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1107" height="572" viewBox="0 0 1107 572" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1107" height="490" viewBox="0 0 1107 490" role="img" aria-labelledby="title desc">
   <title id="title">bake skills, step by step</title>
-  <desc id="desc">Step-by-step flows of /bake, a team workflow skill such as ship as bake observes it, /bake-note, /bake-retro, /bake-setup and bake remove. Yellow steps are yours, green steps are results.</desc>
+  <desc id="desc">Step-by-step flows of /bake, /bake-note, /bake-retro, /bake-setup and bake remove. Yellow steps are yours, green steps are results.</desc>
   <defs>
     <style>
       .bg { fill: #ffffff; }
@@ -46,7 +46,7 @@
       <path class="arrow" d="M0 0 L10 5 L0 10 z"/>
     </marker>
   </defs>
-  <rect class="bg" width="1107" height="572" rx="12"/>
+  <rect class="bg" width="1107" height="490" rx="12"/>
   <g class="t">
   <text class="sec" x="24" y="34">bake skills, step by step</text>
 <rect class="you" x="260" y="22" width="16" height="16" rx="4"/><text class="s" x="282" y="34">you act</text><rect class="start" x="346" y="22" width="16" height="16" rx="4"/><text class="s" x="368" y="34">bake command or agent</text><rect class="card" x="516" y="22" width="16" height="16" rx="4"/><text class="s" x="538" y="34">workflow stage</text><rect class="done" x="640" y="22" width="16" height="16" rx="4"/><text class="s" x="662" y="34">result</text>
@@ -75,72 +75,60 @@
 <rect class="done" x="1000" y="60" width="83" height="46" rx="9"/>
 <text class="b" x="1011" y="87.5">you merge</text>
 <text class="s" x="150" y="124">Gates stop and ask you: interview, spec review, task breakdown, plan. "design" runs only on the design-first and research-first routes.</text>
-<text class="mono b" x="24" y="176">ship</text><text class="s" x="24" y="193">a team workflow skill</text>
-<rect class="card" x="150" y="156" width="187" height="46" rx="9"/>
-<text class="b" x="161" y="175">/ship runs its own steps</text><text class="s" x="161" y="191">bake does not change it</text>
-<path class="ln" d="M337 179.0 H353" marker-end="url(#a)"/>
-<rect class="start" x="355" y="156" width="193" height="46" rx="9"/>
-<text class="b" x="366" y="175">hooks read each tool call</text><text class="s" x="366" y="191">stage.prompt, stage.detect</text>
-<path class="ln" d="M548 179.0 H564" marker-end="url(#a)"/>
-<rect class="start" x="566" y="156" width="138" height="46" rx="9"/>
-<text class="b" x="577" y="175">adapter stage map</text><text class="s" x="577" y="191">tool event to stage</text>
-<path class="ln" d="M704 179.0 H720" marker-end="url(#a)"/>
-<rect class="done" x="722" y="156" width="143" height="46" rx="9"/>
-<text class="b" x="733" y="175">pane + stage log</text><text class="s" x="733" y="191">where the run is now</text>
-<text class="mono b" x="24" y="258">/bake-note</text><text class="s" x="24" y="275">record one correction</text>
-<rect class="you" x="150" y="238" width="166" height="46" rx="9"/>
-<text class="b" x="161" y="265.5">you correct the agent</text>
-<path class="ln" d="M316 261.0 H332" marker-end="url(#a)"/>
-<rect class="start" x="334" y="238" width="173" height="46" rx="9"/>
-<text class="b" x="345" y="257">draft from the chat</text><text class="s" x="345" y="273">target, what, fix, reason</text>
-<path class="ln" d="M507 261.0 H523" marker-end="url(#a)"/>
-<rect class="start" x="525" y="238" width="191" height="46" rx="9"/>
-<text class="b" x="536" y="257">preview</text><text class="s" x="536" y="273">secrets masked, code to refs</text>
-<path class="ln" d="M716 261.0 H732" marker-end="url(#a)"/>
-<rect class="you" x="734" y="238" width="173" height="46" rx="9"/>
-<text class="b" x="745" y="265.5">Record / Edit / Cancel</text>
-<path class="ln" d="M907 261.0 H923" marker-end="url(#a)"/>
-<rect class="done" x="925" y="238" width="136" height="46" rx="9"/>
-<text class="b" x="936" y="257">corrections/</text><text class="s" x="936" y="273">one file in ~/.bake</text>
-<text class="mono b" x="24" y="354">/bake-retro</text><text class="s" x="24" y="371">corrections to rules</text>
-<rect class="start" x="150" y="334" width="145" height="46" rx="9"/>
-<text class="b" x="161" y="353">bake retro prepare</text><text class="s" x="161" y="369">open, nominated</text>
-<path class="ln" d="M295 357.0 H311" marker-end="url(#a)"/>
-<rect class="start" x="313" y="334" width="138" height="46" rx="9"/>
-<text class="b" x="324" y="353">observer proposes</text><text class="s" x="324" y="369">no file tools</text>
-<path class="ln" d="M451 357.0 H467" marker-end="url(#a)"/>
-<rect class="start" x="469" y="334" width="152" height="46" rx="9"/>
-<text class="b" x="480" y="353">bake retro validate</text><text class="s" x="480" y="369">D9, paths, names</text>
-<path class="ln" d="M621 357.0 H637" marker-end="url(#a)"/>
-<rect class="you" x="639" y="334" width="118" height="46" rx="9"/>
-<text class="b" x="650" y="353">approve each</text><text class="s" x="650" y="369">or skip, dismiss</text>
-<path class="ln" d="M757 357 H769"/>
-<path class="ln" d="M769 357 V328 H779" marker-end="url(#a)"/>
-<path class="ln" d="M769 357 V386 H779" marker-end="url(#a)"/>
-<rect class="done" x="781" y="306" width="203" height="44" rx="9"/>
-<text class="b" x="792" y="325">bake's own rules</text><text class="s" x="792" y="341">edit + regression case, commit</text>
-<rect class="done" x="781" y="364" width="167" height="44" rx="9"/>
-<text class="b" x="792" y="383">project rule</text><text class="s" x="792" y="399">worktree, edit, draft PR</text>
-<text class="mono b" x="24" y="458">/bake-setup</text><text class="s" x="24" y="475">once after install</text>
-<rect class="start" x="150" y="438" width="179" height="46" rx="9"/>
-<text class="b" x="161" y="457">bake setup</text><text class="s" x="161" y="473">terminal command, launcher</text>
-<path class="ln" d="M329 461.0 H345" marker-end="url(#a)"/>
-<rect class="start" x="347" y="438" width="118" height="46" rx="9"/>
-<text class="b" x="358" y="457">launchd agent</text><text class="s" x="358" y="473">for this project</text>
-<path class="ln" d="M465 461.0 H481" marker-end="url(#a)"/>
-<rect class="you" x="483" y="438" width="145" height="46" rx="9"/>
-<text class="b" x="494" y="457">bake agent install</text><text class="s" x="494" y="473">in other projects</text>
-<text class="mono b" x="24" y="522">bake remove</text><text class="s" x="24" y="539">take it all back</text>
-<rect class="start" x="150" y="502" width="166" height="46" rx="9"/>
-<text class="b" x="161" y="521">remove launchd agents</text><text class="s" x="161" y="537">every project</text>
-<path class="ln" d="M316 525.0 H332" marker-end="url(#a)"/>
-<rect class="start" x="334" y="502" width="187" height="46" rx="9"/>
-<text class="b" x="345" y="529.5">remove command, launcher</text>
-<path class="ln" d="M521 525.0 H537" marker-end="url(#a)"/>
-<rect class="start" x="539" y="502" width="159" height="46" rx="9"/>
-<text class="b" x="550" y="521">uninstall the plugin</text><text class="s" x="550" y="537">and its marketplace</text>
-<path class="ln" d="M698 525.0 H714" marker-end="url(#a)"/>
-<rect class="you" x="716" y="502" width="94" height="46" rx="9"/>
-<text class="b" x="727" y="521">--purge</text><text class="s" x="727" y="537">also ~/.bake</text>
+<text class="mono b" x="24" y="176">/bake-note</text><text class="s" x="24" y="193">record one correction</text>
+<rect class="you" x="150" y="156" width="166" height="46" rx="9"/>
+<text class="b" x="161" y="183.5">you correct the agent</text>
+<path class="ln" d="M316 179 H332" marker-end="url(#a)"/>
+<rect class="start" x="334" y="156" width="173" height="46" rx="9"/>
+<text class="b" x="345" y="175">draft from the chat</text><text class="s" x="345" y="191">target, what, fix, reason</text>
+<path class="ln" d="M507 179 H523" marker-end="url(#a)"/>
+<rect class="start" x="525" y="156" width="191" height="46" rx="9"/>
+<text class="b" x="536" y="175">preview</text><text class="s" x="536" y="191">secrets masked, code to refs</text>
+<path class="ln" d="M716 179 H732" marker-end="url(#a)"/>
+<rect class="you" x="734" y="156" width="173" height="46" rx="9"/>
+<text class="b" x="745" y="183.5">Record / Edit / Cancel</text>
+<path class="ln" d="M907 179 H923" marker-end="url(#a)"/>
+<rect class="done" x="925" y="156" width="136" height="46" rx="9"/>
+<text class="b" x="936" y="175">corrections/</text><text class="s" x="936" y="191">one file in ~/.bake</text>
+<text class="mono b" x="24" y="272">/bake-retro</text><text class="s" x="24" y="289">corrections to rules</text>
+<rect class="start" x="150" y="252" width="145" height="46" rx="9"/>
+<text class="b" x="161" y="271">bake retro prepare</text><text class="s" x="161" y="287">open, nominated</text>
+<path class="ln" d="M295 275 H311" marker-end="url(#a)"/>
+<rect class="start" x="313" y="252" width="138" height="46" rx="9"/>
+<text class="b" x="324" y="271">observer proposes</text><text class="s" x="324" y="287">no file tools</text>
+<path class="ln" d="M451 275 H467" marker-end="url(#a)"/>
+<rect class="start" x="469" y="252" width="152" height="46" rx="9"/>
+<text class="b" x="480" y="271">bake retro validate</text><text class="s" x="480" y="287">D9, paths, names</text>
+<path class="ln" d="M621 275 H637" marker-end="url(#a)"/>
+<rect class="you" x="639" y="252" width="118" height="46" rx="9"/>
+<text class="b" x="650" y="271">approve each</text><text class="s" x="650" y="287">or skip, dismiss</text>
+<path class="ln" d="M757 275 H769"/>
+<path class="ln" d="M769 275 V246 H779" marker-end="url(#a)"/>
+<path class="ln" d="M769 275 V304 H779" marker-end="url(#a)"/>
+<rect class="done" x="781" y="224" width="203" height="44" rx="9"/>
+<text class="b" x="792" y="243">bake's own rules</text><text class="s" x="792" y="259">edit + regression case, commit</text>
+<rect class="done" x="781" y="282" width="167" height="44" rx="9"/>
+<text class="b" x="792" y="301">project rule</text><text class="s" x="792" y="317">worktree, edit, draft PR</text>
+<text class="mono b" x="24" y="376">/bake-setup</text><text class="s" x="24" y="393">once after install</text>
+<rect class="start" x="150" y="356" width="179" height="46" rx="9"/>
+<text class="b" x="161" y="375">bake setup</text><text class="s" x="161" y="391">terminal command, launcher</text>
+<path class="ln" d="M329 379 H345" marker-end="url(#a)"/>
+<rect class="start" x="347" y="356" width="118" height="46" rx="9"/>
+<text class="b" x="358" y="375">launchd agent</text><text class="s" x="358" y="391">for this project</text>
+<path class="ln" d="M465 379 H481" marker-end="url(#a)"/>
+<rect class="you" x="483" y="356" width="145" height="46" rx="9"/>
+<text class="b" x="494" y="375">bake agent install</text><text class="s" x="494" y="391">in other projects</text>
+<text class="mono b" x="24" y="440">bake remove</text><text class="s" x="24" y="457">take it all back</text>
+<rect class="start" x="150" y="420" width="166" height="46" rx="9"/>
+<text class="b" x="161" y="439">remove launchd agents</text><text class="s" x="161" y="455">every project</text>
+<path class="ln" d="M316 443 H332" marker-end="url(#a)"/>
+<rect class="start" x="334" y="420" width="187" height="46" rx="9"/>
+<text class="b" x="345" y="447.5">remove command, launcher</text>
+<path class="ln" d="M521 443 H537" marker-end="url(#a)"/>
+<rect class="start" x="539" y="420" width="159" height="46" rx="9"/>
+<text class="b" x="550" y="439">uninstall the plugin</text><text class="s" x="550" y="455">and its marketplace</text>
+<path class="ln" d="M698 443 H714" marker-end="url(#a)"/>
+<rect class="you" x="716" y="420" width="94" height="46" rx="9"/>
+<text class="b" x="727" y="439">--purge</text><text class="s" x="727" y="455">also ~/.bake</text>
   </g>
 </svg>

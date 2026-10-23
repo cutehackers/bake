@@ -8,8 +8,7 @@ private software factory. 내 Claude Code 작업에 붙는 플러그인으로, �
 2. **사람 없이 돌린다.** 작업을 대기열에 넣어 두면 bake가 혼자 PR까지 진행하고, 내 판단이 필요한 것만 inbox로 모은다.
 3. **고친 것을 규칙으로 만든다.** 내가 에이전트를 고친 일을 기록해 두면, 회고에서 lint·표준·프롬프트로 바꿔 다음 실행부터 반영한다.
 
-팀 저장소의 스킬과 설정은 고치지 않고, 데이터는 `~/.bake`에만 쓴다. 설계와 결정은 [docs/SPEC.md](docs/SPEC.md), ship과의 연결은
-[docs/bake-ship-map.html](docs/bake-ship-map.html)에 있다.
+팀 저장소의 스킬과 설정은 고치지 않고, 데이터는 `~/.bake`에만 쓴다. 설계와 결정은 [docs/SPEC.md](docs/SPEC.md)에 있다.
 
 ## 설치
 
@@ -36,7 +35,7 @@ macOS와 node 24 이상이 필요하다.
 
 ![bake 구조: 사람, Claude Code 세션 안의 bake, 무인 실행, ~/.bake 데이터, 프로젝트 저장소](docs/bake-architecture.svg)
 
-대화형 세션에서는 프로젝트의 workflow 스킬이나 `/bake`가 일하고, bake의 hook이 도구 호출마다 단계를 읽어 pane에 그린다. 무인 실행은
+대화형 세션에서는 `/bake`가 일하고, bake의 hook이 도구 호출마다 단계를 읽어 pane에 그린다. 무인 실행은
 `bake add`로 넣은 작업을 launchd가 깨워 작업마다 worktree 하나에서 sandbox 안의 `claude -p`로 돌린다. 기록은 모두 `~/.bake`에 남고,
 프로젝트 저장소에는 브랜치와 PR, 승인한 규칙의 draft PR만 나간다.
 
@@ -44,15 +43,15 @@ macOS와 node 24 이상이 필요하다.
 
 ![bake 작업 흐름: 한 작업의 단계, 내가 필요할 때, 교정에서 배우기](docs/bake-flow.svg)
 
-1. **한 작업의 흐름.** 프로젝트에 workflow 스킬이 있으면(예: ship) 그 스킬이 단계를 진행하고, bake는 단계를 pane에 표시하고 기록한다.
-   없으면 `/bake`가 같은 단계로 진행한다. triage가 경로를 고른다. 직행(direct)은 기존 패턴을 따르는 한 영역의 변경이라 DESIGN을 건너뛰고,
-   설계 먼저(design-first)는 새 경계나 계약이 생기는 변경, 조사 먼저(research-first)는 외부 기술을 골라야 하는 변경이다.
+1. **한 작업의 흐름.** `/bake`가 단계를 진행하고, bake는 단계를 pane에 표시하고 기록한다. triage가 경로를 고른다. 직행(direct)은
+   기존 패턴을 따르는 한 영역의 변경이라 DESIGN을 건너뛰고, 설계 먼저(design-first)는 새 경계나 계약이 생기는 변경, 조사 먼저(research-first)는
+   외부 기술을 골라야 하는 변경이다.
 2. **내가 필요할 때.** gate는 대화형 세션에서는 그 자리에서 묻고, 무인 실행에서는 inbox와 알림으로 온다. 답하면 멈춘 세션이 이어서 진행한다.
 3. **교정에서 배우기.** 에이전트를 고친 일을 `/bake-note`로 남기면, `/bake-retro`에서 규칙으로 바꿔 다음 작업부터 반영한다.
 
 ### 스킬별 흐름
 
-![bake 스킬별 흐름: /bake, ship, /bake-note, /bake-retro, /bake-setup, bake remove](docs/bake-skills.svg)
+![bake 스킬별 흐름: /bake, /bake-note, /bake-retro, /bake-setup, bake remove](docs/bake-skills.svg)
 
 ### 단계마다 할 일
 
@@ -85,27 +84,27 @@ macOS와 node 24 이상이 필요하다.
 
 ## 사용 예
 
-workflow 스킬이 있는 프로젝트(예: ship)는 `/ship`으로, 없는 프로젝트는 `/bake`로 시작한다. 요청에는 완료 기준, 정해야 할 것, 범위 밖을 적는다.
+`/bake` 뒤에 할 일을 적는다. 요청에는 완료 기준, 정해야 할 것, 범위 밖을 적는다.
 
 | 상황 | 프롬프트 |
 |---|---|
-| 설계가 필요한 기능(ship) | `/ship 셀에 즐겨찾기 표시 추가. 상태는 서버에 저장, 오프라인 처리는 정해야 해. 완료: 길게 눌러 토글, 새로고침 후 유지, 위젯 테스트` |
-| 작은 수정을 맡기기(ship) | `bake add "버튼 문구" --prompt "로그인 버튼 문구를 '시작하기'로. 다른 화면은 건드리지 마. 위젯 테스트 기대값도 고쳐 줘"` |
-| 처음 쓰는 저장소(/bake) | `/bake CSV 내보내기 추가. 완료: 목록 화면 버튼, UTF-8 BOM, 단위 테스트` (처음 한 번 adapter 초안을 승인한다) |
-| 기술을 골라야 하는 일(/bake) | `/bake 영수증 PDF 생성. 라이브러리 후보를 라이선스, 크기, 한글 폰트로 비교해 먼저 보여 줘` |
-| 여러 작업을 맡기기(/bake) | `bake add "타임아웃 설정" --prompt "..."`를 여러 개 넣고, 알림이 오면 `bake inbox --long`, `bake answer <item>` |
+| 처음 쓰는 저장소 | `/bake CSV 내보내기 추가. 완료: 목록 화면 버튼, UTF-8 BOM, 단위 테스트` (처음 한 번 adapter 초안을 승인한다) |
+| 설계가 필요한 기능 | `/bake 셀에 즐겨찾기 표시 추가. 상태는 서버에 저장, 오프라인 처리는 정해야 해. 완료: 길게 눌러 토글, 새로고침 후 유지, 테스트` |
+| 기술을 골라야 하는 일 | `/bake 영수증 PDF 생성. 라이브러리 후보를 라이선스, 크기, 한글 폰트로 비교해 먼저 보여 줘` |
+| 작은 수정을 맡기기 | `bake add "버튼 문구" --prompt "로그인 버튼 문구를 '시작하기'로. 다른 화면은 건드리지 마. 테스트 기대값도 고쳐 줘"` |
+| 여러 작업을 맡기기 | `bake add`로 여러 개 넣고, 알림이 오면 `bake inbox --long`, `bake answer <item>` |
 | 에이전트를 고친 직후 | `/bake-note` |
 | 교정이 쌓였을 때 | `/bake-retro 이번 주 enum 이름 건은 꼭 봐 줘` |
 
-무인 실행에서 ship은 직행으로 끝나는 작은 일만 맡는다. 질문이 나오면 그 작업은 대화형으로 넘어오고 `bake open <task>`로 이어 연다.
-`/bake`는 무인 실행에서도 gate를 inbox로 보내고 답을 받아 이어서 진행한다.
+무인 실행에서도 gate는 inbox로 오고, 답하면 같은 실행이 이어서 진행한다. 무인으로 할 수 없는 일을 만나면 그 작업은 대화형으로 넘어오고
+`bake open <task>`로 이어 연다.
 
 ## 기능
 
 | 기능 | 쓰는 법 | 하는 일 |
 |---|---|---|
-| 진행 pane | 자동(`/bake-pane`으로 다시 열기) | 현재 단계, 고른 경로, 답을 기다리는 gate를 다이어그램으로 보여 준다. 프로젝트의 workflow(예: ship)를 그대로 따라간다 |
-| 기본 workflow | `/bake` | workflow 스킬이 없는 저장소에서 요청을 받아 spec, 작업 나누기, 구현, 검증, 리뷰, PR까지 진행한다 |
+| 진행 pane | 자동(`/bake-pane`으로 다시 열기) | 지금 하는 일, 고른 경로와 몇 번째 단계인지, 답을 기다리는 gate를 보여 준다 |
+| workflow | `/bake` | 요청을 받아 spec, 작업 나누기, 구현, 검증, 리뷰, PR까지 진행한다 |
 | 교정 기록 | `/bake-note` | 방금 고친 것을 한 건으로 남긴다. 비밀값은 가리고, 코드는 참조로만 남긴다 |
 | 회고와 승격 | `/bake-retro` | 쌓인 교정에서 개선 제안을 받아 하나씩 승인한다. 내 층(bake)은 바로 반영하고, 프로젝트 규칙은 그 저장소에 draft PR로 낸다 |
 | 무인 실행 | `bake add "<제목>" --prompt "<할 일>"` | 작업마다 worktree를 하나 만들어 sandbox 안에서 돌린다. 검증과 비밀값 검사를 통과해야 push하고 PR을 연다. 동시에 2개까지 돌린다 |
@@ -122,6 +121,9 @@ workflow 스킬이 있는 프로젝트(예: ship)는 `/ship`으로, 없는 프�
 프로젝트마다 다른 값(workflow 단계, 검증 명령, 기준 브랜치, 무인 실행 허용 도구)은 `~/.bake/adapters/<project>.json` 하나에 둔다.
 플러그인에는 들어 있지 않으므로 업데이트해도 그대로 남는다.
 adapter가 없으면 `/bake`가 저장소를 보고 초안을 만들어 승인을 받는다. 그전에도 교정 기록과 pane은 동작한다.
+
+고급: 프로젝트에 이미 자기 workflow 스킬이 있다면, adapter의 `skill`, `stage_map`, `graph`를 직접 써서 pane이 그 스킬의 단계를
+따라가게 할 수 있다(필드는 [SPEC §4.9](docs/SPEC.md)). bake는 다른 스킬의 흐름을 스스로 알아내지 않으므로, 이 규칙은 사람이 쓴다.
 
 ## 개발
 
