@@ -36,7 +36,8 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 
 ## 1. Intake
 
-1. `bake stage intake`
+1. `bake stage intake`, then `bake task new "<one-line title>"` and keep the id it prints
+   (`task: <task-id>`). An unattended run already has its task: skip this and every `bake task` command.
 2. Read CLAUDE.md, AGENTS.md and README at the repository root, and only the sections that apply.
 3. Run `bake doctor`. If it says `no adapter: /bake` or the adapter status is `inferred`: run
    `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools),
@@ -78,7 +79,7 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 ### design-first
 
 1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
-2. `bake stage spec`: run `bake spec new <slug>` once per change; when research-first already made the
+2. `bake stage spec`: run `bake spec new <slug> --task <task-id>` once per change; when research-first already made the
    folder, reuse it. It makes the spec folder and prints its `id`,
    `spec` path, `research` and `tasks` folders. In an unattended run `bake spec` is not available: use
    the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip every `bake spec mark`.
@@ -123,7 +124,16 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    branch, the verification (D25), the review record, the push gate and the remote, then pushes and
    opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
    After the pull request opens, run `bake spec mark <id> implemented --branch <branch> --pr <url>` when
-   this change has a spec folder. If the person drops the spec, mark it `abandoned`.
+   this change has a spec folder. If the person drops the spec, mark it `abandoned`. Then end the task:
+   `bake task end <task-id> pr --branch <branch> --pr <url>`. If the person drops the work, run
+   `bake task end <task-id> abandoned`.
+
+## Hand over to another session
+
+When the person moves the work to another session, write a brief whose first line is
+`bake task: <task-id>`, followed by "Run `bake task bind <task-id>` first, then announce each stage with
+`bake stage <id>`." and what is done and what is next. After the handover, do not continue the work in
+this session. `/bake-floor` shows the task's stage and which session holds it.
 
 ## 6. Report
 

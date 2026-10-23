@@ -156,6 +156,18 @@ bake add "버튼 문구" --prompt "로그인 버튼 문구를 '시작하기'로.
 - 교정이 5건 쌓이면 bake가 회고를 알린다. `/bake-retro`에서 제안을 하나씩 승인하면 다음 작업부터 반영된다.
   특정 건을 꼭 보게 하려면 `/bake-retro 이번 주 enum 이름 건은 꼭 봐 줘`처럼 적는다.
 
+### 6. /bake 작업을 다른 세션에서 이어 간다
+
+```text
+bake task: <task-id>
+Run `bake task bind <task-id>` first, then announce each stage with `bake stage <id>`.
+```
+
+- 이전 세션에 작업을 넘겨 달라고 하면, 첫 줄에 작업 id가 있는 이런 브리프를 써 준다.
+- 새 세션에 붙여 넣는다. `bake task bind`를 부르면 새 세션이 같은 작업 기록에 마지막 단계부터 이어 쓴다.
+- 이전 세션의 pane에는 `Continued in session <id>`가 뜬다. 어느 세션에서든 `/bake-floor`로 모든 작업과 잡은 세션을 본다.
+- **내가 할 일**: 브리프를 붙여 넣고, 새 세션에서 질문에 답한다.
+
 ## 구조
 
 ![bake 구조: 사람, Claude Code 세션 안의 bake, 무인 실행, ~/.bake 데이터, 프로젝트 저장소](docs/bake-architecture.svg)

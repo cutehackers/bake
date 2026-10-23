@@ -157,6 +157,18 @@ bake add "Button text" --prompt "Change the login button text to 'Get started'. 
 - When five corrections pile up, bake reminds you to run a retrospective. Approve the `/bake-retro` proposals one by one and they apply
   from the next task. To make sure one is looked at, name it: `/bake-retro Make sure to look at this week's enum naming one`.
 
+### 6. Continue a /bake task in another session
+
+```text
+bake task: <task-id>
+Run `bake task bind <task-id>` first, then announce each stage with `bake stage <id>`.
+```
+
+- Ask the old session to hand the work over. It writes a brief like this, with the task id on the first line.
+- Paste it into a new session. After `bake task bind`, the new session writes to the same task record from its last stage.
+- The old session's pane shows `Continued in session <id>`. `/bake-floor` in any session shows every task and which session holds it.
+- **You**: paste the brief, then answer the gates in the new session.
+
 ## Architecture
 
 ![bake architecture: you, bake inside a Claude Code session, unattended runs, the ~/.bake data, and the project repository](docs/bake-architecture.svg)
