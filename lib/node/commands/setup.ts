@@ -115,6 +115,43 @@ function isBrokenLink(file: string): boolean {
   }
 }
 
+function countFiles(p: string): number {
+  let st: fs.Stats
+  try {
+    st = fs.lstatSync(p)
+  } catch {
+    return 0
+  }
+  if (!st.isDirectory()) return 1
+  let n = 0
+  for (const f of fs.readdirSync(p)) n += countFiles(path.join(p, f))
+  return n
+}
+
+// The person's own files and decisions (§4.4.1), which --purge deletes with the rest (D44).
+const HOME_HUMAN = ['adapters', 'docs']
+const PROJECT_HUMAN = ['corrections', 'queue', 'answers', 'specs', 'proposals', 'holdout', 'gates-enabled.json', 'gates.jsonl', path.join('improve', 'releases.jsonl')]
+
+export function humanFiles(home: string): { path: string; files: number }[] {
+  const found: { path: string; files: number }[] = []
+  const add = (p: string) => {
+    const files = countFiles(p)
+    if (files) found.push({ path: p, files })
+  }
+  for (const d of HOME_HUMAN) add(path.join(home, d))
+  let projects: fs.Dirent[] = []
+  try {
+    projects = fs.readdirSync(home, { withFileTypes: true })
+  } catch {
+    // nothing there
+  }
+  for (const e of projects) {
+    if (!e.isDirectory() || e.name.startsWith('.') || ['bin', ...HOME_HUMAN].includes(e.name)) continue
+    for (const d of PROJECT_HUMAN) add(path.join(home, e.name, d))
+  }
+  return found
+}
+
 export function remove(a: Args): number {
   const home = bakeHome()
   const purge = has(a, 'purge')
@@ -131,6 +168,8 @@ export function remove(a: Args): number {
   fs.rmSync(path.join(home, 'bin'), { recursive: true, force: true })
   fs.rmSync(pluginRootFile(), { force: true })
   if (purge) {
+    const human = humanFiles(home)
+    if (human.length) out([`your files in ${home} (deleted with --purge):`, ...human.map((h) => `  ${h.path}  ${h.files} file(s)`)].join('\n'))
     fs.rmSync(home, { recursive: true, force: true })
     out(`removed ${home}`)
   } else {

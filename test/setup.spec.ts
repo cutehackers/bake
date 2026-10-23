@@ -104,6 +104,35 @@ test('remove --purge also deletes $BAKE_HOME, and never a home folder itself', (
   assert.ok(fs.existsSync(w.home))
 })
 
+test('D44: remove --purge lists the person\'s files with counts before deleting them', () => {
+  const w = world()
+  w.bake(['setup', '--no-agent'])
+  const put = (rel: string) => {
+    const f = path.join(w.bakeHome, rel)
+    fs.mkdirSync(path.dirname(f), { recursive: true })
+    fs.writeFileSync(f, 'x')
+  }
+  put('adapters/tool.json')
+  put('docs/notes.md')
+  put('docs/more/b.md')
+  put('tool/corrections/c1.md')
+  put('tool/specs/2026-10-23-a/spec.md')
+  put('tool/specs/2026-10-23-a/tasks/1-x.md')
+  put('tool/holdout/h.md')
+  put('tool/gates-enabled.json')
+  put('tool/state/s.json')
+  const r = w.bake(['remove', '--purge'])
+  assert.equal(r.status, 0, r.stderr)
+  const listed = r.stdout.slice(0, r.stdout.indexOf(`removed ${w.bakeHome}`))
+  assert.match(listed, /your files in .* \(deleted with --purge\):/)
+  for (const [rel, n] of [['adapters', 1], ['docs', 2], ['tool/corrections', 1], ['tool/specs', 2], ['tool/holdout', 1], ['tool/gates-enabled.json', 1]] as const) {
+    assert.ok(listed.includes(`${path.join(w.bakeHome, rel)}  ${n} file(s)`), `${rel}\n${listed}`)
+  }
+  assert.ok(!listed.includes(path.join(w.bakeHome, 'tool', 'state')), 'regenerable files are not listed')
+  assert.ok(!listed.includes(path.join(w.bakeHome, 'tool', 'proposals')), 'missing folders are not listed')
+  assert.equal(fs.existsSync(w.bakeHome), false)
+})
+
 test('bake with no command prints help; bake dev opens Claude Code with this checkout', () => {
   const w = world()
   const r = w.bake([])
