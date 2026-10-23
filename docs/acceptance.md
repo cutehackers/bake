@@ -50,6 +50,16 @@
   `Next: Implementation`, 접힌 `✓ UNDERSTAND`(Intake, Triage → Direct), 펼친 `● BUILD`(⏸ Plan `you`, ○ Implementation, ○ Acceptance),
   접힌 CHECK와 DELIVER(`you`), `Not on this route: Design`. 같은 Svg를 브라우저에서 밝은·어두운 테마, 260·420px 폭으로도 확인했다.
 
+## D44 확인(2026-10-23)
+
+- `npm run check`: node:test 157개, mod 테스트, 타입 검사, core 검사 통과. 새 테스트는 `prune.spec`(자동 정리, `ProjectDirs`),
+  `spec-folder.spec`(spec 폴더, `bake spec`), `company-docs.spec`(회사 문서 규칙), `setup.spec`(`--purge` 목록, adapter 승인 답).
+- `tick.log` 자르기를 실제 launchd에서 확인했다(macOS 27.0.1, node v26.10.0). scratch 저장소 `bake-prune-check`와 scratch
+  `BAKE_HOME`으로 `bake agent install`(이 checkout)을 하고 `.wake`로 깨웠다. 1,258,306바이트 `tick.log`가 같은 inode에서
+  262,144바이트(뒤쪽 256KB)로 줄었고, `prune:` 줄이 끝에 있었고, NUL 바이트는 0개였다. `prune.json`을 지우고 다시 깨우자 다음
+  `tick`의 출력 43바이트가 잘린 파일 끝(262,187바이트)에 붙었다. launchd는 매 실행마다 파일 끝에 덧붙인다. 확인 뒤 에이전트를
+  지웠다(`bake agent uninstall`).
+
 ## 후속(팀 저장소)
 
 - A5 draft PR(팀 저장소)은 `sprint`에 squash merge됐다(`c1cfec92`).

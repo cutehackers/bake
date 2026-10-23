@@ -649,7 +649,7 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - 회사 코드를 두지 않는다는 원칙(D32)은 `/bake-note`가 코드 블록을 참조로 바꾸는 데 기댄다. 모델이 산문에 코드를 섞어 적으면
   걸러지지 않을 수 있다. 확인 단계(D35)에서 사람이 본다.
 - 기록은 영구 보관이라 `runs.jsonl`, `stage-log.jsonl`, `reads.jsonl`, `notifications.jsonl`, `archive/`가 계속 커진다 [결정 2026-10-23: spec gate]. 지표(`gatherMetrics`)는 매번 `archive/`의 모든 달을 읽는다 [확인 `lib/node/commands/f3.ts:38-47`]. 크기나 읽는 시간이 문제가 되면 그때 정한다.
-- `tick.log`는 launchd가 열어 둔 채 덧붙인다. `tick`이 잘라 내도 launchd가 이어서 제대로 쓰는지 확인하지 않았다 [가정]. 실제 launchd에서 확인한다.
+- `tick.log` 자르기: `tick`이 같은 파일에서 뒤쪽 256KB만 남기고 잘라도, 다음 `tick`의 출력은 잘린 파일 끝에 붙고 빈 바이트가 생기지 않는다 [확인 2026-10-23: 실제 launchd, macOS 27.0.1, scratch `BAKE_HOME`, docs/acceptance.md D44 확인]. `tick`은 자르기를 맨 마지막에 하고 그 뒤에 출력하지 않는다.
 - `collector.json`, `monitor.json`을 지우면 collector와 monitor가 이미 본 실패를 다시 새 실패로 보고 교정이나 inbox 항목을 다시 만들 수 있다 [가정]. 그래서 자동 정리 대상에서 뺐다.
 - 작업이 없는 inbox 항목(승격 제안, 롤백 제안)은 병합 보관(§8)에 들어가지 않는다 [확인 `lib/node/commands/f1.ts:199` `itemsForTask`]. `inbox/`에 계속 남는다 [결정 2026-10-23: spec gate 결정8, 옮기지 않음].
 - `bake remove --purge`는 `$BAKE_HOME`을 통째로 지운다(A20). 사람이 쓴 `docs/`, `holdout/`, spec도 함께 지워진다. 그래서 지우기 전에 사람의 결정으로 분류된 경로와 파일 수를 먼저 보여 준다 [결정 2026-10-23: spec gate]. 저장소 안의 `specs_dir`은 지우지 않는다.
