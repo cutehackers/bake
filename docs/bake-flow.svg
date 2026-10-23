@@ -129,10 +129,11 @@
     <text class="b" x="756" y="381" text-anchor="middle">The same run continues</text>
     <text class="s" x="756" y="398" text-anchor="middle">toward the next stage</text>
 
-    <path class="ln" d="M214 368 C250 368 262 356 298 356" marker-end="url(#a)"/>
-    <path class="ln" d="M214 386 C250 386 262 412 298 412" marker-end="url(#a)"/>
-    <path class="ln" d="M570 356 C610 356 618 378 654 378" marker-end="url(#a)"/>
-    <path class="ln" d="M570 412 C610 412 618 392 654 392" marker-end="url(#a)"/>
+    <path class="ln" d="M214 376 H256"/>
+    <path class="ln" d="M256 376 V356 H298" marker-end="url(#a)"/>
+    <path class="ln" d="M256 376 V412 H298" marker-end="url(#a)"/>
+    <path class="ln" d="M570 356 H612 V412 H570"/>
+    <path class="ln" d="M612 384 H654" marker-end="url(#a)"/>
 
     <text class="s" x="24" y="458">An unattended run that needs a tool it may not use hands the task to you: bake open &lt;task&gt; continues it in an interactive session.</text>
   </g>
@@ -171,7 +172,8 @@
     <path class="ln" d="M194 568 H214" marker-end="url(#a)"/>
     <path class="ln" d="M320 568 H340" marker-end="url(#a)"/>
     <path class="ln" d="M452 568 H472" marker-end="url(#a)"/>
-    <path class="ln" d="M658 556 C680 556 680 544 698 544" marker-end="url(#a)"/>
-    <path class="ln" d="M658 580 C680 580 680 598 698 598" marker-end="url(#a)"/>
+    <path class="ln" d="M658 568 H679"/>
+    <path class="ln" d="M679 568 V544 H698" marker-end="url(#a)"/>
+    <path class="ln" d="M679 568 V598 H698" marker-end="url(#a)"/>
   </g>
 </svg>

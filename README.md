@@ -30,6 +30,14 @@ macOS와 node 24 이상이 필요하다.
 
 `bake remove`는 launchd 에이전트, 터미널 명령, 플러그인을 모두 지운다. 교정과 작업 기록(`~/.bake`)은 `--purge`를 붙여야 지운다.
 
+## 구조
+
+![bake 구조: 사람, Claude Code 세션 안의 bake, 무인 실행, ~/.bake 데이터, 프로젝트 저장소](docs/bake-architecture.svg)
+
+대화형 세션에서는 프로젝트의 workflow 스킬이나 `/bake`가 일하고, bake의 hook이 도구 호출마다 단계를 읽어 pane에 그린다. 무인 실행은
+`bake add`로 넣은 작업을 launchd가 깨워 작업마다 worktree 하나에서 sandbox 안의 `claude -p`로 돌린다. 기록은 모두 `~/.bake`에 남고,
+프로젝트 저장소에는 브랜치와 PR, 승인한 규칙의 draft PR만 나간다.
+
 ## 작업 흐름
 
 ![bake 작업 흐름: 한 작업의 단계, 내가 필요할 때, 교정에서 배우기](docs/bake-flow.svg)
@@ -39,6 +47,10 @@ macOS와 node 24 이상이 필요하다.
    설계 먼저(design-first)는 새 경계나 계약이 생기는 변경, 조사 먼저(research-first)는 외부 기술을 골라야 하는 변경이다.
 2. **내가 필요할 때.** gate는 대화형 세션에서는 그 자리에서 묻고, 무인 실행에서는 inbox와 알림으로 온다. 답하면 멈춘 세션이 이어서 진행한다.
 3. **교정에서 배우기.** 에이전트를 고친 일을 `/bake-note`로 남기면, `/bake-retro`에서 규칙으로 바꿔 다음 작업부터 반영한다.
+
+### 스킬별 흐름
+
+![bake 스킬별 흐름: /bake, ship, /bake-note, /bake-retro, /bake-setup, bake remove](docs/bake-skills.svg)
 
 ### 단계마다 할 일
 

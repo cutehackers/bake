@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="608" viewBox="0 0 960 608" role="img" aria-labelledby="title desc">
+  <title id="title">bake architecture</title>
+  <desc id="desc">You work in a Claude Code session where the project's workflow skill or /bake runs, with bake's skills, agents, hooks and the workflow pane. Hooks and the bake CLI write to ~/.bake. Unattended runs go from the queue through launchd and bake tick to bake run-task, which runs claude -p in a worktree inside a sandbox. Results land in the project repository as branches and pull requests; questions come back to you through the inbox and notifications.</desc>
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .t { fill: #1f2328; font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .b { font-weight: 600; }
+      .s { fill: #59636e; font-size: 11.5px; }
+      .h { fill: #59636e; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+      .sec { fill: #1f2328; font-size: 14px; font-weight: 700; }
+      .num { fill: #ffffff; font-size: 11px; font-weight: 700; }
+      .numbg { fill: #1f2328; }
+      .card { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 1; }
+      .opt { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1; stroke-dasharray: 5 4; }
+      .start { fill: #ddf4ff; stroke: #54aeff; stroke-width: 1; }
+      .done { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1; }
+      .you { fill: #fff8c5; stroke: #d4a72c; stroke-width: 1; }
+      .youT { fill: #7d4e00; font-size: 10.5px; font-weight: 700; }
+      .ln { stroke: #818b98; stroke-width: 1.5; fill: none; }
+      .arrow { fill: #818b98; }
+      .rule { stroke: #d1d9e0; stroke-width: 1; }
+      .zone { fill: none; stroke: #afb8c1; stroke-width: 1.2; }
+      .zoneT { fill: #59636e; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #0d1117; }
+        .t, .sec { fill: #e6edf3; }
+        .s, .h { fill: #9198a1; }
+        .numbg { fill: #e6edf3; }
+        .num { fill: #0d1117; }
+        .card { fill: #161b22; stroke: #3d444d; }
+        .opt { fill: #161b22; stroke: #656c76; }
+        .start { fill: #0c2d6b; stroke: #1f6feb; }
+        .done { fill: #04260f; stroke: #2ea043; }
+        .you { fill: #3b2e00; stroke: #9e6a03; }
+        .youT { fill: #e3b341; }
+        .ln { stroke: #656c76; }
+        .arrow { fill: #656c76; }
+        .rule { stroke: #3d444d; }
+        .zone { stroke: #656c76; }
+        .zoneT { fill: #9198a1; }
+      }
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrow" d="M0 0 L10 5 L0 10 z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="960" height="608" rx="12"/>
+  <g class="t">
+    <text class="sec" x="24" y="34">bake architecture</text>
+    <text class="s" x="168" y="34">what runs where, and where each piece writes</text>
+
+    <!-- You -->
+    <text class="zoneT" x="24" y="68">YOU</text>
+    <rect class="you" x="24" y="78" width="150" height="70" rx="10"/>
+    <text class="b" x="36" y="100">Chat</text>
+    <text class="s" x="36" y="118">tasks, gate answers,</text>
+    <text class="s" x="36" y="134">corrections</text>
+    <rect class="you" x="24" y="160" width="150" height="70" rx="10"/>
+    <text class="b" x="36" y="182">Terminal</text>
+    <text class="mono" x="36" y="200">bake add / inbox</text>
+    <text class="mono" x="36" y="216">bake answer / open</text>
+    <rect class="you" x="24" y="242" width="150" height="54" rx="10"/>
+    <text class="b" x="36" y="264">Notifications</text>
+    <text class="s" x="36" y="281">blocked task, PR ready</text>
+    <rect class="done" x="24" y="308" width="150" height="54" rx="10"/>
+    <text class="b" x="36" y="330">Pull requests</text>
+    <text class="s" x="36" y="347">you review and merge</text>
+
+    <!-- Claude Code session -->
+    <rect class="zone" x="200" y="56" width="504" height="324" rx="12"/>
+    <text class="zoneT" x="214" y="76">CLAUDE CODE SESSION (TERMINAL OR DESKTOP)</text>
+
+    <rect class="start" x="214" y="88" width="230" height="74" rx="10"/>
+    <text class="b" x="226" y="110">Workflow skill</text>
+    <text x="226" y="130">project skill (e.g. ship)</text>
+    <text class="s" x="226" y="148">or /bake when there is none</text>
+
+    <rect class="start" x="458" y="88" width="232" height="74" rx="10"/>
+    <text class="b" x="470" y="110">bake skills</text>
+    <text class="mono" x="470" y="130">/bake-note  /bake-retro</text>
+    <text class="mono" x="470" y="148">/bake-setup</text>
+
+    <rect class="card" x="214" y="174" width="476" height="52" rx="10"/>
+    <text class="b" x="226" y="196">Agents</text>
+    <text class="s" x="226" y="214">bake-specifier · bake-tasker · bake-implementer · bake-reviewer · observer (no file tools)</text>
+
+    <rect class="card" x="214" y="238" width="306" height="74" rx="10"/>
+    <text class="b" x="226" y="260">Hooks: watch every tool call</text>
+    <text class="s" x="226" y="278">stage.detect, stage.prompt: which stage now</text>
+    <text class="s" x="226" y="294">run.record, review.record, retro.remind, setup.refresh</text>
+
+    <rect class="card" x="534" y="238" width="156" height="74" rx="10"/>
+    <text class="b" x="546" y="260">Mod: the pane</text>
+    <text class="s" x="546" y="278">workflow pane</text>
+    <text class="mono" x="546" y="294">/bake-floor</text>
+
+    <rect class="card" x="214" y="324" width="476" height="44" rx="10"/>
+    <text class="b" x="226" y="344">bake CLI</text><text class="mono" x="292" y="344">bin/bake</text>
+    <text class="s" x="226" y="360">skills and runs call it: stage, ask, verify, handoff, note, retro</text>
+
+    <!-- Data -->
+    <rect class="zone" x="730" y="56" width="206" height="324" rx="12"/>
+    <text class="zoneT" x="744" y="76">~/.bake (YOUR DATA)</text>
+    <text class="mono" x="744" y="102">adapters/</text><text class="s" x="822" y="102">per project</text>
+    <text class="mono" x="744" y="126">corrections/</text><text class="s" x="840" y="126">ledger</text>
+    <text class="mono" x="744" y="150">state/</text><text class="s" x="800" y="150">stage per session</text>
+    <text class="mono" x="744" y="174">runs, reviews/,</text>
+    <text class="mono" x="744" y="190">verify/</text><text class="s" x="802" y="190">what ran, results</text>
+    <text class="mono" x="744" y="214">queue/ tasks/</text><text class="s" x="848" y="214">work</text>
+    <text class="mono" x="744" y="238">inbox/ answers/</text>
+    <text class="s" x="744" y="254">what waits on you</text>
+    <text class="mono" x="744" y="278">proposals/ retro/</text>
+    <text class="s" x="744" y="294">rule changes</text>
+    <text class="s" x="744" y="330">no project code is copied</text>
+    <text class="s" x="744" y="346">here, only path:line@sha</text>
+
+    <!-- Unattended -->
+    <rect class="zone" x="200" y="404" width="504" height="168" rx="12"/>
+    <text class="zoneT" x="214" y="424">UNATTENDED RUNS (MACOS LAUNCHD)</text>
+    <rect class="card" x="214" y="438" width="104" height="60" rx="10"/>
+    <text class="b" x="226" y="460">queue</text><text class="s" x="226" y="478">bake add</text>
+    <rect class="card" x="338" y="438" width="140" height="60" rx="10"/>
+    <text class="b" x="350" y="460">bake tick</text><text class="s" x="350" y="478">2 at a time, limits</text>
+    <rect class="start" x="498" y="438" width="192" height="60" rx="10"/>
+    <text class="b" x="510" y="460">bake run-task</text><text class="s" x="510" y="478">worktree + claude -p</text>
+    <text class="s" x="214" y="524">Inside an OS sandbox: headless.guard allows only the adapter's tools, turns a question</text>
+    <text class="s" x="214" y="540">into an inbox item, and stops for anything else. verify.record and the push gate decide</text>
+    <text class="s" x="214" y="556">whether the branch is pushed and the PR opened.</text>
+    <path class="ln" d="M318 468 H336" marker-end="url(#a)"/>
+    <path class="ln" d="M478 468 H496" marker-end="url(#a)"/>
+
+    <!-- Project repo -->
+    <rect class="zone" x="730" y="404" width="206" height="168" rx="12"/>
+    <text class="zoneT" x="744" y="424">PROJECT REPOSITORY</text>
+    <text x="744" y="450">feature branch per task</text>
+    <text x="744" y="474">pull request</text>
+    <text x="744" y="498">draft PR for a</text>
+    <text x="744" y="514">project rule</text>
+    <text class="s" x="744" y="544">bake never edits the team's</text>
+    <text class="s" x="744" y="560">skills or settings</text>
+
+    <!-- Arrows between zones: right angles only, each in its own gap -->
+    <path class="ln" d="M174 113 H198" marker-end="url(#a)"/>
+    <path class="ln" d="M174 195 H190 V468 H212" marker-end="url(#a)"/>
+    <path class="ln" d="M200 548 H182 V269 H176" marker-end="url(#a)" stroke-dasharray="4 4"/>
+    <path class="ln" d="M704 150 H728" marker-end="url(#a)"/>
+    <text class="s" x="716" y="142" text-anchor="middle">writes</text>
+    <path class="ln" d="M690 458 H716 V246 H728" marker-end="url(#a)"/>
+    <text class="s" x="722" y="396" text-anchor="end">inbox</text>
+    <path class="ln" d="M690 478 H728" marker-end="url(#a)"/>
+    <path class="ln" d="M833 572 V588 H99 V364" marker-end="url(#a)" stroke-dasharray="4 4"/>
+    <rect class="bg" x="420" y="580" width="120" height="16"/>
+    <text class="s" x="480" y="592" text-anchor="middle">PRs come back to you</text>
+  </g>
+</svg>
