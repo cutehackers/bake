@@ -142,7 +142,7 @@ npm run check
 
 `check` runs the type check, the node tests, the mod tests (`claude plugin test`) and the core check (no project names in core).
 To try a changed bake right away, open Claude Code with `bin/bake dev`, which loads this checkout instead of the installed copy.
-To release, bump `version` in `.claude-plugin/plugin.json` and push; users get it with `claude plugin update`.
+Versioning rules, git tags, and the release and post-release checks are in [docs/PUBLISH.md](docs/PUBLISH.md) (Korean).
 
 Working rules are in [CLAUDE.md](CLAUDE.md), the acceptance record in [docs/acceptance.md](docs/acceptance.md), and past records in
 [docs/history/](docs/history/) (all in Korean).

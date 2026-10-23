@@ -137,7 +137,7 @@ npm run check
 
 `check`는 타입 검사, node 테스트, mod 테스트(`claude plugin test`), core 검사(core에 프로젝트 이름이 없는지)를 돌린다.
 고친 bake를 바로 써 보려면 `bin/bake dev`로 Claude Code를 연다. 설치본 대신 이 checkout이 실린다.
-배포는 `.claude-plugin/plugin.json`의 `version`을 올려 push하면 되고, 사용자는 `claude plugin update`로 받는다.
+버전 규칙, git 태그, 배포와 배포 확인 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
 작업 규칙은 [CLAUDE.md](CLAUDE.md), 완료 조건 검증 기록은 [docs/acceptance.md](docs/acceptance.md), 지난 기록은
 [docs/history/](docs/history/)에 있다.

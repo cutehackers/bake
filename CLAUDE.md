@@ -25,7 +25,7 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
 - **프로젝트 규칙은 프로젝트에.** 프로젝트에 매인 규칙은 bake에 두지 않고, 승인 뒤 그 프로젝트에 draft PR로 낸다(D3, D33).
 - **사용자 설정을 건드리지 않는다.** bake 코드는 Claude Code 설정 파일을 쓰지 않는다. 설치와 삭제는 사람이 실행한
   `claude plugin` 명령이 설정을 바꾼다(D6, D42).
-- **커밋.** bake 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다(D36). push는 사람이 시킬 때만 한다(remote `cutehackers/bake`, push가 곧 배포다).
+- **커밋.** bake 작업은 작업 조각이 테스트와 타입 검사를 통과하면 자동으로 커밋한다(D36). push는 사람이 시킬 때만 한다(remote `cutehackers/bake`, push가 곧 배포다). 버전과 태그, 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md).
   하네스가 스스로 규칙을 바꾸는 변경(승격, self-improvement)은 사람이 승인한다(D10). 이 저장소에는 D19를 적용하지 않는다.
 
 ## 용어와 이름
