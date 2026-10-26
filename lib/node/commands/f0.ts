@@ -2,6 +2,7 @@
 // Install, setup and removal are in setup.ts (D42).
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable } from '../home.ts'
 import { resolveProject, loadAdapters, rememberProject } from '../project.ts'
@@ -218,19 +219,67 @@ export function spec(a: Args): number {
   throw new CliError('bake spec new <slug> | mark <spec-id> <status> [--branch b] [--pr url] | list')
 }
 
+export interface DoctorInfo {
+  version: string
+  root: string
+  home: string
+  writable: boolean
+  node: string
+  launcher: string | null
+  project: string
+  adapter: string | null
+  skill: string
+  remote: string | null
+  launchd: string
+  specs: string
+}
+
+// Version first, then this machine and this project. The skills read `no adapter: /bake`, so that text stays.
+export function doctorText(d: DoctorInfo, userHome: string): string {
+  const short = (p: string) => (p === userHome || p.startsWith(userHome + '/') ? '~' + p.slice(userHome.length) : p)
+  const row = (label: string, value: string) => `  ${label.padEnd(11)}${value}`
+  return [
+    `bake ${d.version}`,
+    '',
+    row('plugin', short(d.root)),
+    row('data', `${short(d.home)} (${d.writable ? 'writable' : 'NOT writable'})`),
+    row('node', d.node),
+    row('setup', d.launcher ? `done (${short(d.launcher)})` : 'not yet: run /bake-setup or bake setup'),
+    '',
+    row('project', `${d.project} (${d.adapter ? 'adapter ' + d.adapter : 'no adapter: /bake'})`),
+    row('skill', d.skill),
+    row('remote', d.remote ?? 'none'),
+    row('launchd', d.launchd),
+    row('specs', short(d.specs)),
+  ].join('\n')
+}
+
 export function doctor(): number {
   const p = resolveProject(process.cwd())
-  const lines = [
-    `bake root: ${BAKE_ROOT}`,
-    `BAKE_HOME: ${bakeHome()} (${homeWritable() ? 'writable' : 'NOT writable'})`,
-    `node: ${process.version}`,
-    `project: ${p.key} (${p.selectedFile ? 'adapter ' + path.basename(p.selectedFile) : 'no adapter: /bake'})`,
-    `skill: ${p.adapter.skill ?? 'bake'}`,
-    `remote: ${p.remote ?? 'none'}`,
-    `launchd agent: ${process.platform === 'darwin' ? (agentStatus(p.key).loaded ? 'loaded' : 'not loaded') : 'n/a'}`,
-    `specs: ${specsRoot(p)}`,
-    `setup: ${fs.existsSync(launcherPath()) ? 'done (launcher ' + launcherPath() + ')' : 'not yet: run /bake-setup or bake setup'}`,
-  ]
-  out(lines.join('\n'))
+  const manifest = path.join(BAKE_ROOT, '.claude-plugin', 'plugin.json')
+  let version = 'unknown'
+  try {
+    version = String(JSON.parse(fs.readFileSync(manifest, 'utf8')).version ?? 'unknown')
+  } catch {
+    // keep unknown
+  }
+  const text = doctorText(
+    {
+      version,
+      root: BAKE_ROOT,
+      home: bakeHome(),
+      writable: homeWritable(),
+      node: process.version,
+      launcher: fs.existsSync(launcherPath()) ? launcherPath() : null,
+      project: p.key,
+      adapter: p.selectedFile ? path.basename(p.selectedFile) : null,
+      skill: p.adapter.skill ?? 'bake',
+      remote: p.remote,
+      launchd: process.platform === 'darwin' ? (agentStatus(p.key).loaded ? 'loaded' : 'not loaded') : 'n/a',
+      specs: specsRoot(p),
+    },
+    os.homedir(),
+  )
+  out(text)
   return 0
 }

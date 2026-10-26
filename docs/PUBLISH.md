@@ -123,7 +123,7 @@ git push origin v0.3.0
 claude plugin update bake@bake
 ```
 
-새 Claude Code 세션을 열고 `bake doctor`를 실행한다. `bake root`가 `~/.claude/plugins/cache/bake/bake/0.3.0`이면 끝이다.
+새 Claude Code 세션을 열고 `bake doctor`를 실행한다. 첫 줄이 `bake 0.3.0`이고 `plugin` 줄이 `~/.claude/plugins/cache/bake/bake/0.3.0`이면 끝이다.
 
 ## 4. 잘못 배포했을 때
 
