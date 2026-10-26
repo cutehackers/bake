@@ -1,6 +1,6 @@
 {
   "name": "bake",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "private software factory: workflow pane, unattended task queue, and corrections that become rules",
   "author": {
     "name": "Junhyoung Lee"

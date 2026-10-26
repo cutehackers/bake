@@ -2,6 +2,10 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.3.1 (2026-10-26)
+
+- 바뀜: `bake doctor`가 맨 위에 버전(`bake 0.3.1`)을 보여 주고, 항목을 이 PC와 이 프로젝트 두 묶음으로 정렬한다. 홈 폴더 아래 경로는 `~`로 줄인다. 항목과 문구는 그대로다.
+
 ## 0.3.0 (2026-10-26)
 
 - 추가: 대화형 `/bake`도 작업 기록을 남긴다(D45). `bake task new|bind|unbind|end|list`. 다른 세션이 `bake task bind <id>`로 같은 작업을 이어 쓴다.
