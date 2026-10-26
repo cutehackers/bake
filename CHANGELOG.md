@@ -2,6 +2,19 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.3.0 (2026-10-26)
+
+- 추가: 대화형 `/bake`도 작업 기록을 남긴다(D45). `bake task new|bind|unbind|end|list`. 다른 세션이 `bake task bind <id>`로 같은 작업을 이어 쓴다.
+- 추가: spec 하나가 폴더 하나다(`specs/<날짜>-<slug>/`). `bake spec new|mark|list`로 상태와 PR을 기록한다(D44).
+- 추가: 첫 `/bake`의 adapter 승인에서 검증 명령, spec 위치(user 또는 project), 무인 실행 세 가지를 묻는다. `bake adapter approve`가 답을 플래그로 받는다.
+- 추가: `tick`이 하루 한 번 다시 만들 수 있는 파일(`state/`, `verify/`, `tick.log`)만 정리한다. 기록과 사람의 결정은 지우지 않는다.
+- 추가: `bake remove --purge`가 지우기 전에 사람이 만든 파일의 경로와 개수를 보여 준다.
+- 바뀜: pane은 세션이 아니라 작업 기록을 그린다. 다른 세션이 이어 간 작업은 `Continued in session …`으로 보이고, 전체는 `/bake-floor`에서 본다.
+- 바뀜: 회사 문서(Jira, Confluence)는 본문을 옮기지 않고 출처 링크와 요약만 남긴다.
+- 수정: pane이 adapter를 `~/.bake/adapters`에서 읽는다. 전에는 모든 프로젝트에 기본 그래프를 썼다.
+- 수정: `tick`이 대화형 작업을 실패로 보지 않고 `manual`로 둔다.
+- 문서: README에 pane 화면, 3단계 설치, Project Configuration, 시나리오 6개.
+
 ## 0.2.3 (2026-10-23)
 
 첫 태그 배포다. 플러그인 동작은 0.2.2와 같다.
