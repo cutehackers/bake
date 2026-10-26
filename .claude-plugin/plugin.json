@@ -5,6 +5,8 @@
   "author": {
     "name": "Junhyoung Lee"
   },
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
   "homepage": "https://github.com/cutehackers/bake",
   "repository": "https://github.com/cutehackers/bake",
   "keywords": [
