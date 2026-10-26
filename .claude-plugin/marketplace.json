@@ -2,7 +2,7 @@
   "name": "bake",
   "description": "bake, a Claude Code plugin: a private software factory for one developer",
   "owner": {
-    "name": "Junhyoung Lee"
+    "name": "JunHyoung Lee"
   },
   "plugins": [
     {
