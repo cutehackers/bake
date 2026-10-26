@@ -2,6 +2,10 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.3.2 (2026-10-26)
+
+- 추가: MIT 라이선스(`LICENSE`, `plugin.json`의 `license`)와 플러그인 아이콘(`.claude-plugin/icon.png`). 플러그인 동작은 0.3.1과 같다.
+
 ## 0.3.1 (2026-10-26)
 
 - 바뀜: `bake doctor`가 맨 위에 버전(`bake 0.3.1`)을 보여 주고, 항목을 이 PC와 이 프로젝트 두 묶음으로 정렬한다. 홈 폴더 아래 경로는 `~`로 줄인다. 항목과 문구는 그대로다.
