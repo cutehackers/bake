@@ -130,7 +130,9 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    in the style of `git log --oneline -10`. `git status --short` must print nothing. Run `bake verify`
    again after the commit so the record matches HEAD.
 4. `bake stage review`: dispatch `bake-reviewer` on the committed HEAD with the base branch and the
-   spec path. Its report ends with `판정:` and `민감 변경:` lines; bake records them for HEAD. Fix
+   spec path. Its report ends with three lines, `판정:`, `민감 변경:` and `수용 근거:`; bake records them
+   for HEAD. `수용 근거: k/n` with k below n, or a line without numbers, is not ready even with
+   `판정: Ready to merge` (D49). Criteria the reviewer marks `수동` go to the person's remaining work. Fix
    findings, verify, commit, and send the fix commit to the same reviewer with SendMessage, at most three
    rounds. After three, stop and report: bake makes it a blocking inbox item.
 5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
