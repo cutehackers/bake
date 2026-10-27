@@ -2,6 +2,17 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.4.0 (2026-10-27)
+
+- 추가: spec 작성 중 세션이 끝나도 이어 쓴다. `/bake`가 dispatch 입력을 `brief.md`에 남기고, specifier는 절 뼈대를 먼저 쓴 뒤 절마다 저장한다. 새 세션은 `bake task bind`가 출력하는 `spec: <spec-id>` 줄로 spec을 찾아 첫 미완 절부터 이어 간다.
+- 추가: `/bake-retro`가 `bake gates propose`를 돌려 gate 자동 승인 제안을 하나씩 묻고, 고르면 `bake gates accept|revert`까지 한다.
+- 추가: reviewer가 spec의 수용 조건마다 근거를 적고 `수용 근거: k/n` 줄을 남긴다. 근거가 모자라면 Ready로 기록되지 않아 PR이 열리지 않는다.
+- 추가: user 모드(spec이 `$BAKE_HOME`에만 있음)에서 PR 본문에 spec 요약(문제, 의도, 결정과 이유, 수용 조건과 근거)을 넣는다.
+- 바뀜: spec은 Problem과 Intent를 따로 둔 9개 절, task 파일은 `goal`을 포함한 8개 항목으로 쓴다. implementer dispatch에 task의 goal이 들어간다. 이미 쓴 spec과 task 파일은 그대로 읽는다.
+- 바뀜: interview gate는 더는 자동 승인되지 않는다. adapter `gates.auto_approve`에 interview를 넣어 두었다면 `bake gates revert interview`로 지운다.
+- 수정: `bake spec new`가 `research/`와 `tasks/` 폴더도 만든다(전에는 경로만 출력했다).
+- 수정: bake 저장소 자신에 adapter가 있어도 `bake check-core`가 bake의 이름을 프로젝트 이름으로 막지 않는다.
+
 ## 0.3.2 (2026-10-26)
 
 - 추가: MIT 라이선스(`LICENSE`, `plugin.json`의 `license`)와 플러그인 아이콘(`.claude-plugin/icon.png`). 플러그인 동작은 0.3.1과 같다.
