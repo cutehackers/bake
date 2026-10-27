@@ -113,3 +113,30 @@ A43 1–5)은 `npm run check`에 들어 있다. 여기에는 실제 실행으로
 - **A43 6(A-13 6)**: 이 spec의 task 파일 8개 모두 `## ` 제목이 `id title goal files blockers acceptance checks done-when` 순서다
   (`grep '^## '`로 한 번 확인).
 - **A38(A-8) 문서 검토**: 이 기록 뒤 reviewer가 `skills/bake/SKILL.md`, `skills/bake-retro/SKILL.md`, 에이전트 프롬프트를 본다.
+
+## D52, D53 실제 실행 확인(2026-10-27)
+
+실제 `claude -p`(Claude Code 2.1.311, node v26.10.0)로 scratch git 저장소 `calc`, 로컬 bare remote, `gh` 가짜(`pr view`, `pr create`),
+scratch `BAKE_HOME`에서 돌렸다. 이 checkout은 `--plugin-dir`로 실었고 `PATH` 앞에 이 checkout의 `bin/`을 두었다. 한 세션
+(`--session-id`, 이어서 `--resume`)에 단계별 명령을 차례로 주었다. reviewer 판정은 `hooks/review-record.ts`에 `SubagentStop`
+입력을 직접 넣어 대신했다(`test/cli.spec.ts`의 `reviewReady`와 같은 방식).
+
+- **R2**: review에서 `calc.js`를 Edit하자 작업 기록의 `stage` 줄이 `implement`, `rework: review, round 1 of 3`이 되었고, verify에서도
+  유지됐다. `bake stage review`에서 `rework`가 지워지고 `rounds: {"review>implement": 1}`이 남았다(A44).
+- **R6**: 처음 실행에서 `bake handoff`가 `handoff stopped: not pushing bake/subtract: no verification ran for this commit`으로
+  멈췄지만 기록에 `blocked`가 없었다. exit 2인 Bash는 `PostToolUseFailure`로 오고 출력이 `error`에 있었다(SPEC §9). `stage.detect`가 이
+  이벤트를 받게 고친 뒤(`af7cd7f`) 같은 세션에서 다시 돌리자 `waiting: true`와 그 이유가 `blocked`에 기록됐다.
+- **R6 뒤 고치기**: 멈춘 뒤 `bake verify`가 handoff→verify 이동을 만들었고, 내장 `graph.rework`에 없어 `uncertain: true`(`?`)였다.
+  handoff→verify, handoff→review를 내장 목록에 더했다(테스트 R6).
+- **R7**: 리뷰 기록 뒤 `bake handoff`가 PR `https://github.com/acme/calc/pull/7`을 열었고, `bake task end … pr`이 `pushed`, `pr`, `ended`를
+  붙였다. 그 뒤 `calc.js` Edit에 상태 파일이 `implement`, `rework: handoff, round 1`이 되었다. verify, review, `bake stage handoff` 뒤
+  `bake handoff`는 `pushed bake/subtract to its open pull request`와 같은 PR 주소를 출력했고 `gh pr create`를 부르지 않았다. bare
+  remote의 `bake/subtract`가 새 커밋 `366bbfd`였고 상태는 `handoff`, `waiting: true`, `rework: null`이었다(A47).
+- **pane 글과 Svg**: 위 실제 기록과 상태 파일을 mod가 쓰는 함수(`paneModel`, `renderLines`, `renderSvg`, `paneResources`)로 그렸다.
+  R6는 `⏸ YOUR TURN · Handoff stopped`와 이유, "See the inbox (/bake-floor).", R7은 `Task: add subtract · ended (PR opened)`,
+  `Now · Implementation`, `Writing code, tests first · rework after Handoff, round 1`이었다. Svg를 PNG로 바꿔(`qlmanage -t`) 눈으로
+  확인했다. 자료 목록은 작업 폴더, spec, brief, tasks, 브랜치 `bake/subtract`, PR 주소였다(A48).
+- **확인하지 못한 것**: 실제 대화형 세션의 mod pane. 대화형 `claude`가 scratch 폴더 신뢰 확인에서 멈췄고, 이 확인은 사람이 골라야
+  한다. 그래서 mod가 실패한 Bash(`tool.call`)의 결과에서 `handoff stopped:`를 읽는지, Desktop이 Svg 아래 `Link`와 복사 `Button`을
+  어떻게 놓는지는 실제 화면으로 보지 않았다. mod 테스트(A49)만 통과했다.
+- scratch 저장소의 `git status`는 비어 있었고, 사용자 `~/.bake`에는 아무것도 생기지 않았다.

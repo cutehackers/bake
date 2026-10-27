@@ -335,7 +335,7 @@ pane이 끊기지 않고 그려야 하는 흐름이다(D52). 각 흐름은 `test
 | R3 | accept에서 결과를 거절하고 implementer를 다시 부른다 | accept에서 `Agent bake-implementer` | Implementation · rework after Acceptance |
 | R4 | spec gate 답으로 spec을 다시 쓴다 | spec-review에서 `bake stage spec` | Spec · rework after Spec review |
 | R5 | direct로 구현하다 설계가 필요해진다 | implement에서 `bake route design-first` → `bake stage spec` | Design-first, Spec · route changed from Direct |
-| R6 | handoff가 멈춘다(push gate, 검증 부족, 3회 리뷰) | `bake handoff` 출력 `handoff stopped: <이유>` | YOUR TURN · Handoff stopped, 이유 |
+| R6 | handoff가 멈춘다(push gate, 검증 부족, 3회 리뷰) | `bake handoff` 출력 `handoff stopped: <이유>` | YOUR TURN · Handoff stopped, 이유. 멈춘 뒤 `bake verify`나 `bake stage review`로 고치면 rework after Handoff |
 | R7 | PR을 연 뒤 CI 실패나 PR 리뷰 지적을 고친다 | handoff에서 Edit → verify → review → `bake handoff`(기존 PR) | Implementation · rework after Handoff → … → YOUR TURN · Handoff |
 
 세션 이어받기(D45)와 단계 추정 표시(§9)는 지금 동작 그대로다. `rework`, `rounds`, `blocked`도 `stage` 줄에 실려 이어받는다.

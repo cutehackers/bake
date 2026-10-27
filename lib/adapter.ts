@@ -198,6 +198,9 @@ export const BAKE_GRAPH: Graph = {
     { from: 'verify', to: 'implement' },
     { from: 'review', to: 'implement', max: 3 },
     { from: 'handoff', to: 'implement' },
+    // A stopped handoff is fixed by verifying or reviewing the commit again.
+    { from: 'handoff', to: 'verify' },
+    { from: 'handoff', to: 'review' },
   ],
 }
 

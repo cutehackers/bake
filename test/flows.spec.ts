@@ -91,6 +91,12 @@ test('R6: a stopped handoff waits on the person with its reason; the next stage 
   const fixed = run([edit()], undefined, s)
   assert.equal(fixed.blocked, null)
   assert.equal(fixed.waiting, false)
+  // Fixing the stop by verifying or reviewing again is a rework after Handoff, not a guess (real run, 2.1.311).
+  for (const cmd of ['bake verify', 'bake stage review']) {
+    const again = run([bash(cmd)], undefined, s)
+    assert.equal(again.uncertain, false, cmd)
+    assert.equal(again.rework?.from, 'handoff', cmd)
+  }
   // A handoff that opens the PR is not a stop.
   assert.equal(run([...toReview(), bash('bake stage handoff'), postBash('bake handoff --title t', 'https://github.com/a/b/pull/3\n')]).blocked, null)
 })
