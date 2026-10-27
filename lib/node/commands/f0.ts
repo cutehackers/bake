@@ -77,10 +77,23 @@ export function route(a: Args): number {
 
 const CORE_DIRS = ['skills', 'agents', 'hooks', 'lib', 'mod', 'bin', 'evals']
 
+// The plugin's own name from its manifest, or null when the manifest is missing or broken.
+function pluginName(): string | null {
+  try {
+    const name = JSON.parse(fs.readFileSync(path.join(BAKE_ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).name
+    return typeof name === 'string' && name ? name : null
+  } catch {
+    return null
+  }
+}
+
 // A7: core code and prompts name no project, team skill, or project path.
+// D50: bake's own adapter (project = manifest name) is skipped whole; without a manifest nothing is skipped.
 export function forbiddenNames(): string[] {
   const names = new Set<string>()
+  const self = pluginName()
   for (const { adapter } of loadAdapters()) {
+    if (self !== null && adapter.project === self) continue
     names.add(adapter.project)
     if (adapter.skill) names.add(adapter.skill)
     // A project's own base branch name is a project fact; common names are not.
