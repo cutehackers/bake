@@ -14,6 +14,8 @@ export interface HookInput {
   tool_input?: Record<string, unknown>
   tool_use_id?: string
   tool_response?: unknown
+  // PostToolUseFailure: what the failed call printed (a Bash call that exits non-zero).
+  error?: string
   agent_id?: string
   agent_type?: string
   prompt?: string
@@ -56,13 +58,16 @@ export async function runHook(body: (input: HookInput) => Promise<string | void>
 export function toEvent(input: HookInput): BakeEvent | null {
   const ev = input.hook_event_name
   if (ev === 'UserPromptSubmit') return { kind: 'prompt', text: String(input.prompt ?? '') }
-  if (ev === 'PreToolUse' || ev === 'PostToolUse') {
+  // A call that fails (a Bash command exiting non-zero, such as a stopped `bake handoff`) ends with
+  // PostToolUseFailure instead of PostToolUse; its output is in `error` (D52).
+  if (ev === 'PreToolUse' || ev === 'PostToolUse' || ev === 'PostToolUseFailure') {
+    const response = ev === 'PostToolUseFailure' ? input.error : input.tool_response
     return {
       kind: 'tool',
       phase: ev === 'PreToolUse' ? 'pre' : 'post',
       tool: String(input.tool_name ?? ''),
-      // After a call, the result can show that a pull request opened (stage.ts postInput).
-      input: ev === 'PostToolUse' ? postInput((input.tool_input ?? {}) as Record<string, unknown>, input.tool_response) : ((input.tool_input ?? {}) as Record<string, unknown>),
+      // After a call, the result can show that a pull request opened or a handoff stopped (stage.ts postInput).
+      input: ev === 'PreToolUse' ? ((input.tool_input ?? {}) as Record<string, unknown>) : postInput((input.tool_input ?? {}) as Record<string, unknown>, response),
       agentId: input.agent_id || undefined,
     }
   }

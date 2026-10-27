@@ -236,3 +236,18 @@ test('A30: unwritable BAKE_HOME: the bind hook exits 0 with no output', () => {
   assert.equal(p.code, 0)
   assert.equal(p.out, '')
 })
+
+test('D52 R6: a stopped bake handoff exits 2 and arrives as PostToolUseFailure; the stage waits with its reason', () => {
+  const s = sandbox()
+  const e = { BAKE_HOME: s.home }
+  const base = { session_id: 'SF', cwd: s.repo }
+  hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/bake x' }, e)
+  const command = 'bake handoff --title "feat: x"'
+  hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }, e)
+  // Claude Code 2.1.311: a non-zero exit is PostToolUseFailure, with the output in `error`.
+  hook('stage-detect', { ...base, hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command }, tool_use_id: 'b1', error: 'Exit code 2\nhandoff stopped: not pushing bake/x: no verification ran for this commit' }, e)
+  const st = s.state('SF')
+  assert.equal(st.stage, 'handoff')
+  assert.equal(st.waiting, true)
+  assert.equal(st.blocked, 'not pushing bake/x: no verification ran for this commit')
+})

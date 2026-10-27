@@ -1,4 +1,4 @@
-// stage.detect (PreToolUse, PostToolUse): tool event -> stage, written to state/<session-id>.json.
+// stage.detect (PreToolUse, PostToolUse, PostToolUseFailure): tool event -> stage, written to state/<session-id>.json.
 // The end of an AskUserQuestion clears the waiting mark.
 
 import { runHook, toEvent } from '../lib/node/hookio.ts'

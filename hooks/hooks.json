@@ -18,6 +18,9 @@
       { "matcher": "Skill|Agent|Task|AskUserQuestion|Bash|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] },
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "if [ \"$BAKE_HEADLESS\" = 1 ]; then node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-record.ts\" 2>/dev/null || true; fi" }] }
     ],
+    "PostToolUseFailure": [
+      { "matcher": "AskUserQuestion|Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] }
+    ],
     "SubagentStop": [
       { "hooks": [
         { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-record.ts\" 2>/dev/null || true" },
