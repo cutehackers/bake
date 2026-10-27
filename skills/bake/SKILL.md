@@ -136,7 +136,16 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    findings, verify, commit, and send the fix commit to the same reviewer with SendMessage, at most three
    rounds. After three, stop and report: bake makes it a blocking inbox item.
 5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
-   quotes; do not write a body file). It checks the
+   quotes; do not write a body file). When this change has a spec folder and the spec lives in
+   `$BAKE_HOME` (user mode, no adapter `specs_dir`), the body carries a spec summary so reviewers see
+   the design without the spec file, in this order: the problem in one or two sentences; the decisions
+   with their reasons, marking which the person decided and which are `[가정]`; each acceptance
+   criterion with its evidence from the reviewer's 수용 근거 (`수동` criteria go under what is left for
+   the person); one line for verification and one for review. Name the spec by its id only, never a
+   `$BAKE_HOME` or home absolute path. Company documents appear only as a link and a summary in your
+   own words (D44), and code only as references `path:line-range@sha` (D32). In project mode
+   (`specs_dir`) the spec file is in the pull request: give its path in the repository and keep the
+   summary short (D48). `bake handoff` checks the
    branch, the verification (D25), the review record, the push gate and the remote, then pushes and
    opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
    After the pull request opens, run `bake spec mark <id> implemented --branch <branch> --pr <url>` when
@@ -160,4 +169,5 @@ the person asks to continue the work, find the task with `bake task list` and bi
 ## 6. Report
 
 The pull request URL, commits, spec path, commands with results, reviewer findings in prose, and what
-is left for the person.
+is left for the person. When the change has a spec folder, one line saying whether the pull request
+body includes the spec summary (D48).
