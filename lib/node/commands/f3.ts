@@ -14,7 +14,7 @@ import { listItems, readAnswer, createItem } from '../inbox.ts'
 import { git, headSha, run } from '../git.ts'
 import { computeMetrics, regressed } from '../../metrics.ts'
 import type { Metrics, RunRecord, StageLogRecord } from '../../metrics.ts'
-import { gateProposals, gateStats, isFloorSpecGate } from '../../gates.ts'
+import { NEVER_AUTO, gateProposals, gateStats, isFloorSpecGate } from '../../gates.ts'
 import type { GateRecord } from '../../gates.ts'
 import type { Adapter, Correction, GateKind } from '../../types.ts'
 import { PERSONAL_PATHS } from '../../retro.ts'
@@ -75,7 +75,7 @@ export function metricsCmd(a: Args): number {
 
 // ---------- gates (D29) ----------
 
-const FLOOR_KINDS = new Set(['pr-merge', 'push-gate', 'project-proposal'])
+const FLOOR_KINDS = new Set<string>(['pr-merge', 'push-gate', 'project-proposal', ...NEVER_AUTO])
 
 function adapterFileOf(p: Project): string {
   if (!p.selectedFile) throw new CliError(`${p.key} has no adapter file; run bake adapter infer first`)
@@ -103,7 +103,7 @@ export function gatesCmd(a: Args): number {
     // A spec gate without its question text is treated as a floor gate: never automatic by omission.
     const text = flag(a, 'text')
     const floor = kind === 'spec-review' && (has(a, 'boundary') || !text || isFloorSpecGate(text))
-    const isAuto = !floor && auto.includes(kind)
+    const isAuto = !floor && !FLOOR_KINDS.has(kind) && auto.includes(kind)
     out(isAuto ? 'auto' : 'ask')
     return isAuto ? 0 : 1
   }
@@ -121,7 +121,9 @@ export function gatesCmd(a: Args): number {
   if (sub === 'accept' || sub === 'revert') {
     const kind = a._[1] as GateKind
     if (!kind) throw new CliError(`bake gates ${sub} <kind>`)
-    if (FLOOR_KINDS.has(kind)) throw new CliError(`${kind} can never be automatic (D29)`)
+    // A NEVER_AUTO kind may still be reverted, so a person who enabled it before D47 can turn it off.
+    const revertable = sub === 'revert' && NEVER_AUTO.includes(kind)
+    if (FLOOR_KINDS.has(kind) && !revertable) throw new CliError(`${kind} can never be automatic (D29)`)
     const file = adapterFileOf(p)
     const cur = JSON.parse(fs.readFileSync(file, 'utf8')) as Adapter
     const list = new Set(cur.gates?.auto_approve ?? [])

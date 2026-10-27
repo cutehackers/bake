@@ -106,6 +106,17 @@ test('gate records, stats, and D29 proposals honor the floor', () => {
   assert.deepEqual(gateProposals([], ['slice'], { before: 0.1, after: 0.5 }).map((p) => p.action), ['revert'])
 })
 
+test('A-4: interview is never proposed for auto-approval; slice still is (D47)', () => {
+  const ask = (stage: 'interview' | 'slice') =>
+    gateRecords(
+      { questions: [{ question: 'Goal?', options: [{ label: 'A (Recommended)' }, { label: 'B' }] }], answers: { 'Goal?': 'A (Recommended)' } },
+      { at: 1, project: 'p', session_id: 's', stage, waited_ms: 0 },
+    )[0]
+  const stats = gateStats([...Array(12).fill(ask('interview')), ...Array(12).fill(ask('slice'))])
+  assert.equal(stats.find((s) => s.kind === 'interview')?.rate, 1)
+  assert.deepEqual(gateProposals(stats, [], { before: 0, after: 0 }).map((p) => p.action + ':' + p.kind), ['auto-approve:slice'])
+})
+
 test('metrics from records', () => {
   const m = computeMetrics({
     since: 0,

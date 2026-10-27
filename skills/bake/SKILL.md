@@ -22,7 +22,7 @@ decision, the recommended option first with "(Recommended)" in its label. In an 
 AskUserQuestion does not exist: run `bake ask --question "<question>" --option "<label> (Recommended)"
 --option "<label>"` instead and end your turn. The answer comes back as the next message ("Answer to your
 question ..."); record it and continue from the gate. Before each gate run
-`bake gates check <kind> --text "<question>"` (kind: interview, triage, spec-review, slice, plan; add
+`bake gates check <kind> --text "<question>"` (kind: triage, spec-review, slice, plan; add
 `--boundary` for a spec gate that sets a new boundary or public contract). If it prints `auto`, take the recommended
 option, say so in one line, and continue. Otherwise ask. Pass the question with `--text "<question>"`;
 for a spec gate, bake keeps asking whenever the question sets a boundary or public contract. Write every answer into the spec or task file
@@ -78,7 +78,11 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 
 ### design-first
 
-1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
+1. If purpose, limits or success are unresolved: `bake stage interview`. Do not ask what the code,
+   an existing spec, or the project documents answer: write that answer into the brief and the spec
+   marked `[가정]`. Ask only what the person alone can answer (purpose, limits, success criteria), in
+   one gate. AskUserQuestion takes at most 4 questions per call: with more, ask them over several calls.
+   Interview answers always come from the person; there is no `bake gates check` for this gate.
 2. `bake stage spec`: run `bake spec new <slug> --task <task-id>` once per change; when research-first already made the
    folder, reuse it. It makes the spec folder with its `research/` and `tasks/` folders and prints its `id`,
    `spec` path, `research`, `tasks` and `brief` paths. In an unattended run `bake spec` is not available: use

@@ -85,11 +85,15 @@ export interface GateProposal {
   evidence: string
 }
 
+// Gate kinds that never become automatic, whatever the answers show (D29, D47).
+// Interview answers are the person's goal and constraints; a recommendation cannot stand in for them.
+export const NEVER_AUTO: readonly GateKind[] = ['interview']
+
 export const AUTO_MIN_SAMPLES = 10
 export const AUTO_MIN_RATE = 0.9
 
 // D29: propose auto-approval for gate kinds where the recommendation is almost always picked;
-// never for floor gates (a spec gate that sets a new boundary or public contract counts as floor).
+// never for floor gates or NEVER_AUTO kinds (a spec gate that sets a new boundary or public contract counts as floor).
 // Propose reverting an auto-approved kind when escaped defects rose after it was enabled.
 export function gateProposals(
   stats: GateStat[],
@@ -100,6 +104,7 @@ export function gateProposals(
   for (const s of stats) {
     if (s.kind === 'other') continue
     if (autoApproved.includes(s.kind)) continue
+    if (NEVER_AUTO.includes(s.kind)) continue
     if (s.floor > 0 && s.kind === 'spec-review') continue
     if (s.total >= AUTO_MIN_SAMPLES && s.rate >= AUTO_MIN_RATE) {
       out.push({ action: 'auto-approve', kind: s.kind, evidence: `${s.recommendedPicked}/${s.total} answers picked the recommended option` })
