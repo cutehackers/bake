@@ -47,6 +47,25 @@ test('parseVerdict reads 판정 lines with decoration', () => {
   assert.ok(!isReviewerAgent('reviewer'))
 })
 
+test('A-6: 수용 근거 k/n blocks ready unless every criterion has evidence', () => {
+  const ready = (evidence: string | null) => parseVerdict(`리뷰 끝.\n판정: Ready to merge\n민감 변경: 없음${evidence === null ? '' : `\n${evidence}`}`)?.ready
+  assert.equal(ready('수용 근거: 2/3'), false)
+  assert.equal(ready('수용 근거: 3/3'), true)
+  assert.equal(ready('수용 근거: 해당 없음'), true)
+  assert.equal(ready(null), true)
+  assert.equal(ready('수용 근거: 모름'), false)
+  assert.equal(ready('수용 근거: 4/3'), false)
+  assert.equal(ready('- `수용 근거: 2/3`'), false)
+  assert.equal(ready('* **수용 근거: 2/3**'), false)
+  assert.equal(ready('`수용 근거: 3/3`'), true)
+  assert.equal(ready('- `수용 근거: 해당 없음`'), true)
+  assert.equal(ready('* 수용 근거: 모름'), false)
+  // 해당 없음 or a full count never makes a Changes required verdict ready.
+  assert.equal(parseVerdict('판정: Changes required\n수용 근거: 3/3')?.ready, false)
+  assert.equal(parseVerdict('판정: Changes required\n수용 근거: 해당 없음')?.ready, false)
+  assert.deepEqual(parseVerdict('판정: Ready to merge\n민감 변경: 없음\n수용 근거: 2/3')?.lines, ['판정: Ready to merge', '민감 변경: 없음', '수용 근거: 2/3'])
+})
+
 const corr = (id: string, severity: Correction['severity'] = 'major', status: Correction['status'] = 'open'): Correction => ({
   id, created_at: '2026-10-21T00:00:00Z', project: 'p', stage: 'implement', target: 'implementer', source: 'human', severity, status, refs: [], produced: 'a', corrected_to: 'b', reason: 'c',
 })
@@ -104,6 +123,17 @@ test('gate records, stats, and D29 proposals honor the floor', () => {
   assert.equal(boundary[0].floor, true)
   assert.deepEqual(gateProposals(gateStats(Array(12).fill(boundary[0])), [], { before: 0, after: 0 }), [])
   assert.deepEqual(gateProposals([], ['slice'], { before: 0.1, after: 0.5 }).map((p) => p.action), ['revert'])
+})
+
+test('A-4: interview is never proposed for auto-approval; slice still is (D47)', () => {
+  const ask = (stage: 'interview' | 'slice') =>
+    gateRecords(
+      { questions: [{ question: 'Goal?', options: [{ label: 'A (Recommended)' }, { label: 'B' }] }], answers: { 'Goal?': 'A (Recommended)' } },
+      { at: 1, project: 'p', session_id: 's', stage, waited_ms: 0 },
+    )[0]
+  const stats = gateStats([...Array(12).fill(ask('interview')), ...Array(12).fill(ask('slice'))])
+  assert.equal(stats.find((s) => s.kind === 'interview')?.rate, 1)
+  assert.deepEqual(gateProposals(stats, [], { before: 0, after: 0 }).map((p) => p.action + ':' + p.kind), ['auto-approve:slice'])
 })
 
 test('metrics from records', () => {

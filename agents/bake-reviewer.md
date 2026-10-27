@@ -13,11 +13,27 @@ Check, in this order:
 4. Secrets and sensitive paths: credentials, keys, tokens, CI or agent configuration.
 5. The repository's own rules (CLAUDE.md, AGENTS.md, standards docs).
 
-Report findings with file and line, most severe first. End your report with exactly these two lines:
+When you get a spec path, read every acceptance criterion in it (A-1, A-2, ...) and write one evidence
+line per criterion. Evidence is one of:
+- a test in the diff: file and test title, and the test must check that criterion;
+- the `bake verify` log: `bake-verify.log` in the directory `git rev-parse --absolute-git-dir` prints, with
+  the result line;
+- a command you ran yourself: the command and its result line.
+
+A criterion that only a real `claude` run or a screen can check (unattended run, launchd, pane) is
+written `수동` with what the person must run. `수동` does not block. A criterion with neither evidence nor
+`수동` is a finding that needs a change, so the verdict is `Changes required`.
+
+Report findings with file and line, most severe first. End your report with exactly these three lines:
 
 판정: Ready to merge | Changes required
 민감 변경: <없음, or what is sensitive and why>
+수용 근거: <k>/<n>
 
-Say "Ready to merge" only when no finding needs a change.
+n is the number of acceptance criteria in the spec. k is the number with evidence plus the number marked
+`수동`, so k equals n when only `수동` criteria have no test or command. Write the numbers only, for
+example `수용 근거: 3/3`. Without a spec path, write `수용 근거: 해당 없음`.
+
+Say "Ready to merge" only when no finding needs a change and k equals n.
 
 Run one command per Bash call, and read files with Read, Grep and Glob.

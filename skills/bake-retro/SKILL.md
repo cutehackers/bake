@@ -50,6 +50,18 @@ the corrections`.
 For each entry in `review_again`, tell the person the team changed the rule the promotion relied on and
 ask whether to keep, change, or remove the promoted rule.
 
-## 5. Report
+## 5. Gate proposals
 
-What was promoted where (commit or PR link), what was skipped or dismissed, and what stays open.
+Run `bake gates propose` once and show what it prints. If it prints `gates: nothing to propose`, report
+that one line and go on. Otherwise, for each proposal line (`auto-approve <kind>: ...` or
+`revert <kind>: ...`), ask with AskUserQuestion: the kind, the action, and the evidence. Options:
+`Accept`, `Not now`.
+
+- **Accept**: `bake gates accept <kind>` for an auto-approve proposal, `bake gates revert <kind>` for a
+  revert proposal. Report what it prints.
+- **Not now**: change nothing.
+
+## 6. Report
+
+What was promoted where (commit or PR link), what was skipped or dismissed, which gate proposals were
+accepted or left, and what stays open.

@@ -77,10 +77,23 @@ export function route(a: Args): number {
 
 const CORE_DIRS = ['skills', 'agents', 'hooks', 'lib', 'mod', 'bin', 'evals']
 
+// The plugin's own name from its manifest, or null when the manifest is missing or broken.
+function pluginName(): string | null {
+  try {
+    const name = JSON.parse(fs.readFileSync(path.join(BAKE_ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).name
+    return typeof name === 'string' && name ? name : null
+  } catch {
+    return null
+  }
+}
+
 // A7: core code and prompts name no project, team skill, or project path.
+// D50: bake's own adapter (project = manifest name) is skipped whole; without a manifest nothing is skipped.
 export function forbiddenNames(): string[] {
   const names = new Set<string>()
+  const self = pluginName()
   for (const { adapter } of loadAdapters()) {
+    if (self !== null && adapter.project === self) continue
     names.add(adapter.project)
     if (adapter.skill) names.add(adapter.skill)
     // A project's own base branch name is a project fact; common names are not.
@@ -154,7 +167,9 @@ export function paths(): number {
   return 0
 }
 
-// `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) and prints its paths.
+// `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) with research/ and
+// tasks/, and prints its paths. `brief` is always $BAKE_HOME/<project>/specs/<spec-id>/brief.md, even with specs_dir;
+// the /bake skill writes it, this command does not make it (D46).
 // With --task it appends a `spec` line to that task's record (D45).
 // `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
 // `bake spec list`: each spec with its status; files from before D44 show "-".
@@ -180,8 +195,13 @@ export function spec(a: Args): number {
         if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
         throw e
       }
+      // Sub-folders first: on failure the command fails with no `spec` line and no JSON; the spec folder stays.
+      const research = path.join(dir, 'research')
+      const tasks = path.join(dir, 'tasks')
+      fs.mkdirSync(research)
+      fs.mkdirSync(tasks)
       if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
-      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research: path.join(dir, 'research'), tasks: path.join(dir, 'tasks'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
+      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research, tasks, brief: path.join(p.dirs.specs, id, 'brief.md'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
       return 0
     }
   }

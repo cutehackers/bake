@@ -88,3 +88,28 @@ checkout을 부르도록 `PATH` 앞에 이 checkout의 `bin/`을 두었다. 세�
 - A6 실행이 만든 arch lint 커밋은 #68 위에 쌓은 #69로 올렸는데, #69가 base `feat/jh/proposal-p2`로 merge되어 `sprint`에 닿지 않았다.
   사용자 지시로 `sprint`에 직접 cherry-pick해 push했다(`ac301041`, 트리는 merge된 #69와 같음). `tools/verify.sh`, `dart test`,
   `check_arch_lints.sh --all` 통과.
+
+## 발견11–17 개선 확인(2026-10-27)
+
+spec `docs/specs/2026-10-27-findings-11-15/`(A31–A43). 커밋 `56ea55e`–`a2b47bd`. node 테스트로 확인한 조건(A31–A37, A42 1–4,
+A43 1–5)은 `npm run check`에 들어 있다. 여기에는 실제 실행으로만 확인할 수 있는 것을 적는다.
+
+- **A40 실제 이어 쓰기(A-10)**: 실제 `claude -p`(Claude Code 2.1.311, node v26.10.0)로 scratch git 저장소와 scratch `BAKE_HOME`에서
+  돌렸다. 이 checkout은 `--plugin-dir`로 실었고, 세션 안의 `bake`가 이 checkout을 부르도록 `PATH` 앞에 이 checkout의 `bin/`을 두었다.
+  - 준비: `bake task new`, `bake spec new calc-ops --task <id>`. 출력 JSON의 `brief`는 scratch `BAKE_HOME` 아래였고 파일은 없었으며,
+    spec 폴더에 `research/`와 `tasks/`가 있었다(A31, A32를 실제 명령으로도 확인). `/bake` 스킬 순서대로 brief를 먼저 썼다.
+  - 세션 1: `bake task bind <id>` 뒤 `bake-specifier`를 dispatch했다. spec.md를 1초마다 보다가 9개 절 뼈대 중 3개 절(Problem,
+    Intent, Non-goals)이 채워지고 6개 절에 `<!-- bake: pending -->`이 남은 시점(31초)에 `claude` 프로세스를 죽였다.
+  - 세션 2: 새 `claude -p`에 `/bake:bake`와 넘김 노트(`bake task: <id>`, bind 지시, 한 일과 남은 일)만 주었다. 세션은 bind한 뒤
+    이어 쓰기 dispatch를 했고, specifier가 4절부터 채웠다. 끝난 뒤 미완 표시는 0개였고, 앞 3개 절(27줄)은 세션 1이 남긴 파일과
+    바이트 단위로 같았다(`cmp`). 작업 기록에는 세션 1과 세션 2의 `bound`가 차례로 붙었다.
+  - scratch 저장소의 `git status`는 비어 있었고, 사용자 `~/.bake`에는 scratch 프로젝트가 생기지 않았다.
+  - 확인하지 못한 것: 세션 2가 spec 폴더를 `bind`의 `spec:` 줄로 찾았는지, 넘김 노트와 `bake paths`로 찾았는지는 출력에 남지
+    않았다. 결과(같은 spec 폴더를 이어 씀)만 확인했다. 강제 종료가 Edit 도중에 걸리는 경우(spec 6장 위험1)는 만들지 못했다.
+- **A42 5(A-12 5)**: `~/.bake/adapters/bake.json`(project `bake`)이 있는 채로 이 저장소에서 `npm run check`가 exit 0이다.
+  `bake verify`가 각 커밋 HEAD에서 exit 0으로 기록했다(204 → 217개 테스트).
+- **A41(A-11)**: `grep -E "from 'node:" lib/gates.ts lib/review.ts`는 아무것도 찾지 않았다. `git diff --stat 408f882 -- lib/taskrecord.ts`는
+  비어 있다. `test/headless.spec.ts`는 바꾸지 않았고 통과한다. 새 adapter 필드는 없다.
+- **A43 6(A-13 6)**: 이 spec의 task 파일 8개 모두 `## ` 제목이 `id title goal files blockers acceptance checks done-when` 순서다
+  (`grep '^## '`로 한 번 확인).
+- **A38(A-8) 문서 검토**: 이 기록 뒤 reviewer가 `skills/bake/SKILL.md`, `skills/bake-retro/SKILL.md`, 에이전트 프롬프트를 본다.

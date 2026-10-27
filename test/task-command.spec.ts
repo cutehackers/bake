@@ -184,6 +184,28 @@ test('spec new --task: appends a spec line to the task; unknown task fails befor
   assert.equal(w.events(id).length, 2)
 })
 
+// A33 (spec A-3): a task with a spec line binds with a second line `spec: <spec-id>`; the first line and the
+// hook's binding stay the same.
+test('task bind: second line spec: <spec-id> after spec new --task; one line without it (A33)', () => {
+  const w = world()
+  const plain = idOf(w.bake('task', 'new', 'no spec').stdout)
+  const one = w.bake('task', 'bind', plain)
+  assert.equal(one.status, 0, one.stderr)
+  assert.equal(one.stdout, `task: ${plain}\n`)
+  const id = idOf(w.bake('task', 'new', 'with spec').stdout)
+  const s = JSON.parse(w.bake('spec', 'new', 'resume me', '--task', id).stdout)
+  const two = w.bake('task', 'bind', id)
+  assert.equal(two.status, 0, two.stderr)
+  assert.equal(two.stdout, `task: ${id}\nspec: ${s.id}\n`)
+  for (const [tid, r] of [
+    [plain, one],
+    [id, two],
+  ] as const) {
+    assert.equal(postInput({ command: `bake task bind ${tid}` }, { stdout: r.stdout })._task, tid)
+    assert.equal(postInput({ command: `bake task bind ${tid}` }, r.stdout)._task, tid)
+  }
+})
+
 test('task is refused in an unattended run (D38 list unchanged)', () => {
   const w = world()
   const r = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'task', 'new', 'x'], { cwd: w.repo, encoding: 'utf8', env: { ...process.env, BAKE_HOME: w.home, BAKE_HEADLESS: '1' } })

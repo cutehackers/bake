@@ -22,7 +22,7 @@ decision, the recommended option first with "(Recommended)" in its label. In an 
 AskUserQuestion does not exist: run `bake ask --question "<question>" --option "<label> (Recommended)"
 --option "<label>"` instead and end your turn. The answer comes back as the next message ("Answer to your
 question ..."); record it and continue from the gate. Before each gate run
-`bake gates check <kind> --text "<question>"` (kind: interview, triage, spec-review, slice, plan; add
+`bake gates check <kind> --text "<question>"` (kind: triage, spec-review, slice, plan; add
 `--boundary` for a spec gate that sets a new boundary or public contract). If it prints `auto`, take the recommended
 option, say so in one line, and continue. Otherwise ask. Pass the question with `--text "<question>"`;
 for a spec gate, bake keeps asking whenever the question sets a boundary or public contract. Write every answer into the spec or task file
@@ -78,12 +78,26 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 
 ### design-first
 
-1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
+1. If purpose, limits or success are unresolved: `bake stage interview`. Do not ask what the code,
+   an existing spec, or the project documents answer: write that answer into the brief and the spec
+   marked `[가정]`. Ask only what the person alone can answer (purpose, limits, success criteria), in
+   one gate. AskUserQuestion takes at most 4 questions per call: with more, ask them over several calls.
+   Interview answers always come from the person; there is no `bake gates check` for this gate.
 2. `bake stage spec`: run `bake spec new <slug> --task <task-id>` once per change; when research-first already made the
-   folder, reuse it. It makes the spec folder and prints its `id`,
-   `spec` path, `research` and `tasks` folders. In an unattended run `bake spec` is not available: use
+   folder, reuse it. It makes the spec folder with its `research/` and `tasks/` folders and prints its `id`,
+   `spec` path, `research`, `tasks` and `brief` paths. In an unattended run `bake spec` is not available: use
    the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip every `bake spec mark`.
-   Dispatch `bake-specifier` with the targets, the rules you read, the answers, and the spec path.
+   Before any dispatch, Write the brief at the `brief` path (always under `$BAKE_HOME`, even when the spec
+   folder is in the repository; unattended: `<spec_status>/<spec-id>/brief.md` from `bake paths`): the task
+   id, the targets, the rules you read as references, the person's answers in their words, and your
+   assumptions. Company documents as link and summary, secrets masked. You are the only writer of the brief.
+   Then look at the spec path:
+   - No `spec.md`: dispatch `bake-specifier` with the brief path and the spec path.
+   - `spec.md` with a `<!-- bake: pending -->` line left: resume dispatch, with the brief path, the spec
+     path, and "keep the finished sections; continue from the first pending section".
+   - `spec.md` with no `<!-- bake: pending -->` line: do not dispatch; go to step 3.
+   - `spec.md` but no brief (a spec from before briefs): ask the person again for the targets and answers,
+     Write the brief, then resume dispatch.
 3. `bake stage spec-review`: spec gate with the summary, what could be wrong, and each open decision.
    Rewrite the passages the answers change. When the person approves, run `bake spec mark <id> approved`.
 4. `bake stage slice`: dispatch `bake-tasker` with the spec path; it returns a breakdown and writes
@@ -92,7 +106,8 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 5. Plan gate as in direct, when it applies.
 6. `bake stage implement`: work in waves. A wave is every task whose blockers are done. Dispatch one
    `bake-implementer` per task in one message when the tasks write disjoint files, at most three at
-   once. You review and integrate; you do not implement a task yourself.
+   once. Put the task's goal in one line in each implementer dispatch (a task file without `goal`, from
+   before D51: leave the line out). You review and integrate; you do not implement a task yourself.
 7. Continue with section 5.
 
 ### research-first
@@ -116,11 +131,23 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    in the style of `git log --oneline -10`. `git status --short` must print nothing. Run `bake verify`
    again after the commit so the record matches HEAD.
 4. `bake stage review`: dispatch `bake-reviewer` on the committed HEAD with the base branch and the
-   spec path. Its report ends with `판정:` and `민감 변경:` lines; bake records them for HEAD. Fix
+   spec path. Its report ends with three lines, `판정:`, `민감 변경:` and `수용 근거:`; bake records them
+   for HEAD. `수용 근거: k/n` with k below n, or a line without numbers, is not ready even with
+   `판정: Ready to merge` (D49). Criteria the reviewer marks `수동` go to the person's remaining work. Fix
    findings, verify, commit, and send the fix commit to the same reviewer with SendMessage, at most three
    rounds. After three, stop and report: bake makes it a blocking inbox item.
 5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
-   quotes; do not write a body file). It checks the
+   quotes; do not write a body file). When this change has a spec folder and the spec lives in
+   `$BAKE_HOME` (user mode, no adapter `specs_dir`), the body carries a spec summary so reviewers see
+   the design without the spec file, in this order: the problem in one or two sentences; the Intent in
+   one or two sentences when the spec has an Intent section (older specs do not); the decisions
+   with their reasons, marking which the person decided and which are `[가정]`; each acceptance
+   criterion with its evidence from the reviewer's 수용 근거 (`수동` criteria go under what is left for
+   the person); one line for verification and one for review. Name the spec by its id only, never a
+   `$BAKE_HOME` or home absolute path. Company documents appear only as a link and a summary in your
+   own words (D44), and code only as references `path:line-range@sha` (D32). In project mode
+   (`specs_dir`) the spec file is in the pull request: give its path in the repository and keep the
+   summary short (D48). `bake handoff` checks the
    branch, the verification (D25), the review record, the push gate and the remote, then pushes and
    opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
    After the pull request opens, run `bake spec mark <id> implemented --branch <branch> --pr <url>` when
@@ -130,12 +157,19 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 
 ## Hand over to another session
 
-When the person moves the work to another session, write a brief whose first line is
+When the person moves the work to another session, write a handover note whose first line is
 `bake task: <task-id>`, followed by "Run `bake task bind <task-id>` first, then announce each stage with
 `bake stage <id>`." and what is done and what is next. After the handover, do not continue the work in
 this session. `/bake-floor` shows the task's stage and which session holds it.
 
+The receiving session runs `bake task bind <task-id>`. When it prints a second line `spec: <spec-id>`,
+the spec folder is `<specs>/<spec-id>/` (`specs` from `bake paths`) and the brief is
+`<spec_status>/<spec-id>/brief.md`. Read the brief and `spec.md` and continue from design-first step 2:
+sections without `<!-- bake: pending -->` stay as they are. When a session ended with no handover note and
+the person asks to continue the work, find the task with `bake task list` and bind it the same way.
+
 ## 6. Report
 
 The pull request URL, commits, spec path, commands with results, reviewer findings in prose, and what
-is left for the person.
+is left for the person. When the change has a spec folder, one line saying whether the pull request
+body includes the spec summary (D48).

@@ -56,6 +56,29 @@ test('bake spec new: one folder per spec, -2 when the id is taken; paths names b
   assert.notEqual(w.bake('spec', 'new').status, 0)
 })
 
+// A31: the folders `bake spec new` prints exist, in user mode and in specs_dir mode.
+test('bake spec new makes research/ and tasks/ (A31)', () => {
+  for (const w of [world(), world({ specs_dir: 'docs/specs' })]) {
+    const r = w.bake('spec', 'new', 'sub folders')
+    assert.equal(r.status, 0, r.stderr)
+    const a = JSON.parse(r.stdout)
+    assert.ok(fs.statSync(a.research).isDirectory())
+    assert.ok(fs.statSync(a.tasks).isDirectory())
+  }
+})
+
+// A32 (spec A-2): the brief path is always in $BAKE_HOME, even when specs_dir points into the repository; the
+// command prints the path and does not make the file.
+test('bake spec new prints brief in $BAKE_HOME and does not make it (A32)', () => {
+  for (const w of [world(), world({ specs_dir: 'docs/specs' })]) {
+    const r = w.bake('spec', 'new', 'brief path')
+    assert.equal(r.status, 0, r.stderr)
+    const a = JSON.parse(r.stdout)
+    assert.equal(a.brief, path.join(w.home, 'tool', 'specs', a.id, 'brief.md'))
+    assert.equal(fs.existsSync(a.brief), false)
+  }
+})
+
 test('bake spec mark appends status lines; list reads the last one, flat files as -', () => {
   const w = world()
   const { id, dir } = JSON.parse(w.bake('spec', 'new', 'one').stdout)

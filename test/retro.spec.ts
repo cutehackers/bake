@@ -144,6 +144,28 @@ test('gates: accept writes auto_approve and commits; floor kinds refused; check 
   assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'ask')
 })
 
+test('A-5: interview is never automatic; accept is refused without writing; revert succeeds (D47)', () => {
+  const c = clone()
+  const adapterFile = path.join(c.home, 'adapters', 'app.json')
+  const adapter = JSON.parse(fs.readFileSync(adapterFile, 'utf8'))
+  adapter.gates = { auto_approve: ['interview'] }
+  fs.writeFileSync(adapterFile, JSON.stringify(adapter, null, 2))
+  const check = c.run(['gates', 'check', 'interview'])
+  assert.equal(check.stdout.trim(), 'ask')
+  assert.equal(check.status, 1)
+  const enabledFile = path.join(c.home, 'app', 'gates-enabled.json')
+  const adapterBefore = fs.readFileSync(adapterFile, 'utf8')
+  const enabledBefore = fs.existsSync(enabledFile) ? fs.readFileSync(enabledFile, 'utf8') : null
+  const accept = c.run(['gates', 'accept', 'interview'])
+  assert.notEqual(accept.status, 0)
+  assert.match(accept.stderr, /D29/)
+  assert.equal(fs.readFileSync(adapterFile, 'utf8'), adapterBefore)
+  assert.equal(fs.existsSync(enabledFile) ? fs.readFileSync(enabledFile, 'utf8') : null, enabledBefore)
+  const revert = c.run(['gates', 'revert', 'interview'])
+  assert.equal(revert.status, 0, revert.stderr)
+  assert.deepEqual(JSON.parse(fs.readFileSync(adapterFile, 'utf8')).gates.auto_approve, [])
+})
+
 test('improve: a candidate naming a project is refused; accept commits; rollback reverts', () => {
   const c = clone()
   for (let i = 0; i < 3; i++) note(c, { slug: `impl ${i}`, stage: 'implement' })
@@ -173,4 +195,46 @@ test('A7: check-core fails when core names a project', () => {
   const r = c.run(['check-core'])
   assert.equal(r.status, 1)
   assert.match(r.stdout, /skills\/bake\/SKILL.md:\d+: names "app"/)
+})
+
+// D50: bake's own adapter (project = manifest name) is skipped by check-core.
+function selfAdapter(c: ReturnType<typeof clone>) {
+  fs.writeFileSync(
+    path.join(c.home, 'adapters', 'bake.json'),
+    JSON.stringify({ project: 'bake', skill: 'bake-note', match: { remote: 'git@github.com:cutehackers/bake.git' }, status: 'approved', stage_map: [], graph: { nodes: [{ id: 'intake', label: 'Intake' }], routes: [] }, git: { base: 'release-train', allowed_remotes: ['origin'], sensitive_paths: [] }, project_layer: { proposal_paths: [] } }, null, 2),
+  )
+}
+
+test('D50: check-core skips the adapter whose project is the manifest name', () => {
+  const c = clone()
+  fs.rmSync(path.join(c.home, 'adapters', 'app.json'))
+  selfAdapter(c)
+  const r = c.run(['check-core'])
+  assert.equal(r.status, 0, r.stdout)
+  assert.match(r.stdout, /check-core: ok \(0 names checked/)
+})
+
+test('D50: another adapter is still checked next to the self adapter', () => {
+  const c = clone()
+  selfAdapter(c)
+  fs.writeFileSync(path.join(c.home, 'adapters', 'app.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(c.home, 'adapters', 'app.json'), 'utf8')), skill: 'ship' }, null, 2))
+  fs.appendFileSync(path.join(c.bake, 'skills', 'bake', 'SKILL.md'), '\nThen run ship.\n')
+  const r = c.run(['check-core'])
+  assert.equal(r.status, 1)
+  assert.match(r.stdout, /names "ship"/)
+  assert.doesNotMatch(r.stdout, /names "bake"/)
+})
+
+test('D50: without a readable manifest the self adapter is not skipped', () => {
+  for (const broken of [null, '{ not json']) {
+    const c = clone()
+    fs.rmSync(path.join(c.home, 'adapters', 'app.json'))
+    selfAdapter(c)
+    const manifest = path.join(c.bake, '.claude-plugin', 'plugin.json')
+    if (broken === null) fs.rmSync(manifest)
+    else fs.writeFileSync(manifest, broken)
+    const r = c.run(['check-core'])
+    assert.equal(r.status, 1)
+    assert.match(r.stdout, /names "bake"/)
+  }
 })
