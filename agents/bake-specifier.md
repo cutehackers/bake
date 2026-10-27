@@ -10,14 +10,17 @@ The dispatch gives two paths: the brief (task id, targets, rule references, the 
 assumptions) and the spec. Read the brief first, then only what it names: the targets, the rule sections,
 and any research file. Never write the brief. The spec has these sections:
 
-1. Problem and intent
-2. Non-goals
-3. Design (the boundary or contract, with the files and symbols it touches)
-4. Decisions (each with the reason; mark what the person decided and what you assumed)
-5. Failure and boundary behavior (one row per situation)
-6. What could be wrong (facts you could not check)
-7. Acceptance criteria (A-1, A-2, ... each testable)
-8. Open decisions (questions for the spec gate, each with a recommended answer)
+1. Problem (what is wrong now, with evidence: references and how you checked)
+2. Intent (what the person wants to be true after the change, and why. Do not restate the problem or the design. Take it from the person's words in the brief; mark anything you inferred `[가정]`)
+3. Non-goals
+4. Design (the boundary or contract, with the files and symbols it touches)
+5. Decisions (each with the reason; mark what the person decided and what you assumed)
+6. Failure and boundary behavior (one row per situation)
+7. What could be wrong (facts you could not check)
+8. Acceptance criteria (A-1, A-2, ... each testable)
+9. Open decisions (questions for the spec gate, each with a recommended answer)
+
+Use these section names exactly as written, in this order.
 
 Save as you go, so a session that ends keeps the finished sections:
 

@@ -214,12 +214,45 @@ bake는 `log`, `archive`, `decision`을 지우지 않는다. 지울 수 있는 �
 | `retro-remind.json` | derived | `retro.remind` | 덮어씀 | 없음 | `metrics` | 예 |
 | `gates-enabled.json` | decision | `bake gates accept` | 영구 | 없음 | `metrics` | 아니오 |
 | `collector.json`, `monitor.json` | derived | failure collector, monitor | 덮어씀 | 없음 | `metrics` | 조건부(§9) |
-| `specs/<spec-id>/spec.md`, `tasks/` | work, decision(승인 뒤) | `/bake`(`bake-specifier`, `bake-tasker`) | 영구 | 없음 | `refs` | 아니오 |
+| `specs/<spec-id>/spec.md`, `tasks/`(형식: §4.4.2) | work, decision(승인 뒤) | `/bake`(`bake-specifier`, `bake-tasker`) | 영구 | 없음 | `refs` | 아니오 |
 | `specs/<spec-id>/research/` | work | `/bake` research 단계 | 영구 | 없음 | `refs` | 예(다시 조사) |
 | `specs/<spec-id>/brief.md` | work | `/bake` 스킬 | 영구 | 없음 | `refs` | 아니오 |
 | `specs/<spec-id>/status.jsonl` | log, decision | `bake spec mark`(덧붙이기만) | 영구 | 없음 | `refs` | 아니오 |
 | `holdout/` | decision | 사람 | 영구 | 없음 | `refs` | 아니오 |
 | `improve/` | work, decision(`releases.jsonl`) | `bake improve` | 영구 | 없음 | `refs` | 아니오 |
+
+### 4.4.2 Spec and task file format (spec과 task 파일 형식)
+
+`specs/<spec-id>/spec.md`와 `tasks/<n>-<slug>.md`의 형식이다(D51). 순서가 형식이다. 에이전트 프롬프트
+(`agents/bake-specifier.md`, `agents/bake-tasker.md`)는 이 목록을 글자까지 같게 옮겨 적고, `test/file-format.spec.ts`가
+둘이 같은지 본다. 이 형식보다 먼저 쓴 spec(Intent 절 없음)과 task 파일(`goal` 없음)은 옮기지 않고 그대로 읽는다.
+
+spec 절(각 절은 `## <n>. <name>` 제목):
+
+| 절 이름 | 써야 할 것 |
+|---|---|
+| Problem | 지금 무엇이 잘못됐는지와 그 근거(참조, 확인 방법) |
+| Intent | 변경 뒤 사람이 참이길 바라는 것과 그 이유. 문제를 다시 쓰지 않고 설계도 쓰지 않는다. 사람의 말이 있으면 그 말에서 가져오고, 추정이면 `[가정]`을 붙인다 |
+| Non-goals | 하지 않을 일 |
+| Design | 경계나 계약, 건드리는 파일과 symbol |
+| Decisions | 결정마다 이유. 사람이 정한 것과 가정을 구분한다 |
+| Failure and boundary behavior | 상황마다 한 행 |
+| What could be wrong | 확인하지 못한 사실 |
+| Acceptance criteria | A-1, A-2, ... 각각 테스트할 수 있게 |
+| Open decisions | spec gate에 낼 질문, 각각 추천 답과 함께 |
+
+task 항목(항목 이름은 task 파일이 한국어여도 영어로 쓴다):
+
+| 항목 이름 | 써야 할 것 |
+|---|---|
+| `id` | task 번호 |
+| `title` | 한 줄 제목 |
+| `goal` | 한두 문장. task가 끝나면 무엇이 가능해지는지와, spec Intent의 어느 부분에 닿는지. 하는 일의 목록이 아니다 |
+| `files` | 쓰는 파일 |
+| `blockers` | 먼저 끝나야 하는 task id |
+| `acceptance` | 다루는 수용 조건 |
+| `checks` | focused check 명령 |
+| `done-when` | 끝났는지 볼 체크 상자 |
 
 ### 4.5 Generic core and adapters
 
@@ -453,6 +486,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D48 | PR 본문의 spec 요약 | spec 폴더가 있는 변경이면 `/bake`는 `bake handoff --body` 본문에 spec 요약을 넣는다. spec 요약은 사람이나 에이전트가 직접 쓴 요약이고, 순서는 문제(한두 문장), 결정과 이유(사람이 정한 것과 `[가정]`을 구분), 수용 조건과 각 조건의 수용 근거(D49의 리뷰 결과, `수동` 조건은 사람에게 남은 일로), 검증 결과 한 줄, 리뷰 결과 한 줄이다. user 모드(spec이 `$BAKE_HOME`에만 있음)에서는 spec id만 쓰고 `$BAKE_HOME`이나 홈의 절대 경로를 쓰지 않는다. project 모드(adapter `specs_dir`)에서는 spec 파일이 PR 안에 있으므로 저장소 안의 경로를 적고 요약을 줄여도 된다. 회사 문서는 링크와 직접 쓴 요약만(D44), 코드는 참조만(D32) 둔다. handoff는 지금처럼 본문을 `sanitize`하고 비밀값 패턴이면 PR을 열지 않는다. §6 보고에 spec 요약을 넣었는지 한 줄 적는다. 코드와 handoff 검사는 바꾸지 않는다. adapter gate의 추천 spec 위치를 project로 바꾸는 안은 거부했다 [결정 2026-10-27: spec gate 질문1] | user 모드에서는 PR 리뷰어가 spec 파일을 볼 수 없어 설계 이유를 알 수 없었다. 추천 위치를 project로 바꾸면 팀 저장소에 파일을 더하는 쪽이 기본이 되고, 팀 합의가 먼저라는 기존 규칙과 어긋난다. 본문 요약은 코드 변경 없이 리뷰어에게 이유를 보인다. 절대 경로는 리뷰어에게 쓸모가 없고 사람의 홈 경로를 드러낸다 |
 | D49 | 수용 근거 | spec 경로를 받은 `bake-reviewer`는 spec의 수용 조건을 모두 읽고 조건마다 수용 근거를 적는다. 수용 근거는 diff 안의 테스트(파일과 테스트 제목), `bake verify` 로그(`git rev-parse --absolute-git-dir`의 `bake-verify.log`), 리뷰어가 직접 돌린 명령과 결과 줄 중 하나다. 근거 없는 조건이 하나라도 있으면 판정은 `Changes required`다. 실제 `claude`나 화면으로만 확인할 조건은 `수동`으로 적고 막지 않으며, PR 본문과 §6 보고의 "사람에게 남은 일"에 넣는다. 보고 끝에 셋째 줄 `수용 근거: <k>/<n>`을 쓴다. n은 수용 조건 수, k는 근거가 있는 조건과 `수동` 조건을 더한 수다. spec이 없으면 `수용 근거: 해당 없음`이다. `parseVerdict`(`lib/review.ts`)는 이 줄을 `판정:` 줄처럼 장식 문자를 떼고 읽는다. k와 n이 같으면 결과가 지금과 같고, k가 n과 다르거나 숫자 형식이 아니면(`수용 근거: 모름`) `ready`는 false다. 줄이 없거나 `해당 없음`이면 지금과 같다. 새 adapter 필드는 두지 않는다. 앱 실행 확인 명령을 adapter 필드로 두는 안은 거부했다 [결정 2026-10-27: spec gate 질문4, 질문5, 질문7] | `bake verify`는 명령 하나를 돌릴 뿐 spec의 수용 조건과 근거를 잇는 곳이 없었고, 리뷰어는 diff만 읽었다. 근거 없는 조건은 리뷰 단계에서 찾을 수 있고, `ready`가 false면 handoff가 Ready 기록이 없다며 PR을 열지 않는다. 실제 실행으로만 확인할 조건까지 막으면 PR이 열리지 않는다. 줄이 없을 때 지금과 같아야 spec 없는 직행 경로(A13)와 기존 리뷰 기록이 그대로 동작한다. 숫자를 꾸미면 코드는 알아채지 못하고, 근거가 정직한지는 리뷰어의 Test honesty 검사에 기댄다 |
 | D50 | core 검사와 자기 adapter | `forbiddenNames()`(`bake check-core`, retro 검증, improve 후보 검사가 쓴다)는 `project`가 `BAKE_ROOT/.claude-plugin/plugin.json`의 `name`과 같은 adapter(자기 adapter)를 통째로 건너뛴다. 그 adapter의 `project`, `skill`, `git.base`, `match.remote`에서 나온 이름을 넣지 않는다. 다른 adapter는 지금처럼 금지 이름을 만든다. manifest가 없거나 깨져 `name`을 읽지 못하면 아무 adapter도 건너뛰지 않는다. 프로젝트 경로 규칙과 검사할 core 폴더는 바뀌지 않는다. adapter 파일은 고치지 않는다(D43) [결정 2026-10-27: spec gate] | 이 저장소에서 `/bake`를 돌리려고 `$BAKE_HOME/adapters/bake.json`을 승인하면 core 전체의 "bake"와 배포 remote가 걸려 `bake check-core`가 358건을 출력하고 `npm run check`가 exit 1이라 D36 커밋을 만들 수 없었다 [확인 `node bin/bake.ts check-core`, 2026-10-27]. 고친 뒤 같은 adapter가 있는 채로 `check-core: ok`다 [확인 `node bin/bake.ts check-core`, 2026-10-27]. core는 원래 자기 이름(명령 `bake`, 플러그인 id, 배포 remote, D42)을 쓰므로 자기 adapter의 값은 프로젝트 사실이 아니다. 이름은 Claude Code가 읽는 plugin manifest에서 읽는다(`doctor`도 같은 파일을 읽는다). 이름을 모를 때 검사를 약하게 하지 않는다 |
+| D51 | spec과 task 파일 형식 | spec 절과 task 항목의 정의는 §4.4.2 하나다. spec은 Problem 바로 뒤 둘째 절에 Intent를 따로 둔다. task는 `title` 바로 뒤에 `goal`을 둔다. `agents/bake-specifier.md`와 `agents/bake-tasker.md`는 그 목록을 글자까지 같게 번호 목록으로 옮겨 적고, `test/file-format.spec.ts`가 SPEC 표와 프롬프트 목록이 같은지 본다. `/bake`는 design-first의 implementer dispatch마다 task의 `goal` 한 줄을 넣는다. 이 형식보다 먼저 쓴 spec과 task 파일은 옮기지 않는다. 작업 기록(`lib/taskrecord.ts`)에는 goal을 더하지 않는다 [결정 2026-10-27: 사람] (Intent 절, goal 항목, SPEC에 정의) [가정] (위치, 문구, 테스트 방식) | "Problem and intent"를 한 절로 두면 의도를 빼도 형식이 성립하고, task에 목표가 없으면 implementer와 리뷰어가 왜 그 일을 하는지 모른다. 다른 프로젝트에서 도는 에이전트는 bake SPEC을 읽을 수 없어 프롬프트에 목록이 있어야 하고, 정의가 두 곳이면 어긋나므로 테스트로 묶는다. 이미 승인된 옛 문서를 다시 쓰면 승인 뒤 내용이 바뀐다 |
 
 D17은 D6에 합쳤다.
 
@@ -755,6 +789,16 @@ core 검사와 자기 adapter(D50):
   3. manifest를 읽을 수 없으면(없거나 깨짐) 자기 adapter의 이름도 금지된다(core에 그 이름이 있으면 exit 1).
   4. 기존 A7 테스트가 그대로 통과한다.
   5. 이 저장소에서 `$BAKE_HOME/adapters/bake.json`이 있는 채로 `npm run check`가 exit 0이다(실제 실행, 결과를 `docs/acceptance.md`에 기록).
+
+spec과 task 파일 형식(D51):
+
+- A43. node 테스트 `test/file-format.spec.ts`:
+  1. §4.4.2의 spec 절 배열이 `Problem, Intent, Non-goals, Design, Decisions, Failure and boundary behavior, What could be wrong, Acceptance criteria, Open decisions` 9개이고, `agents/bake-specifier.md`의 번호 목록에서 읽은 절 이름 배열과 길이, 순서, 글자가 같다.
+  2. §4.4.2의 task 항목 배열이 `id, title, goal, files, blockers, acceptance, checks, done-when` 8개이고, `agents/bake-tasker.md`의 번호 목록에서 읽은 항목 이름 배열과 같다.
+  3. 한쪽 목록에서 `Intent`나 `goal`을 지운 fixture 문자열로 비교 함수를 부르면 실패를 돌려준다.
+  4. §4.4.2가 없는 SPEC 문자열이면 비교 함수가 "SPEC §4.4.2 not found"로 실패한다.
+  5. `skills/bake/SKILL.md`의 design-first implementer dispatch 문단에 `goal`이 있다.
+  6. 이 형식보다 먼저 쓴 spec과 task 파일은 바뀌지 않고, `lib/taskrecord.ts`는 바뀌지 않는다(구현 커밋의 `git diff --stat`으로 확인).
 
 ## 11. Done when (첫 이정표, 달성)
 

@@ -106,7 +106,8 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 5. Plan gate as in direct, when it applies.
 6. `bake stage implement`: work in waves. A wave is every task whose blockers are done. Dispatch one
    `bake-implementer` per task in one message when the tasks write disjoint files, at most three at
-   once. You review and integrate; you do not implement a task yourself.
+   once. Put the task's goal in one line in each implementer dispatch (a task file without `goal`, from
+   before D51: leave the line out). You review and integrate; you do not implement a task yourself.
 7. Continue with section 5.
 
 ### research-first
@@ -138,7 +139,8 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
    quotes; do not write a body file). When this change has a spec folder and the spec lives in
    `$BAKE_HOME` (user mode, no adapter `specs_dir`), the body carries a spec summary so reviewers see
-   the design without the spec file, in this order: the problem in one or two sentences; the decisions
+   the design without the spec file, in this order: the problem in one or two sentences; the Intent in
+   one or two sentences when the spec has an Intent section (older specs do not); the decisions
    with their reasons, marking which the person decided and which are `[가정]`; each acceptance
    criterion with its evidence from the reviewer's 수용 근거 (`수동` criteria go under what is left for
    the person); one line for verification and one for review. Name the spec by its id only, never a
