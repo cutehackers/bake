@@ -81,9 +81,19 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 1. If purpose, limits or success are unresolved: `bake stage interview` and ask them as one gate.
 2. `bake stage spec`: run `bake spec new <slug> --task <task-id>` once per change; when research-first already made the
    folder, reuse it. It makes the spec folder with its `research/` and `tasks/` folders and prints its `id`,
-   `spec` path, `research` and `tasks` paths. In an unattended run `bake spec` is not available: use
+   `spec` path, `research`, `tasks` and `brief` paths. In an unattended run `bake spec` is not available: use
    the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip every `bake spec mark`.
-   Dispatch `bake-specifier` with the targets, the rules you read, the answers, and the spec path.
+   Before any dispatch, Write the brief at the `brief` path (always under `$BAKE_HOME`, even when the spec
+   folder is in the repository; unattended: `<spec_status>/<spec-id>/brief.md` from `bake paths`): the task
+   id, the targets, the rules you read as references, the person's answers in their words, and your
+   assumptions. Company documents as link and summary, secrets masked. You are the only writer of the brief.
+   Then look at the spec path:
+   - No `spec.md`: dispatch `bake-specifier` with the brief path and the spec path.
+   - `spec.md` with a `<!-- bake: pending -->` line left: resume dispatch, with the brief path, the spec
+     path, and "keep the finished sections; continue from the first pending section".
+   - `spec.md` with no `<!-- bake: pending -->` line: do not dispatch; go to step 3.
+   - `spec.md` but no brief (a spec from before briefs): ask the person again for the targets and answers,
+     Write the brief, then resume dispatch.
 3. `bake stage spec-review`: spec gate with the summary, what could be wrong, and each open decision.
    Rewrite the passages the answers change. When the person approves, run `bake spec mark <id> approved`.
 4. `bake stage slice`: dispatch `bake-tasker` with the spec path; it returns a breakdown and writes
@@ -130,10 +140,16 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 
 ## Hand over to another session
 
-When the person moves the work to another session, write a brief whose first line is
+When the person moves the work to another session, write a handover note whose first line is
 `bake task: <task-id>`, followed by "Run `bake task bind <task-id>` first, then announce each stage with
 `bake stage <id>`." and what is done and what is next. After the handover, do not continue the work in
 this session. `/bake-floor` shows the task's stage and which session holds it.
+
+The receiving session runs `bake task bind <task-id>`. When it prints a second line `spec: <spec-id>`,
+the spec folder is `<specs>/<spec-id>/` (`specs` from `bake paths`) and the brief is
+`<spec_status>/<spec-id>/brief.md`. Read the brief and `spec.md` and continue from design-first step 2:
+sections without `<!-- bake: pending -->` stay as they are. When a session ended with no handover note and
+the person asks to continue the work, find the task with `bake task list` and bind it the same way.
 
 ## 6. Report
 

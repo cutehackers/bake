@@ -61,6 +61,8 @@ function bind(a: Args): number {
   const p = resolveProject(process.cwd())
   const v = openTask(p.key, a._[1] ?? '', 'bake task bind')
   out(`task: ${v.id}`)
+  // Second line only: the first line stays the binding lib/stage.ts reads (D46).
+  if (v.specId) out(`spec: ${v.specId}`)
   return 0
 }
 

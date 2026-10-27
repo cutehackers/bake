@@ -168,7 +168,8 @@ export function paths(): number {
 }
 
 // `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) with research/ and
-// tasks/, and prints its paths.
+// tasks/, and prints its paths. `brief` is always $BAKE_HOME/<project>/specs/<spec-id>/brief.md, even with specs_dir;
+// the /bake skill writes it, this command does not make it (D46).
 // With --task it appends a `spec` line to that task's record (D45).
 // `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
 // `bake spec list`: each spec with its status; files from before D44 show "-".
@@ -200,7 +201,7 @@ export function spec(a: Args): number {
       fs.mkdirSync(research)
       fs.mkdirSync(tasks)
       if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
-      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research, tasks, status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
+      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research, tasks, brief: path.join(p.dirs.specs, id, 'brief.md'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
       return 0
     }
   }
