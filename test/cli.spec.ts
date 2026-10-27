@@ -357,6 +357,27 @@ test('handoff: verified, reviewed, clean -> pushes; gh failure leaves the branch
   assert.match(w.bake(['handoff'], extra).stdout, /refusing to hand off from main/)
 })
 
+test('A47 (D52): a branch with an open PR is pushed and keeps its PR; gh pr create is not called', () => {
+  const w = world()
+  const { bare, extra } = withRemote(w)
+  w.g('switch', '-q', '-c', 'bake/followup')
+  fs.writeFileSync(path.join(w.repo, 'c.txt'), 'c\n')
+  w.g('add', '.')
+  w.g('commit', '-qm', 'fix: ci')
+  w.bake(['verify'], extra)
+  reviewReady(w, extra)
+  const bin = path.join(w.dir, 'ghopen')
+  fs.mkdirSync(bin)
+  const created = path.join(w.dir, 'created')
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "pr view" ] && echo '{"state":"OPEN","url":"https://github.com/acme/tool/pull/7"}' && exit 0\n[ "$1 $2" = "pr create" ] && touch ${created}\nexit 1\n`)
+  fs.chmodSync(path.join(bin, 'gh'), 0o755)
+  const h = w.bake(['handoff'], { ...extra, PATH: `${bin}:${process.env.PATH}` })
+  assert.equal(h.status, 0, h.stdout + h.stderr)
+  assert.match(h.stdout, /https:\/\/github\.com\/acme\/tool\/pull\/7/)
+  assert.equal(fs.existsSync(created), false)
+  assert.equal(spawnSync('git', ['--git-dir', bare, 'branch', '--list', 'bake/followup'], { encoding: 'utf8' }).stdout.trim(), 'bake/followup')
+})
+
 test('§8: a merged PR -> worktree disposed, task, request, items and answers archived; unmerged left alone', async () => {
   const w = world()
   const id = queued(w, w.bake(['add', 'merge me']).stdout)

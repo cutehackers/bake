@@ -1,7 +1,7 @@
 // Event -> stage rules (SPEC D15, D18). The only place that turns tool events into stage ids.
 // Pure: the hooks and the mod both import it.
 
-import type { Adapter, BakeEvent, StageRule, StageState } from './types.ts'
+import type { Adapter, BakeEvent, Graph, Rework, StageId, StageRule, StageState } from './types.ts'
 import { commandParts } from './headless.ts'
 
 // A typed slash command and a model-invoked Skill call for the same entry within this window count once.
@@ -86,10 +86,29 @@ export function findRule(
   return null
 }
 
-// "$1" in a rule's route takes the first capture group of its match.
-function routeOf(rule: StageRule, m: RegExpExecArray | string[]): string | undefined {
-  if (!rule.route) return undefined
-  return rule.route.replace(/\$(\d)/g, (_, d: string) => m[Number(d)] ?? '')
+// "$1" in a rule's route or blocked takes the first capture group of its match.
+function fill(template: string | undefined, m: RegExpExecArray | string[]): string | undefined {
+  if (!template) return undefined
+  return template.replace(/\$(\d)/g, (_, d: string) => m[Number(d)] ?? '')
+}
+
+// D52: a move to an earlier stage in graph order is a rework, counted per move; reaching the stage it came
+// back from again ends it. After a route change the move back is the new route's, not a rework.
+function moveBack(graph: Graph, state: StageState, from: StageId | null, to: StageId): { rework: Rework | null; rounds: Record<string, number>; uncertain: boolean } {
+  const at = (id: StageId) => graph.nodes.findIndex((n) => n.id === id)
+  const rounds = state.rounds ?? {}
+  const cur = state.rework ?? null
+  const a = from ? at(from) : -1
+  const b = at(to)
+  if (from && a >= 0 && b >= 0 && b < a) {
+    if (cur?.kind === 'route' && cur.from === from) return { rework: cur, rounds, uncertain: false }
+    const key = `${from}>${to}`
+    const round = (rounds[key] ?? 0) + 1
+    const edge = graph.rework?.find((e) => e.from === from && e.to === to)
+    const rework: Rework = { kind: 'rework', from, round, ...(edge?.max ? { max: edge.max } : {}) }
+    return { rework, rounds: { ...rounds, [key]: round }, uncertain: Boolean(graph.rework && !edge) }
+  }
+  return { rework: cur && b >= at(cur.from) ? null : cur, rounds, uncertain: false }
 }
 
 function sameState(a: StageState, b: StageState): boolean {
@@ -99,6 +118,9 @@ function sameState(a: StageState, b: StageState): boolean {
     a.waiting === b.waiting &&
     a.uncertain === b.uncertain &&
     a.actor === b.actor &&
+    (a.blocked ?? null) === (b.blocked ?? null) &&
+    JSON.stringify(a.rework ?? null) === JSON.stringify(b.rework ?? null) &&
+    JSON.stringify(a.rounds ?? {}) === JSON.stringify(b.rounds ?? {}) &&
     a.done.length === b.done.length &&
     a.done.every((d, i) => d === b.done[i])
   )
@@ -108,6 +130,9 @@ function sameState(a: StageState, b: StageState): boolean {
 // call, so a failed push or a URL from another command (gh pr view) is not an opening.
 const PR_COMMAND = /(?:^|[\s;&|(])(?:gh\s+pr\s+create|(?:\S*\/)?bake(?:\.ts)?\s+handoff)(?:\s|$)/
 const PR_URL = /https?:\/\/[^\s"'\\]+\/pull\/\d+/
+// `bake handoff` prints `handoff stopped: <reason>` when a check stops it (D52).
+const HANDOFF_COMMAND = /(?:^|[\s;&|(])(?:\S*\/)?bake(?:\.ts)?\s+handoff(?:\s|$)/
+const HANDOFF_STOPPED = /handoff stopped: ([^\n\r"\\]+)/
 
 // `bake task new|bind|unbind` prints `task: <id>` or `task: none` as its first line (D45). Only a command part
 // that is itself `bake task ...` counts, so quoted text inside another command never binds. The result is read,
@@ -126,6 +151,10 @@ export function postInput(input: Record<string, unknown>, response: unknown): Re
   if (PR_COMMAND.test(command)) {
     const url = PR_URL.exec(responseText(response))?.[0]
     if (url) out = { ...out, _pr_opened: url }
+  }
+  if (HANDOFF_COMMAND.test(command)) {
+    const why = HANDOFF_STOPPED.exec(responseText(response))?.[1]?.trim()
+    if (why) out = { ...out, _handoff_stopped: why }
   }
   if (command && commandParts(command).some((p) => TASK_COMMAND.test(p))) {
     // The first task line: the bake task command prints it first, and later output of a chained command
@@ -174,24 +203,37 @@ function detectOne(adapter: Adapter, state: StageState, ev: BakeEvent, now: numb
     if (recent && state.stage === (rule.stage ?? 'intake')) {
       return { state, changed: false, rule }
     }
-    next = { ...next, stage: null, route: null, done: [], waiting: false, uncertain: false, actor: null, entered_at: now }
+    next = { ...next, stage: null, route: null, done: [], waiting: false, uncertain: false, actor: null, entered_at: now, rework: null, rounds: {}, blocked: null }
   }
 
   if (rule.stage && rule.stage !== next.stage) {
+    const moved = moveBack(adapter.graph, next, next.stage, rule.stage)
     if (next.stage && !next.done.includes(next.stage)) next.done.push(next.stage)
     for (const ps of rule.passes ?? []) if (ps !== rule.stage && !next.done.includes(ps)) next.done.push(ps)
     next.stage = rule.stage
     next.waiting = false
-    next.uncertain = false
+    next.uncertain = moved.uncertain
     next.actor = rule.actor ?? null
+    next.rework = moved.rework
+    next.rounds = moved.rounds
+    next.blocked = null
   } else if (rule.actor !== undefined) {
     next.actor = rule.actor
   }
 
-  const route = routeOf(rule, m)
-  if (route && (rule.force_route || next.route === null)) next.route = route
+  const route = fill(rule.route, m)
+  if (route && route !== next.route && (rule.force_route || next.route === null)) {
+    // A route changed while a stage runs: the move back that follows is the new route's (D52).
+    if (next.route !== null && next.stage) next.rework = { kind: 'route', from: next.stage, round: 0, route: next.route }
+    next.route = route
+  }
   if (rule.wait === 'start') next.waiting = true
-  if (rule.wait === 'end') next.waiting = false
+  if (rule.wait === 'end') {
+    next.waiting = false
+    next.blocked = null
+  }
+  const blocked = fill(rule.blocked, m)
+  if (blocked) next.blocked = blocked
   if (rule.uncertain) next.uncertain = true
 
   if (sameState(state, next) && !rule.reset) return { state, changed: false, rule }

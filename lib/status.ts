@@ -1,7 +1,7 @@
 // Task status (SPEC §8.1). The table's row order is the rule: the first matching row decides.
 // Pure: `bake tick` gathers the inputs and acts on the returned action.
 
-import type { StageId } from './types.ts'
+import type { Rework, StageId } from './types.ts'
 
 export type TaskStatus =
   | 'merged'
@@ -43,6 +43,10 @@ export type TaskEvent =
       waiting: boolean
       uncertain: boolean
       actor: string | null
+      // D52; absent on lines written before it.
+      rework?: Rework | null
+      rounds?: Record<string, number>
+      blocked?: string | null
     }
   | { type: 'spec'; at: number; spec_id: string }
   | { type: 'ended'; at: number; reason: 'pr' | 'abandoned'; branch?: string; pr?: string }

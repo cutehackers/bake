@@ -862,6 +862,21 @@ export function handoff(a: Args): number {
   }
   const leaked = findSecrets(title + '\n' + body)
   if (leaked.length) return block('push-gate', `the PR title or body matches a secret pattern (${leaked.join(', ')})`, 'The branch is pushed; write the PR by hand.')
+  // D52: a fix after the PR opened (CI, review comments) goes to the PR the branch already has.
+  const existing = run('gh', ['pr', 'view', branch, '--json', 'state,url'], { cwd, env, timeoutMs: 60_000 })
+  if (existing.code === 0) {
+    try {
+      const v = JSON.parse(existing.stdout) as { state?: string; url?: string }
+      if (v.state?.toUpperCase() === 'OPEN' && v.url) {
+        if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url: v.url })
+        out(`pushed ${branch} to its open pull request`)
+        out(v.url)
+        return 0
+      }
+    } catch {
+      // not JSON: open a new one as before
+    }
+  }
   const prArgs = ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body]
   let pr = run('gh', prArgs, { cwd, env, timeoutMs: 120_000 })
   if (pr.code !== 0) pr = run('gh', prArgs, { cwd, env, timeoutMs: 120_000 })

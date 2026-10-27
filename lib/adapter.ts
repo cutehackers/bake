@@ -96,6 +96,14 @@ export function validateAdapter(value: unknown): ValidationError[] {
       if (typeof n.label !== 'string') errs.push({ path: `graph.nodes[${i}].label`, message: 'label must be a string' })
     })
     if (!Array.isArray(a.graph.routes)) errs.push({ path: 'graph.routes', message: 'graph.routes must be an array' })
+    if (a.graph.rework !== undefined) {
+      if (!Array.isArray(a.graph.rework)) errs.push({ path: 'graph.rework', message: 'graph.rework must be an array' })
+      else
+        a.graph.rework.forEach((e, i) => {
+          if (!isStageId(e?.from) || !isStageId(e?.to)) errs.push({ path: `graph.rework[${i}]`, message: 'from and to must be stage ids' })
+          if (e?.max !== undefined && !(Number.isInteger(e.max) && e.max > 0)) errs.push({ path: `graph.rework[${i}].max`, message: 'max must be a positive integer' })
+        })
+    }
   }
   if (a.verify !== undefined) {
     if (typeof a.verify.command !== 'string') errs.push({ path: 'verify.command', message: 'must be a string' })
@@ -182,6 +190,15 @@ export const BAKE_GRAPH: Graph = {
     { id: 'review', label: 'Code review' },
     { id: 'handoff', label: 'Handoff' },
   ],
+  // D52: the moves back /bake expects. Review rework stops after three rounds (§8).
+  rework: [
+    { from: 'spec-review', to: 'spec' },
+    { from: 'slice', to: 'spec' },
+    { from: 'accept', to: 'implement' },
+    { from: 'verify', to: 'implement' },
+    { from: 'review', to: 'implement', max: 3 },
+    { from: 'handoff', to: 'implement' },
+  ],
 }
 
 const AGENT = (name: string): string => `^(?:[\\w-]+:)?${name}$`
@@ -196,6 +213,7 @@ export const ASK_RULES: StageRule[] = [
   { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}ask(?:\\s|$)`, wait: 'start' },
   { on: 'prompt', match: '^Answer to your question', wait: 'end' },
   { on: 'post', tool: 'Bash', field: '_pr_opened', match: '.', stage: 'handoff', wait: 'start' },
+  { on: 'post', tool: 'Bash', field: '_handoff_stopped', match: '^(.+)$', stage: 'handoff', wait: 'start', blocked: '$1' },
 ]
 
 // The /bake skill announces each stage with `bake stage <id>`, so the map is exact.
@@ -218,6 +236,9 @@ export const BAKE_STAGE_MAP: StageRule[] = [
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
   // Actions that prove a stage even when its announcement was skipped.
   { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['intake', 'triage', 'plan'], stage: 'implement', passes: ['triage'] },
+  // D52: changing files after implementation is fixing what a later stage found. Spec folders and $BAKE_HOME
+  // (task files, notes) are not the change.
+  { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['accept', 'verify', 'review', 'handoff'], field: 'file_path', match: '^(?!.*(?:/specs/|/\\.bake/))', stage: 'implement' },
   { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}verify(?:\\s|$)`, stage: 'verify' },
   { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}handoff(?:\\s|$)`, stage: 'handoff' },
   ...ASK_RULES,

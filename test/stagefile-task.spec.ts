@@ -79,7 +79,8 @@ test('A21: bake task new binds the session; each stage change then adds one stag
   a.bash('bake handoff')
   assert.deepEqual(types(s.lines()).slice(3), ['stage:SA:triage', 'stage:SA:implement', 'stage:SA:verify', 'stage:SA:handoff'])
   const last = s.lines().at(-1)!
-  assert.deepEqual(Object.keys(last).sort(), ['actor', 'at', 'done', 'route', 'session_id', 'stage', 'type', 'uncertain', 'waiting'])
+  // D52 adds rework, rounds and blocked to the stage line.
+  assert.deepEqual(Object.keys(last).sort(), ['actor', 'at', 'blocked', 'done', 'rework', 'rounds', 'route', 'session_id', 'stage', 'type', 'uncertain', 'waiting'])
 })
 
 test('A22: bake task bind seeds the receiving session; only the holder writes stage lines', () => {

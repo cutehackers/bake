@@ -3,7 +3,7 @@
 
 import type { TaskEvent } from './status.ts'
 import { emptyState, isStageId } from './types.ts'
-import type { StageState } from './types.ts'
+import type { Rework, StageState } from './types.ts'
 
 export interface TaskView {
   id: string
@@ -14,6 +14,9 @@ export interface TaskView {
   // The holding session: the last `bound` session, unless that session unbound after it.
   holder: string | null
   specId: string | null
+  // D53: the last branch pushed and pull request opened, from `pushed`, `pr` or `ended` lines.
+  branch: string | null
+  pr: string | null
   ended: { reason: 'pr' | 'abandoned'; pr?: string } | null
   // `at` of the last line, 0 when there is none.
   updatedAt: number
@@ -21,8 +24,20 @@ export interface TaskView {
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
+function reworkOf(v: unknown): Rework | null {
+  const r = v as Rework | null
+  if (!r || typeof r !== 'object' || (r.kind !== 'rework' && r.kind !== 'route') || !isStageId(r.from) || typeof r.round !== 'number') return null
+  return { kind: r.kind, from: r.from, round: r.round, ...(typeof r.max === 'number' ? { max: r.max } : {}), ...(isText(r.route) ? { route: r.route } : {}) }
+}
+
+function roundsOf(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (v && typeof v === 'object') for (const [k, n] of Object.entries(v)) if (typeof n === 'number') out[k] = n
+  return out
+}
+
 export function foldRecord(id: string, events: TaskEvent[]): TaskView {
-  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, ended: null, updatedAt: 0 }
+  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, branch: null, pr: null, ended: null, updatedAt: 0 }
   let project = ''
   for (const e of events) {
     if (!e || typeof e !== 'object') continue
@@ -53,13 +68,24 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
           actor: typeof e.actor === 'string' ? e.actor : null,
           entered_at: null,
           updated_at: typeof e.at === 'number' ? e.at : 0,
+          rework: reworkOf(e.rework),
+          rounds: roundsOf(e.rounds),
+          blocked: isText(e.blocked) ? e.blocked : null,
         }
+        break
+      case 'pushed':
+        if (isText(e.branch)) view.branch = e.branch
+        break
+      case 'pr':
+        if (isText(e.url)) view.pr = e.url
         break
       case 'spec':
         if (isText(e.spec_id)) view.specId = e.spec_id
         break
       case 'ended':
         if (e.reason === 'pr' || e.reason === 'abandoned') view.ended = isText(e.pr) ? { reason: e.reason, pr: e.pr } : { reason: e.reason }
+        if (isText(e.branch)) view.branch = e.branch
+        if (isText(e.pr)) view.pr = e.pr
         break
     }
   }
@@ -72,9 +98,9 @@ export function isOpen(v: TaskView): boolean {
   return v.ended === null
 }
 
-// The receiving session's state when it binds: the record's last stage, not waiting (the question was asked
-// in the session that handed over).
+// The receiving session's state when it binds: the record's last stage, not waiting and not stopped (the
+// question or the stop was in the session that handed over).
 export function seedState(v: TaskView, sessionId: string, project: string, now: number): StageState {
   if (!v.state) return emptyState(sessionId, project, now)
-  return { ...v.state, done: [...v.state.done], session_id: sessionId, project, waiting: false, entered_at: null, updated_at: now }
+  return { ...v.state, done: [...v.state.done], rounds: { ...(v.state.rounds ?? {}) }, session_id: sessionId, project, waiting: false, blocked: null, entered_at: null, updated_at: now }
 }

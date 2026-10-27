@@ -28,7 +28,7 @@ export function readState(p: Project, sessionId: string): StateFile {
 }
 
 function stageLine(sessionId: string, s: StageState, now: number): TaskEvent {
-  return { type: 'stage', at: now, session_id: sessionId, stage: s.stage, route: s.route, done: [...s.done], waiting: s.waiting, uncertain: s.uncertain, actor: s.actor }
+  return { type: 'stage', at: now, session_id: sessionId, stage: s.stage, route: s.route, done: [...s.done], waiting: s.waiting, uncertain: s.uncertain, actor: s.actor, rework: s.rework ?? null, rounds: { ...(s.rounds ?? {}) }, blocked: s.blocked ?? null }
 }
 
 // Order (D45): bind seeds the state from the task record, detect, a reset or unbind lets go of the task,
@@ -103,7 +103,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   }
   writeJsonAtomic(stateFile(p, sessionId), next)
   if (stageChanged) {
-    appendJsonl(p.dirs.stageLog, { at: now, session_id: sessionId, stage: next.stage, route: next.route, waiting: next.waiting, uncertain: next.uncertain, task_id: next.task_id ?? null })
+    appendJsonl(p.dirs.stageLog, { at: now, session_id: sessionId, from: cur.stage, stage: next.stage, route: next.route, waiting: next.waiting, uncertain: next.uncertain, task_id: next.task_id ?? null })
   }
   rememberProject(p)
   return next

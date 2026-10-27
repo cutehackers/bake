@@ -7,7 +7,8 @@ description: General workflow for a change in a repository that has no workflow 
 
 You run one change from intake to a pull request. Project rules (CLAUDE.md, AGENTS.md, the repo's
 own docs) override anything here. Announce every stage with one Bash call, `bake stage <id>`, before
-you start it: the workflow pane and the stage record read that command. Stage ids: intake, triage,
+you start it, also when you go back to an earlier stage to fix something: the workflow pane and the stage
+record read that command. Stage ids: intake, triage,
 research, interview, spec, spec-review, slice, plan, implement, accept, verify, review, handoff.
 
 In an unattended run (the prompt says "bake unattended task"), run one command per Bash call, read
@@ -63,7 +64,9 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 - **design-first**: a new boundary, a cross-module contract, or several valid designs.
 - **research-first**: an external technology or dependency choice.
 
-A design gap promotes direct to design-first; an external choice promotes to research-first. Ask with
+A design gap promotes direct to design-first; an external choice promotes to research-first. The same
+holds when the gap shows up later, in plan or implement: run `bake route design-first` (or
+`research-first`), then continue that route from its first stage with `bake stage <id>`. Ask with
 a triage gate only when the case is genuinely unclear. Report `route: <route> — <one-line reason>`.
 
 ## 3. Routes
@@ -124,9 +127,11 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 
 ## 5. Accept, verify, review, hand off
 
-1. `bake stage accept`: read `git diff` for every result and accept or reject it explicitly.
+1. `bake stage accept`: read `git diff` for every result and accept or reject it explicitly. For a
+   rejected result run `bake stage implement` and fix it (or dispatch the implementer again), then accept again.
 2. `bake stage verify`: run `bake verify` once, here. It runs the adapter's verify command, counts the
-   tests that ran, and records the result for this commit. Fix and rerun until it passes.
+   tests that ran, and records the result for this commit. When it fails, run `bake stage implement`, fix,
+   then `bake stage verify` and rerun until it passes.
 3. Commit on the feature branch: `git add <paths>` by name, then `git commit -m "<type>(<scope>): <summary>"`
    in the style of `git log --oneline -10`. `git status --short` must print nothing. Run `bake verify`
    again after the commit so the record matches HEAD.
@@ -134,8 +139,10 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    spec path. Its report ends with three lines, `판정:`, `민감 변경:` and `수용 근거:`; bake records them
    for HEAD. `수용 근거: k/n` with k below n, or a line without numbers, is not ready even with
    `판정: Ready to merge` (D49). Criteria the reviewer marks `수동` go to the person's remaining work. Fix
-   findings, verify, commit, and send the fix commit to the same reviewer with SendMessage, at most three
-   rounds. After three, stop and report: bake makes it a blocking inbox item.
+   findings: `bake stage implement`, fix, `bake stage verify` and `bake verify`, commit, then `bake stage review`
+   and send the fix commit to the same reviewer with SendMessage, at most three rounds. After three, stop:
+   bake makes it a blocking inbox item. Ask the person how to continue in a gate question (fix by hand,
+   drop the change, or another round after they resolve the item) and report.
 5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
    quotes; do not write a body file). When this change has a spec folder and the spec lives in
    `$BAKE_HOME` (user mode, no adapter `specs_dir`), the body carries a spec summary so reviewers see
@@ -154,6 +161,14 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    this change has a spec folder. If the person drops the spec, mark it `abandoned`. Then end the task:
    `bake task end <task-id> pr --branch <branch> --pr <url>`. If the person drops the work, run
    `bake task end <task-id> abandoned`.
+
+### After the pull request
+
+When CI fails on the pull request or a reviewer asks for changes and the person asks you to fix it in this
+session: `bake stage implement`, fix, `bake stage verify` and `bake verify`, commit, `bake stage review`
+with the same reviewer (or a new `bake-reviewer` on the new HEAD), then `bake stage handoff` and
+`bake handoff` again. A branch with an open pull request is pushed to that pull request; no new one opens.
+The task stays ended; do not run `bake task end` again.
 
 ## Hand over to another session
 

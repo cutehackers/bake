@@ -2,6 +2,7 @@
 // for Desktop and a list of styled lines for the terminal, from the same model.
 
 import type { Graph, GraphNode, StageState } from './types.ts'
+import type { TaskView } from './taskrecord.ts'
 
 export type NodeStatus = 'done' | 'current' | 'waiting' | 'skipped' | 'pending' | 'off-route'
 
@@ -49,6 +50,7 @@ const STAGE_INFO: Record<string, { phase: PhaseId; doing: string; you?: string; 
 }
 
 const ASK_IN_CHAT = 'Answer the question in the chat.'
+const SEE_INBOX = 'See the inbox (/bake-floor).'
 
 export interface PaneStep {
   id: string
@@ -142,7 +144,10 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
     const label = n.label + (n.id === state.stage && state.uncertain ? ' ?' : '') + (n.id === graph.branch_after && routeLabel ? ` → ${routeLabel}` : '')
     // "you" is a warning ahead of time, so a finished step no longer carries it.
     const you = Boolean(STAGE_INFO[n.id]?.you) && status !== 'done' && status !== 'skipped'
-    return { id: n.id, label, status, you, note: status === 'skipped' ? 'skipped' : '' }
+    // D52: a stage that sent work back before runs again as its next round (a second review).
+    const back = Object.entries(state.rounds ?? {}).reduce((sum, [k, v]) => (k.startsWith(n.id + '>') ? sum + v : sum), 0)
+    const round = back > 0 && (status === 'current' || status === 'waiting') ? `round ${back + 1}` : ''
+    return { id: n.id, label, status, you, note: status === 'skipped' ? 'skipped' : round }
   })
   // Phases are runs of neighbouring stages in graph order, so an unusual graph still reads top to bottom.
   const phases: PanePhase[] = []
@@ -171,17 +176,55 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
   const after = cur && state.route !== null ? steps.slice(steps.indexOf(cur) + 1).find((st) => st.status === 'pending') : undefined
   const asks = after?.you ? (STAGE_INFO[after.id]?.maybe ? ' · you may be asked' : ' · you will be asked') : ''
   const next = after ? `Next: ${after.label}${asks}` : null
+  // D52: why this stage runs again.
+  const rw = state.rework ?? null
+  const fromLabel = rw ? (graph.nodes.find((n) => n.id === rw.from)?.label ?? rw.from) : ''
+  const again = !rw
+    ? ''
+    : rw.kind === 'route'
+      ? ` · route changed from ${graph.routes.find((r) => r.id === rw.route)?.label ?? rw.route ?? 'another route'}`
+      : ` · rework after ${fromLabel}, round ${rw.round}${rw.max ? ` of ${rw.max}` : ''}`
   let card: PaneModel['card']
   if (state.stage === null) card = { kind: 'idle', heading: 'Not started', body: `Run /${skill} <task> to start.`, next: null }
+  else if (state.waiting && state.blocked) card = { kind: 'you', heading: `YOUR TURN · ${label} stopped`, body: `${state.blocked}. ${SEE_INBOX}`, next: null }
   else if (state.waiting) card = { kind: 'you', heading: `YOUR TURN · ${label}`, body: ctx && !ctx.mine ? OTHER_SESSION : (info?.you ?? ASK_IN_CHAT), next }
   else {
     const doing = state.stage === 'triage' && routeLabel ? `Route chosen: ${routeLabel}` : (info?.doing ?? 'Working')
-    card = { kind: 'now', heading: `Now · ${label}`, body: `${doing}${state.actor ? ` (${state.actor})` : ''}`, next }
+    card = { kind: 'now', heading: `Now · ${label}`, body: `${doing}${state.actor ? ` (${state.actor})` : ''}${again}`, next }
   }
   const choices = state.route === null && !triagePassed && graph.routes.length ? `Next: ${joinOr(graph.routes.map((r) => r.label))}` : null
   const task = ctx ? taskLine(ctx) : null
   const elsewhere = ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
   return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute, task, elsewhere }
+}
+
+// D53: what the task made, for the pane to link. Only what the record names; nothing is read here.
+export interface PaneResource {
+  label: string
+  // path: a local file or folder; copy: text to copy (a branch); url: a web page.
+  kind: 'path' | 'copy' | 'url'
+  target: string
+}
+
+export interface ResourceRoots {
+  // tasks/<task-id>/ in $BAKE_HOME.
+  taskDir: string
+  // Where spec folders are: adapter specs_dir, or $BAKE_HOME/<project>/specs.
+  specs: string
+  // $BAKE_HOME/<project>/specs, where the brief always is (D46).
+  specStatus: string
+}
+
+export function paneResources(task: TaskView, roots: ResourceRoots): PaneResource[] {
+  const out: PaneResource[] = [{ label: 'Task record', kind: 'path', target: roots.taskDir }]
+  if (task.specId) {
+    out.push({ label: 'Spec', kind: 'path', target: `${roots.specs}/${task.specId}/spec.md` })
+    out.push({ label: 'Brief', kind: 'path', target: `${roots.specStatus}/${task.specId}/brief.md` })
+    out.push({ label: 'Tasks', kind: 'path', target: `${roots.specs}/${task.specId}/tasks` })
+  }
+  if (task.branch) out.push({ label: `Branch ${task.branch}`, kind: 'copy', target: task.branch })
+  if (task.pr) out.push({ label: 'Pull request', kind: 'url', target: task.pr })
+  return out
 }
 
 function esc(s: string): string {

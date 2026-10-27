@@ -48,6 +48,8 @@ export interface StageRule {
   actor?: string
   // Stages this event proves were passed without their own event (e.g. triage when a route starts).
   passes?: StageId[]
+  // Why the stage stopped and waits on the person (D52); "$1" takes the first capture group, as in `route`.
+  blocked?: string
 }
 
 export interface GraphNode {
@@ -62,11 +64,20 @@ export interface GraphRoute {
   label: string
 }
 
+// A move back the graph expects (D52), and how many times it may happen.
+export interface GraphRework {
+  from: StageId
+  to: StageId
+  max?: number
+}
+
 export interface Graph {
   nodes: GraphNode[]
   routes: GraphRoute[]
   // The node after which the routes branch (drawn as a fork).
   branch_after?: StageId
+  // Absent: every move back is a rework. Present: a move back not listed is drawn with "?".
+  rework?: GraphRework[]
 }
 
 export interface Adapter {
@@ -124,6 +135,21 @@ export interface StageState {
   // When the workflow was last entered, to merge a typed slash command with a Skill call.
   entered_at: number | null
   updated_at: number
+  // D52: the move back this stage is part of, until the stage it came back from is reached again.
+  rework?: Rework | null
+  // D52: moves back so far, by "<from>><to>".
+  rounds?: Record<string, number>
+  // D52: why the current stage stopped and waits on the person.
+  blocked?: string | null
+}
+
+// "rework": back from `from` to fix what it found. "route": back after the route changed from `route`.
+export interface Rework {
+  kind: 'rework' | 'route'
+  from: StageId
+  round: number
+  max?: number
+  route?: string
 }
 
 export function emptyState(sessionId: string, project: string, now: number): StageState {
@@ -139,6 +165,9 @@ export function emptyState(sessionId: string, project: string, now: number): Sta
     actor: null,
     entered_at: null,
     updated_at: now,
+    rework: null,
+    rounds: {},
+    blocked: null,
   }
 }
 

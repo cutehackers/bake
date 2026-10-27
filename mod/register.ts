@@ -12,8 +12,8 @@
 
 import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
-import { paneModel, renderFloorLines, renderFloorSvg, renderLines, renderSvg } from '../lib/render.ts'
-import type { FloorItem, FloorModel, FloorTask, PaneTaskContext, TermLine } from '../lib/render.ts'
+import { paneModel, paneResources, renderFloorLines, renderFloorSvg, renderLines, renderSvg } from '../lib/render.ts'
+import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
@@ -32,6 +32,8 @@ let floor: FloorModel = { tasks: [], items: [] }
 let floorSig = ''
 let stopFloor: (() => void) | null = null
 let home = ''
+// The main worktree, where an adapter's specs_dir is (D53).
+let mainDir = ''
 let sessionId = 'unknown'
 // An unattended session (BAKE_TASK_ID) stays bound through a new /bake, as in the hook.
 let unattended = false
@@ -41,6 +43,8 @@ let taskMtime = -2
 let task: TaskView | null = null
 let taskArchived = false
 let seed = false
+// D52: this session moved on after its task ended (a fix after the PR), so the pane draws this session.
+let ownAfterEnd = false
 // What was last drawn, so a read record that draws the same does not redraw.
 let drawnSig = ''
 // Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
@@ -99,6 +103,7 @@ async function loadProject($: any): Promise<void> {
   const common = await sh($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
   const cwd = String(await safe(() => $.session.cwd(), ''))
   const main = common ? common.replace(/\/[^/]+\/?$/, '') : cwd
+  mainDir = main
   const envHome = await envText(() => $.env.get('BAKE_HOME'))
   home = envHome || (await envText(() => $.env.get('HOME'))) + '/.bake'
   // Adapters are the person's data in $BAKE_HOME/adapters, as lib/node/project.ts reads them (D43).
@@ -138,6 +143,7 @@ function point(id: string | null): void {
   taskMtime = -2
   task = null
   taskArchived = false
+  ownAfterEnd = false
 }
 
 // At start: this session's state file, task_id only (D18). Nothing else under the project is read.
@@ -171,7 +177,17 @@ async function refreshTask($: any): Promise<void> {
   }
 }
 
+// D53: the bound task's resources. An archived task's folder is gone, so it has none.
+function resources(): PaneResource[] {
+  if (!task || !taskId || taskArchived || !adapter) return []
+  const own = home + '/' + state.project + '/specs'
+  const dir = adapter.specs_dir
+  const specs = dir ? (dir.startsWith('/') ? dir : mainDir + '/' + dir.replace(/^\.\//, '')) : own
+  return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, specs, specStatus: own })
+}
+
 // What the pane draws: the task record while bound (or just archived), this session's own state otherwise.
+// After the task ended, a stage this session moved to since is drawn instead of the frozen record (D52).
 function drawn(): { state: StageState; ctx?: PaneTaskContext } {
   if (!task || (!taskId && !taskArchived)) return { state }
   const ctx: PaneTaskContext = {
@@ -182,12 +198,13 @@ function drawn(): { state: StageState; ctx?: PaneTaskContext } {
     ended: task.ended?.reason ?? null,
     archived: taskArchived,
   }
+  if (task.ended && ownAfterEnd) return { state, ctx }
   return { state: task.state ? { ...task.state, project: state.project } : state, ctx }
 }
 
 async function redraw($: any): Promise<void> {
   const d = drawn()
-  const sig = JSON.stringify([d.state.stage, d.state.route, d.state.done, d.state.waiting, d.state.uncertain, d.state.actor, d.state.project, d.ctx ?? null])
+  const sig = JSON.stringify([d.state.stage, d.state.route, d.state.done, d.state.waiting, d.state.uncertain, d.state.actor, d.state.project, d.state.rework ?? null, d.state.rounds ?? {}, d.state.blocked ?? null, d.ctx ?? null, resources()])
   if (sig === drawnSig) return
   drawnSig = sig
   if (!placed && d.state.stage) {
@@ -205,6 +222,7 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
     // Detection keeps running while bound, so this session's state is ready when the pointer goes.
     const r = detect(adapter, state, ev, Date.now())
     if (r.changed) state = r.state
+    if (r.changed && task?.ended) ownAfterEnd = true
     // Same order as the hook (D45 §3.6): a new /bake entry lets go, then a `bake task` result binds or unbinds.
     if (r.rule?.reset && !unattended && (taskId || taskArchived)) point(null)
     else if (r.changed && taskArchived) point(null)
@@ -294,10 +312,8 @@ function endFloor(): void {
   stopFloor = null
 }
 
-function linesTree(Box: any, Text: any, lines: TermLine[]): unknown {
-  return Box({
-    flexDirection: 'column',
-    children: lines.map((l) =>
+function textLines(Text: any, lines: TermLine[]): unknown[] {
+  return lines.map((l) =>
       Text({
         children: [l.text],
         ...(l.color ? { color: l.color } : {}),
@@ -305,8 +321,24 @@ function linesTree(Box: any, Text: any, lines: TermLine[]): unknown {
         ...(l.dim ? { dimColor: true } : {}),
         wrap: 'truncate-end',
       }),
-    ),
+    )
+}
+
+function linesTree(Box: any, Text: any, lines: TermLine[]): unknown {
+  return Box({ flexDirection: 'column', children: textLines(Text, lines) })
+}
+
+// D53: a web page is a Link everywhere. A local path is a file:// Link in the terminal; remote surfaces open
+// only https, so there it is a Button that copies the path. A branch is copied everywhere.
+function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]): unknown[] {
+  if (!list.length) return []
+  const items = list.map((r, i) => {
+    const key = `resource-${i}`
+    if (r.kind === 'url') return el.Link({ key, href: r.target, label: r.label })
+    if (r.kind === 'path' && terminal) return el.Link({ key, href: 'file://' + r.target, label: r.label })
+    return el.Button({ key, onPress: (press: any) => $.ui.copy({ text: r.target, surface: press.surface }), children: [r.label] })
   })
+  return [el.Text({ children: ['Files'], bold: true }), ...items]
 }
 
 // A pane failure never blocks the prompt, the tool call or the close: pass the event on, or keep the result
@@ -380,7 +412,8 @@ export function register(on: any): void {
 
   on('ui.render', { component: 'Pane' }, async ($: any, e: any, next: any) => {
     if (e.requestId !== PANE) return next(e)
-    const { Box, Text, Svg } = $.ui.resolve(e)
+    const el = $.ui.resolve(e)
+    const { Box, Text, Svg } = el
     const graphical = e.surface === 'desktop' || e.surface === 'vscode'
     const width = Math.max(260, Math.min(520, ((e.props?.bodyColumns as number) ?? 40) * 8))
     const drawSvg = graphical && Boolean(Svg)
@@ -394,7 +427,14 @@ export function register(on: any): void {
     const model = paneModel(adapter.graph, d.state, skillName, d.ctx)
     await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: d.state.project, stage: d.state.stage, waiting: d.state.waiting, route: d.state.route, task: d.ctx?.id ?? null })
     const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)
-    if (drawSvg) return Svg({ source: renderSvg(model, width), alt: renderLines(model, cols).map((l) => l.text).join('\n') })
-    return linesTree(Box, Text, renderLines(model, cols))
+    const files = resources()
+    const lines = renderLines(model, cols)
+    if (drawSvg) {
+      const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((f) => f.label).join(', ')}` : '')
+      const svg = Svg({ source: renderSvg(model, width), alt })
+      if (!files.length) return svg
+      return Box({ flexDirection: 'column', children: [svg, ...resourceTree($, el, false, files)] })
+    }
+    return Box({ flexDirection: 'column', children: [...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...resourceTree($, el, true, files)] })
   })
 }

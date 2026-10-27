@@ -319,6 +319,26 @@ pane은 사람이 세 가지를 바로 알 수 있게 그린다: 지금 무슨 �
 - 글자는 테마 색(`currentColor`)과 그 흐린 색만 쓰고, 상태 색은 도형에만 쓴다(밝은 테마의 대비). 터미널은 pane 폭에 맞춰 줄을 바꾸고,
   Svg는 긴 이름과 라벨을 `…`로 줄인다.
 - 단계가 추정이면(§9) 지금 단계 라벨에 `?`를 붙인다. 아직 workflow가 시작되지 않았으면 시작하는 방법(`/bake` 또는 adapter의 스킬)을 쓴다.
+- 되돌아온 단계(D52)는 카드 본문 끝에 `· rework after <단계 라벨>`과 몇 번째인지(`round 2 of 3`, 상한이 없으면 `round 2`)를 쓴다.
+  경로를 바꿔 돌아왔으면 `· route changed from <경로>`를 쓴다. 이미 되돌아간 적 있는 단계에 다시 오면(재리뷰) 그 단계 줄 오른쪽에
+  `round <n>`을 쓴다. 멈춘 handoff는 `YOUR TURN · Handoff stopped`와 이유, "See the inbox (/bake-floor)."를 쓴다.
+- 작업에 묶인 pane은 목록 아래에 `Files` 줄과 작업 자료 링크를 둔다(D53).
+
+### 4.6.1 Real flows (실제 흐름)
+
+pane이 끊기지 않고 그려야 하는 흐름이다(D52). 각 흐름은 `test/flows.spec.ts`가 이벤트 순서로 확인한다.
+
+| id | 흐름 | 이벤트 | pane |
+|---|---|---|---|
+| R1 | verify 실패를 고친다 | verify에서 Edit → `bake verify` | Implementation · rework after Verification, round 1 → 다시 Verification |
+| R2 | review 지적을 고치고 같은 reviewer에게 다시 보낸다 | review에서 Edit → `bake verify` → `bake stage review` → `SendMessage` | Implementation · rework after Code review, round 1 of 3 → Verification → Code review `round 2` |
+| R3 | accept에서 결과를 거절하고 implementer를 다시 부른다 | accept에서 `Agent bake-implementer` | Implementation · rework after Acceptance |
+| R4 | spec gate 답으로 spec을 다시 쓴다 | spec-review에서 `bake stage spec` | Spec · rework after Spec review |
+| R5 | direct로 구현하다 설계가 필요해진다 | implement에서 `bake route design-first` → `bake stage spec` | Design-first, Spec · route changed from Direct |
+| R6 | handoff가 멈춘다(push gate, 검증 부족, 3회 리뷰) | `bake handoff` 출력 `handoff stopped: <이유>` | YOUR TURN · Handoff stopped, 이유 |
+| R7 | PR을 연 뒤 CI 실패나 PR 리뷰 지적을 고친다 | handoff에서 Edit → verify → review → `bake handoff`(기존 PR) | Implementation · rework after Handoff → … → YOUR TURN · Handoff |
+
+세션 이어받기(D45)와 단계 추정 표시(§9)는 지금 동작 그대로다. `rework`, `rounds`, `blocked`도 `stage` 줄에 실려 이어받는다.
 - 근거: 세로 목록, 상태마다 모양과 글자, 6줄 안팎, 고르지 않은 경로 숨김, gate는 할 일을 쓰는 별도 상태, 강조는 내 차례에만, 진행은
   개수로 [외부: Carbon progress indicator, Atlassian progress tracker, WCAG 1.4.1, NN/g visibility of system status, GitLab manual
   jobs, Buildkite block step, GOV.UK complete multiple tasks, clig.dev].
@@ -414,7 +434,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `status` | `approved` 또는 `inferred`(`/bake`가 추론, 사람 승인 전) | F0 |
 | `skill` | 실행 스킬 이름. 없으면 `/bake` | F0 |
 | `stage_map` | 도구 이벤트 → stage id 대응 규칙 | F0 |
-| `graph` | 노드(stage id와 표시 라벨), 연결, 분기 이름 | F0 |
+| `graph` | 노드(stage id와 표시 라벨), 연결, 분기 이름. `graph.rework`(선택): 되돌아감 `{from, to, max?}` 목록(D52) | F0 |
 | `verify.command`, `verify.approved` | 최종 검증 명령과 승인 여부(D25) | F1 |
 | `verify.test_count` | 검증 출력에서 실행된 테스트 수를 읽는 정규식(첫 캡처 그룹). 없으면 core의 일반 패턴(flutter, node, jest, pytest, cargo 등) | F1 |
 | `git.base` | 기능 브랜치의 기준 브랜치. 없으면 `origin/HEAD` 또는 main·master | F1 |
@@ -487,6 +507,8 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D49 | 수용 근거 | spec 경로를 받은 `bake-reviewer`는 spec의 수용 조건을 모두 읽고 조건마다 수용 근거를 적는다. 수용 근거는 diff 안의 테스트(파일과 테스트 제목), `bake verify` 로그(`git rev-parse --absolute-git-dir`의 `bake-verify.log`), 리뷰어가 직접 돌린 명령과 결과 줄 중 하나다. 근거 없는 조건이 하나라도 있으면 판정은 `Changes required`다. 실제 `claude`나 화면으로만 확인할 조건은 `수동`으로 적고 막지 않으며, PR 본문과 §6 보고의 "사람에게 남은 일"에 넣는다. 보고 끝에 셋째 줄 `수용 근거: <k>/<n>`을 쓴다. n은 수용 조건 수, k는 근거가 있는 조건과 `수동` 조건을 더한 수다. spec이 없으면 `수용 근거: 해당 없음`이다. `parseVerdict`(`lib/review.ts`)는 이 줄을 `판정:` 줄처럼 장식 문자를 떼고 읽는다. k와 n이 같으면 결과가 지금과 같고, k가 n과 다르거나 숫자 형식이 아니면(`수용 근거: 모름`) `ready`는 false다. 줄이 없거나 `해당 없음`이면 지금과 같다. 새 adapter 필드는 두지 않는다. 앱 실행 확인 명령을 adapter 필드로 두는 안은 거부했다 [결정 2026-10-27: spec gate 질문4, 질문5, 질문7] | `bake verify`는 명령 하나를 돌릴 뿐 spec의 수용 조건과 근거를 잇는 곳이 없었고, 리뷰어는 diff만 읽었다. 근거 없는 조건은 리뷰 단계에서 찾을 수 있고, `ready`가 false면 handoff가 Ready 기록이 없다며 PR을 열지 않는다. 실제 실행으로만 확인할 조건까지 막으면 PR이 열리지 않는다. 줄이 없을 때 지금과 같아야 spec 없는 직행 경로(A13)와 기존 리뷰 기록이 그대로 동작한다. 숫자를 꾸미면 코드는 알아채지 못하고, 근거가 정직한지는 리뷰어의 Test honesty 검사에 기댄다 |
 | D50 | core 검사와 자기 adapter | `forbiddenNames()`(`bake check-core`, retro 검증, improve 후보 검사가 쓴다)는 `project`가 `BAKE_ROOT/.claude-plugin/plugin.json`의 `name`과 같은 adapter(자기 adapter)를 통째로 건너뛴다. 그 adapter의 `project`, `skill`, `git.base`, `match.remote`에서 나온 이름을 넣지 않는다. 다른 adapter는 지금처럼 금지 이름을 만든다. manifest가 없거나 깨져 `name`을 읽지 못하면 아무 adapter도 건너뛰지 않는다. 프로젝트 경로 규칙과 검사할 core 폴더는 바뀌지 않는다. adapter 파일은 고치지 않는다(D43) [결정 2026-10-27: spec gate] | 이 저장소에서 `/bake`를 돌리려고 `$BAKE_HOME/adapters/bake.json`을 승인하면 core 전체의 "bake"와 배포 remote가 걸려 `bake check-core`가 358건을 출력하고 `npm run check`가 exit 1이라 D36 커밋을 만들 수 없었다 [확인 `node bin/bake.ts check-core`, 2026-10-27]. 고친 뒤 같은 adapter가 있는 채로 `check-core: ok`다 [확인 `node bin/bake.ts check-core`, 2026-10-27]. core는 원래 자기 이름(명령 `bake`, 플러그인 id, 배포 remote, D42)을 쓰므로 자기 adapter의 값은 프로젝트 사실이 아니다. 이름은 Claude Code가 읽는 plugin manifest에서 읽는다(`doctor`도 같은 파일을 읽는다). 이름을 모를 때 검사를 약하게 하지 않는다 |
 | D51 | spec과 task 파일 형식 | spec 절과 task 항목의 정의는 §4.4.2 하나다. spec은 Problem 바로 뒤 둘째 절에 Intent를 따로 둔다. task는 `title` 바로 뒤에 `goal`을 둔다. `agents/bake-specifier.md`와 `agents/bake-tasker.md`는 그 목록을 글자까지 같게 번호 목록으로 옮겨 적고, `test/file-format.spec.ts`가 SPEC 표와 프롬프트 목록이 같은지 본다. `/bake`는 design-first의 implementer dispatch마다 task의 `goal` 한 줄을 넣는다. 이 형식보다 먼저 쓴 spec과 task 파일은 옮기지 않는다. 작업 기록(`lib/taskrecord.ts`)에는 goal을 더하지 않는다 [결정 2026-10-27: 사람] (Intent 절, goal 항목, SPEC에 정의) [가정] (위치, 문구, 테스트 방식) | "Problem and intent"를 한 절로 두면 의도를 빼도 형식이 성립하고, task에 목표가 없으면 implementer와 리뷰어가 왜 그 일을 하는지 모른다. 다른 프로젝트에서 도는 에이전트는 bake SPEC을 읽을 수 없어 프롬프트에 목록이 있어야 하고, 정의가 두 곳이면 어긋나므로 테스트로 묶는다. 이미 승인된 옛 문서를 다시 쓰면 승인 뒤 내용이 바뀐다 |
+| D52 | 되돌아가는 흐름 | 실제 작업은 앞으로만 가지 않는다. pane이 다음 일곱 흐름(§4.6.1 R1–R7)을 끊기지 않게 그린다. **(1) 되돌아감**: graph 순서에서 앞 단계로 가는 이동을 rework로 본다. 상태에 `rework`(어느 단계에서 돌아왔는지, 몇 번째인지, 상한)와 `rounds`(이동마다 센 횟수)를 두고, 돌아온 단계에 다시 이르면 `rework`를 지운다. adapter `graph.rework`(선택)는 되돌아감 목록과 상한(`max`)이다. 목록이 있는데 그 밖의 되돌아감이면 `?`를 붙인다. 목록이 없으면 모든 되돌아감을 그대로 받는다. 경로를 바꾼 뒤의 되돌아감(direct에서 design-first)은 rework로 세지 않고 "route changed"로 그린다. **(2) 고치는 중**: accept, verify, review, handoff 단계에서 main 세션이 파일을 고치면 implement로 간다(spec 폴더와 `.bake` 아래 파일은 빼고). **(3) 멈춤**: `bake handoff`가 `handoff stopped:`를 출력하면 handoff가 그 이유와 함께 `YOUR TURN`이 된다(`blocked`). 다음 단계 이동이나 답이 지운다. **(4) PR 뒤 수정**: 열린 PR이 있는 브랜치에서 `bake handoff`는 PR을 새로 만들지 않고 push만 하고 그 PR 주소를 출력한다. 끝난 작업(`ended`)에 묶인 세션이 그 뒤에 단계를 옮기면 pane은 기록 대신 자기 세션 상태를 그린다. 기록은 바꾸지 않는다. **(5)** `/bake` 스킬은 되돌아갈 때 `bake stage <id>`로 알리고, 재리뷰 전에 `bake stage review`를 알리고, 3회 넘은 리뷰는 gate 질문으로 사람에게 묻는다. 그래프 실행기(모델의 다음 단계를 bake가 정하거나 막는 것)는 두지 않는다 [결정 2026-10-27: 사람(흐름을 반영하되 단계별 대개편은 하지 않음)] [가정] (흐름 목록, 필드 이름, 규칙) | 고치는 동안 pane이 "Running the project's checks"나 "Review and merge"를 보여 사람이 지금 일을 잘못 읽었다. 재리뷰는 `SendMessage`라 어떤 규칙에도 걸리지 않아 verify로 보였다. 끝난 기록은 다시 쓰지 않아야(§3.3 D45) 기록의 의미가 그대로다. 실행기는 hook이 막지 않는다는 원칙(§8)과 단계는 추정이라는 전제(§9)와 맞지 않고, 팀 스킬은 고칠 수 없다(D2) |
+| D53 | pane의 작업 자료 링크 | 작업에 묶인 pane은 그 작업이 만든 자료를 목록으로 보여 준다: 작업 기록 폴더, spec 폴더의 `spec.md`, `brief.md`, `tasks/`, push한 브랜치, PR. 출처는 작업 기록(`spec`, `pushed`, `pr`, `ended` 줄)과 경로 규칙(spec은 adapter `specs_dir` 또는 `$BAKE_HOME/<project>/specs/`, brief는 늘 `$BAKE_HOME`)이고, 있는 것만 보인다. PR은 `Link`다. 로컬 경로는 터미널에서 `file://` `Link`, Desktop·VS Code·모바일에서는 누르면 경로를 복사하는 `Button`이다. 목록을 만드는 함수는 순수 함수(`lib/render.ts`)이고, mod는 이미 읽는 작업 기록 말고는 파일을 더 읽지 않는다. Svg의 `alt`에도 목록을 넣는다 [결정 2026-10-27: 사람(자료는 링크 정도)] [가정] (항목, 복사 동작) | 사람이 spec이나 PR을 열려면 경로를 기억하거나 `bake paths`를 돌려야 했다. 원격 화면의 `Link`는 `https:` 주소만 연다 [확인 `.claude-plugin/types/claude-code/index.d.ts` `LinkProps`]. 그래서 로컬 파일은 복사로 준다 |
 
 D17은 D6에 합쳤다.
 
@@ -592,7 +614,8 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 | bake가 꺼진 세션 | 프로젝트는 bake 없이 그대로 동작한다 |
 | push 인증 실패, non-fast-forward, 같은 이름의 원격 브랜치 | 다시 시도하지 않는다. force push도 하지 않는다. 그 작업을 막는 inbox 항목으로 올린다 [리뷰] |
 | `gh pr create` 실패 | 한 번만 다시 시도하고, 또 실패하면 막는 inbox 항목으로 올린다. 브랜치는 이미 push된 상태로 둔다 |
-| reviewer가 계속 Changes required | 수정과 재리뷰는 3회까지 한다. 넘으면 막는 inbox 항목으로 올린다 |
+| reviewer가 계속 Changes required | 수정과 재리뷰는 3회까지 한다. 넘으면 막는 inbox 항목으로 올린다. `/bake`는 gate 질문으로 사람에게 묻고, pane은 `YOUR TURN`이 된다(D52) |
+| 열린 PR이 있는 브랜치에서 `bake handoff` | 검사를 모두 통과하면 push만 하고 PR을 새로 만들지 않는다. 그 PR 주소를 출력한다(D52) |
 | 무인 작업이 도중에 죽음 | §8.1의 `dead` 판정을 따른다. `tick`은 `run.lock`을 잡아 보고, 잡히면 실행기와 `claude`가 모두 없다는 뜻이다. 한 번 재개하고, 또 죽으면 `tick`이 막는 inbox 항목을 만들고 알린다. PID는 쓰지 않는다 |
 | 실행기를 띄웠는데 `started`가 오지 않음 | 띄운 지 2분이 지나도 `started`가 없으면 한 번 다시 띄운다. 두 번째도 실패하면 `failed`와 막는 inbox 항목으로 넘긴다(예: launchd 환경에서 `node`나 `claude`를 찾지 못함). 잠금을 잡기 전의 틈에는 상태가 running이 아니므로 죽은 작업으로 판정되지 않는다 |
 | 실행기만 죽고 `claude`는 살아 있음 | `claude`가 잠금 fd를 물려받아 잠금이 풀리지 않는다. `tick`은 이 작업을 running으로 보고 건드리지 않는다. `claude`가 끝나면 잠금이 풀리고, `exited` 없이 끝난 것으로 보아 `dead` 판정을 따른다 |
@@ -802,6 +825,21 @@ spec과 task 파일 형식(D51):
   4. §4.4.2가 없는 SPEC 문자열이면 비교 함수가 "SPEC §4.4.2 not found"로 실패한다.
   5. `skills/bake/SKILL.md`의 design-first implementer dispatch 문단에 `goal`이 있다.
   6. 이 형식보다 먼저 쓴 spec과 task 파일은 바뀌지 않고, `lib/taskrecord.ts`는 바뀌지 않는다(구현 커밋의 `git diff --stat`으로 확인).
+
+되돌아가는 흐름과 작업 자료(D52, D53):
+
+- A44. node 테스트 `test/flows.spec.ts`: §4.6.1의 R1–R7을 내장 adapter로 이벤트 순서대로 돌리면 각 줄의 pane 글이 나온다(`paneModel`).
+  R2의 둘째 리뷰는 `step`이 review이고 그 줄 note가 `round 2`다. 되돌아간 단계에 다시 이르면 `rework`가 null이다.
+- A45. node 테스트: `graph.rework`가 있는 adapter에서 목록 밖의 되돌아감은 `uncertain`이고, 목록이 없는 adapter(ship 같은 팀 스킬)에서는
+  아니다. `/bake` 진입(reset)은 `rework`, `rounds`, `blocked`를 지운다. spec 폴더나 `.bake` 아래 파일 Edit는 단계를 옮기지 않는다.
+- A46. node 테스트: `stage` 줄의 `rework`, `rounds`, `blocked`를 `foldRecord`가 읽고, 이어받는 세션은 `blocked`와 `waiting` 없이 시작한다.
+- A47. node 테스트(가짜 `gh`): 열린 PR이 있는 브랜치의 `bake handoff`는 `gh pr create`를 부르지 않고 그 PR 주소를 출력한다.
+- A48. node 테스트: `paneResources`가 작업 기록에서 작업 폴더, spec 폴더(`spec.md`, `brief.md`, `tasks/`), 브랜치, PR을 만들고,
+  `specs_dir`이 있으면 spec과 `tasks/`는 저장소 쪽, brief는 `$BAKE_HOME` 쪽이다. 기록에 없는 자료는 없다.
+- A49. mod 테스트: 작업에 묶인 Desktop pane은 Svg 아래 PR `Link`와 경로 복사 `Button`을 그리고, 터미널은 `file://` `Link`를 그린다.
+  끝난 작업에 묶인 세션이 그 뒤 단계를 옮기면 pane이 그 단계를 그린다.
+- A50. `skills/bake/SKILL.md`가 되돌아갈 때의 `bake stage` 알림, 재리뷰 전 `bake stage review`, 3회 넘은 리뷰의 gate 질문,
+  PR 뒤 수정 절차를 지시한다. `npm run check`가 통과한다.
 
 ## 11. Done when (첫 이정표, 달성)
 
