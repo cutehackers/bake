@@ -56,6 +56,17 @@ test('bake spec new: one folder per spec, -2 when the id is taken; paths names b
   assert.notEqual(w.bake('spec', 'new').status, 0)
 })
 
+// A31: the folders `bake spec new` prints exist, in user mode and in specs_dir mode.
+test('bake spec new makes research/ and tasks/ (A31)', () => {
+  for (const w of [world(), world({ specs_dir: 'docs/specs' })]) {
+    const r = w.bake('spec', 'new', 'sub folders')
+    assert.equal(r.status, 0, r.stderr)
+    const a = JSON.parse(r.stdout)
+    assert.ok(fs.statSync(a.research).isDirectory())
+    assert.ok(fs.statSync(a.tasks).isDirectory())
+  }
+})
+
 test('bake spec mark appends status lines; list reads the last one, flat files as -', () => {
   const w = world()
   const { id, dir } = JSON.parse(w.bake('spec', 'new', 'one').stdout)

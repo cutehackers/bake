@@ -167,7 +167,8 @@ export function paths(): number {
   return 0
 }
 
-// `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) and prints its paths.
+// `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) with research/ and
+// tasks/, and prints its paths.
 // With --task it appends a `spec` line to that task's record (D45).
 // `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
 // `bake spec list`: each spec with its status; files from before D44 show "-".
@@ -193,8 +194,13 @@ export function spec(a: Args): number {
         if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
         throw e
       }
+      // Sub-folders first: on failure the command fails with no `spec` line and no JSON; the spec folder stays.
+      const research = path.join(dir, 'research')
+      const tasks = path.join(dir, 'tasks')
+      fs.mkdirSync(research)
+      fs.mkdirSync(tasks)
       if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
-      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research: path.join(dir, 'research'), tasks: path.join(dir, 'tasks'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
+      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research, tasks, status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
       return 0
     }
   }
