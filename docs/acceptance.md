@@ -137,6 +137,8 @@ scratch `BAKE_HOME`에서 돌렸다. 이 checkout은 `--plugin-dir`로 실었고
   `Now · Implementation`, `Writing code, tests first · rework after Handoff, round 1`이었다. Svg를 PNG로 바꿔(`qlmanage -t`) 눈으로
   확인했다. 자료 목록은 작업 폴더, spec, brief, tasks, 브랜치 `bake/subtract`, PR 주소였다(A48).
 - **확인하지 못한 것**: 실제 대화형 세션의 mod pane. 대화형 `claude`가 scratch 폴더 신뢰 확인에서 멈췄고, 이 확인은 사람이 골라야
-  한다. 그래서 mod가 실패한 Bash(`tool.call`)의 결과에서 `handoff stopped:`를 읽는지, Desktop이 Svg 아래 `Link`와 복사 `Button`을
-  어떻게 놓는지는 실제 화면으로 보지 않았다. mod 테스트(A49)만 통과했다.
+  한다. 실패한 Bash의 `tool.call` 결과는 throw가 아니라 `{ result, text, isError }`로 온다는 타입 계약
+  (`.claude-plugin/types/claude-code/index.d.ts` `ToolCallResult`)대로 mod 테스트를 더했고, mod가 `handoff stopped:`를 읽어
+  `YOUR TURN · Handoff stopped`를 그린다. Desktop이 Svg 아래 `Link`와 복사 `Button`을 어떻게 놓는지는 실제 화면으로 보지 않았다
+  (mod 테스트 A49만 통과).
 - scratch 저장소의 `git status`는 비어 있었고, 사용자 `~/.bake`에는 아무것도 생기지 않았다.

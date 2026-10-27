@@ -28,3 +28,20 @@ test('calls inside a subagent do not move the stage', async ($: any, on: any) =>
   expect(await term.find({ type: 'Text', text: /● Now · Implementation/ })).toBeDefined()
   await term.unmount()
 })
+
+test('D52 R6: a stopped bake handoff (an error result) makes the pane your turn with the reason', async ($: any, on: any) => {
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('tool.call', (_$: any, e: any) =>
+    String(e.command).startsWith('bake handoff')
+      ? { result: { stdout: '', stderr: '' }, text: 'Exit code 2\nhandoff stopped: no bake-reviewer Ready record for 366bbfd0', isError: true }
+      : { result: 'ok' },
+  )
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.tool.call({ tool: 'Bash', command: 'bake stage handoff' })
+  await $.tool.call({ tool: 'Bash', command: 'bake handoff --title "feat: x"' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect(await term.find({ type: 'Text', text: /⏸ YOUR TURN · Handoff stopped/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /no bake-reviewer Ready record for 366bbfd0\./ })).toBeDefined()
+  await term.unmount()
+})
