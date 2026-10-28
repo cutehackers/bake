@@ -2,6 +2,14 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.5.0 (2026-10-28)
+
+- 추가: pane이 되돌아가는 흐름을 그린다. 리뷰나 검증에서 돌아와 고치는 중이면 "rework after Code review, round 1 of 3"처럼 어디서 몇 번째로 돌아왔는지 보이고, 재리뷰는 Code review 줄에 "round 2"로 보인다. PR을 연 뒤 CI나 리뷰 의견을 고치는 것도 "rework after Handoff"로 보인다.
+- 추가: `bake handoff`가 멈추면 pane이 "YOUR TURN · Handoff stopped"와 멈춘 이유를 보여 준다. 다시 시도해 PR이 열리면 "Review and merge"로 바뀐다.
+- 추가: pane 아래 Files 목록에 작업 기록 폴더, spec, brief, tasks, 브랜치, PR 링크가 보인다.
+- 추가: adapter `graph.rework`(선택)로 허용할 되돌아감과 횟수 상한을 정할 수 있다. 목록 밖의 되돌아감은 `?`로 보인다. 쓰지 않으면 모든 되돌아감을 그대로 받는다.
+- 수정: 실패한 명령(exit 2인 `bake handoff` 등)의 결과도 단계 판별에 쓴다. 전에는 멈춘 handoff가 pane에 드러나지 않았다.
+
 ## 0.4.0 (2026-10-27)
 
 - 추가: spec 작성 중 세션이 끝나도 이어 쓴다. `/bake`가 dispatch 입력을 `brief.md`에 남기고, specifier는 절 뼈대를 먼저 쓴 뒤 절마다 저장한다. 새 세션은 `bake task bind`가 출력하는 `spec: <spec-id>` 줄로 spec을 찾아 첫 미완 절부터 이어 간다.
