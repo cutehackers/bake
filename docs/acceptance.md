@@ -136,9 +136,31 @@ scratch `BAKE_HOME`에서 돌렸다. 이 checkout은 `--plugin-dir`로 실었고
   R6는 `⏸ YOUR TURN · Handoff stopped`와 이유, "See the inbox (/bake-floor).", R7은 `Task: add subtract · ended (PR opened)`,
   `Now · Implementation`, `Writing code, tests first · rework after Handoff, round 1`이었다. Svg를 PNG로 바꿔(`qlmanage -t`) 눈으로
   확인했다. 자료 목록은 작업 폴더, spec, brief, tasks, 브랜치 `bake/subtract`, PR 주소였다(A48).
-- **확인하지 못한 것**: 실제 대화형 세션의 mod pane. 대화형 `claude`가 scratch 폴더 신뢰 확인에서 멈췄고, 이 확인은 사람이 골라야
+- **확인하지 못한 것(10-27 당시)**: 실제 대화형 세션의 mod pane. 대화형 `claude`가 scratch 폴더 신뢰 확인에서 멈췄고, 이 확인은 사람이 골라야
   한다. 실패한 Bash의 `tool.call` 결과는 throw가 아니라 `{ result, text, isError }`로 온다는 타입 계약
   (`.claude-plugin/types/claude-code/index.d.ts` `ToolCallResult`)대로 mod 테스트를 더했고, mod가 `handoff stopped:`를 읽어
   `YOUR TURN · Handoff stopped`를 그린다. Desktop이 Svg 아래 `Link`와 복사 `Button`을 어떻게 놓는지는 실제 화면으로 보지 않았다
   (mod 테스트 A49만 통과).
 - scratch 저장소의 `git status`는 비어 있었고, 사용자 `~/.bake`에는 아무것도 생기지 않았다.
+
+### 대화형 pane 확인(2026-10-28)
+
+사람이 scratch 폴더 신뢰를 고른 뒤, 대화형 `claude` 2.1.312를 tmux(200x60) 안에서 이 checkout으로 열었다(`--plugin-dir`, `PATH` 앞에
+이 checkout의 `bin/`). 대화형 모드는 시작 인자로 준 프롬프트를 실행하지 않아, 38단계 스크립트를 `tmux paste-buffer`로 입력창에 넣었다.
+하네스가 `sleep 25`를 막아 대기는 `node -e "setTimeout(()=>{},25000)"`로 바꿨다. 3초마다 `tmux capture-pane`으로 오른쪽 pane을 읽어
+바뀔 때마다 저장했다. reviewer 판정은 10-27과 같이 `hooks/review-record.ts`로 대신했고, PR은 가짜 `gh`가 열었다.
+
+- **R2**: review 중 Edit에 `Now · Implementation`, `rework after Code review, round 1 of 3`. verify에서도 유지되고, 다시
+  `bake stage review`에서 rework 줄이 사라지고 Code review 줄에 `round 2`가 붙었다.
+- **R6**: 리뷰 기록 없이 `bake handoff`를 부르자 `⏸ YOUR TURN · Handoff stopped`와 `no bake-reviewer Ready record for <sha>. See the
+  inbox (/bake-floor).`
+- **R6 뒤 다시 시도(새로 찾은 구멍)**: 리뷰를 기록하고 handoff 단계에서 `bake handoff`를 다시 불러 PR이 열려도 pane이 계속 `Handoff
+  stopped`와 지난 이유를 보였다. 단계가 그대로 handoff라 `blocked`를 지우지 않았다. 새 대기(`wait: start`)가 지난 멈춤을 지우게 고쳤고
+  (`lib/stage.ts`, 테스트 R6), 다시 돌리자 PR이 열리는 즉시 `⏸ YOUR TURN · Handoff`, `Review and merge the pull request.`가 되었다.
+- **자료 목록**: Files에 Task record, Spec, Brief, Tasks, `[ Branch bake/subtract ]`, Pull request가 보였다(A48).
+- **R7**: PR 뒤 CI 수정 Edit에 `rework after Handoff, round 1`. verify, review(`round 2`), handoff를 지나 `⏸ YOUR TURN · Handoff`,
+  `Review and merge the pull request.`, Handoff 줄에 `round 2`.
+- 첫 시도는 scratch 문제로 버렸다. 앞선 실행이 bare remote의 HEAD를 `bake/subtract`로 남겨 adapter `git.base`가 `bake/subtract`였고,
+  `bake handoff`가 보호 브랜치로 보고 막았다(bake의 동작이 맞다). remote HEAD를 `main`으로 되돌리고 다시 돌렸다.
+- **확인하지 못한 것**: Desktop Svg. tmux는 터미널이라 `render.log`에 `surfaces: ["terminal"]`만 남았다. Desktop 화면의 Svg와 `Link`,
+  복사 `Button` 배치는 여전히 mod 테스트(A49)와 10-27의 PNG 변환으로만 확인했다.
