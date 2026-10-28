@@ -232,8 +232,10 @@ function detectOne(adapter: Adapter, state: StageState, ev: BakeEvent, now: numb
     next.waiting = false
     next.blocked = null
   }
+  // A new wait replaces the stop it waited on: a retried handoff that opens the PR is no longer stopped (D52).
   const blocked = fill(rule.blocked, m)
   if (blocked) next.blocked = blocked
+  else if (rule.wait === 'start') next.blocked = null
   if (rule.uncertain) next.uncertain = true
 
   if (sameState(state, next) && !rule.reset) return { state, changed: false, rule }

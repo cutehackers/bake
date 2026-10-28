@@ -99,6 +99,11 @@ test('R6: a stopped handoff waits on the person with its reason; the next stage 
   }
   // A handoff that opens the PR is not a stop.
   assert.equal(run([...toReview(), bash('bake stage handoff'), postBash('bake handoff --title t', 'https://github.com/a/b/pull/3\n')]).blocked, null)
+  // Retrying the stopped handoff from handoff itself: the opened PR replaces the stop (real pane, 2.1.312).
+  const opened = run([postBash('bake handoff --title t', 'https://github.com/a/b/pull/3\n')], undefined, s)
+  assert.equal(opened.blocked, null)
+  assert.equal(opened.waiting, true)
+  assert.match(text(opened), /⏸ YOUR TURN · Handoff\n {2}Review and merge the pull request\.$/m)
 })
 
 test('R7: after the PR opens, fixing CI or review comments is rework after Handoff, and the next handoff waits again', () => {
