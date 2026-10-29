@@ -164,3 +164,15 @@ scratch `BAKE_HOME`에서 돌렸다. 이 checkout은 `--plugin-dir`로 실었고
   `bake handoff`가 보호 브랜치로 보고 막았다(bake의 동작이 맞다). remote HEAD를 `main`으로 되돌리고 다시 돌렸다.
 - **확인하지 못한 것**: Desktop Svg. tmux는 터미널이라 `render.log`에 `surfaces: ["terminal"]`만 남았다. Desktop 화면의 Svg와 `Link`,
   복사 `Button` 배치는 여전히 mod 테스트(A49)와 10-27의 PNG 변환으로만 확인했다.
+
+### Desktop pane 확인: 자료 칩, 복사 알림, 명령 응답 (2026-10-29, D54)
+
+사람이 Desktop(Claude Code 2.1.312)에서 이 checkout을 로컬 marketplace(`claude plugin marketplace add ~/workspace/bake`)로 설치해 봤다.
+이 설치는 checkout을 그 자리에서 싣기 때문에 `/reload-plugins`로 고친 코드를 다시 읽었다.
+
+- **A62**: `/bake-floor`가 `bake floor opened: 4 tasks, 6 inbox items`를, `/bake-pane`이 `bake pane opened`를 찍었고 "no command.run hook
+  answered it"는 나오지 않았다. 원인은 `/bake-floor` 뒤 `/bake-pane`에서 `stopFloor()`가 throw한 것이었다(`$.clock.every`는 `{ cancel }`).
+- **A61**: Files 아래 자료가 칩(종류 배지 `DIR`·`MD`, 이름, 흐린 보조 글)으로 그려졌고, 누르면 toast가 떴다. 처음 칩은 배지의 테두리 Box 때문에
+  참고 디자인보다 높았고, 쉬는 테두리(`borderDimColor`)는 어두운 테마에서 보이지 않았다. 배지를 색 글로, 테두리를 `gray`로, 배치를 세로 리스트로
+  고친 뒤 사람이 화면을 보고 받아들였다.
+- **확인하지 못한 것**: Spec 줄(`Spec: …`)이 Desktop Svg에 그려지는 모습은 사람이 따로 말하지 않았다. node 테스트 A56과 mod 테스트 A57만 통과했다.
