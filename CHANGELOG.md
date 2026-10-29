@@ -2,6 +2,13 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.5.1 (2026-10-29)
+
+- 추가: 작업에 spec이 있으면 pane의 Task 줄 위에 `Spec: <spec 제목>`이 보인다. 제목은 spec.md의 첫 `# ` 줄이고, 없으면 spec id다.
+- 바뀜: Desktop·VS Code pane의 Files가 칩 목록으로 보인다. 칩마다 종류 배지(`MD`, `DIR`, `GIT`, `PR`), 이름, 보조 글이 있고, 마우스를 올리면 복사 아이콘(PR은 여는 아이콘도)이 나온다.
+- 수정: Files의 자료를 누르면 복사 결과를 toast로 알린다(`Copied Spec path: ~/…`, 실패하면 이유와 경로). 전에는 눌러도 아무 반응이 없었다.
+- 수정: `/bake-floor`를 연 뒤 `/bake-pane`을 실행하면 "no command.run hook answered it"가 나오던 문제를 고쳤다. 두 명령은 이제 결과를 한 줄로 답한다.
+
 ## 0.5.0 (2026-10-28)
 
 - 추가: pane이 되돌아가는 흐름을 그린다. 리뷰나 검증에서 돌아와 고치는 중이면 "rework after Code review, round 1 of 3"처럼 어디서 몇 번째로 돌아왔는지 보이고, 재리뷰는 Code review 줄에 "round 2"로 보인다. PR을 연 뒤 CI나 리뷰 의견을 고치는 것도 "rework after Handoff"로 보인다.
