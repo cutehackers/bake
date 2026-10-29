@@ -44,7 +44,7 @@
   - 자료 버튼의 `onPress`는 `$.ui.copy({ text: r.target, surface: press.surface })`를 기다리고 그 결과로 `$.ui.toast(copyNotice(...))`를 부른다. `$.ui.copy`가 throw하면 `{ isCopied: false, reason: 'error' }`로 본다. 클립보드에 들어가는 글은 지금처럼 절대 경로 그대로다. `~`는 알림 글에만 쓴다.
   - 원격 화면(Desktop·VS Code·모바일)은 자료를 **칩**으로 그린다(사람이 준 참고 디자인, 2026-10-29). `Files` 머리와 칩 묶음을 `Box({ flexDirection: 'column', marginTop: 'md' })`로 감싸고, `Files`(`bold`) 아래 `Box({ flexDirection: 'row', flexWrap: 'wrap', gap: 'sm', marginTop: 'xs' })`에 칩을 늘어놓는다. 칩 하나는:
     - 바깥 `Box({ key: 'chip-<i>', flexDirection: 'row', alignItems: 'center', gap: 'sm', paddingX: 1, borderStyle: 'round', borderDimColor: true, hover: { borderColor: <tone> } })`.
-    - 종류 배지: `Box({ borderStyle: 'round', borderColor: <tone>, paddingX: 1 })` 안에 `Text({ color: <tone> }, <badge>)`.
+    - 종류 배지: `Text({ color: <tone>, weight: 'semibold' }, <badge>)`. 칩은 `paddingY: 0`이다. 처음에는 배지를 테두리 Box로 그렸으나 실제 Desktop이 칩을 참고 디자인보다 높게 그려, 사람의 요청으로 납작하게 바꿨다 [확인 Desktop 화면, 2026-10-29].
     - 이름: `Button({ key: 'resource-<i>', plain: true, label: <title> })`. 누르면 복사와 복사 알림.
     - 보조 글: `Text({ dimColor: true }, '· ' + <meta>)`.
     - hover 때 보이는 동작: `Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs' })` 안에 복사 아이콘 `Button({ key: 'copy-<i>', plain: true, label: '⧉' })`(이름과 같은 동작), PR이면 여는 `Link({ href, label: '↗' })`.

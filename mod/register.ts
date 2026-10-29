@@ -414,11 +414,13 @@ function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]):
       alignItems: 'center',
       gap: 'sm',
       paddingX: 1,
+      paddingY: 0,
       borderStyle: 'round',
       borderDimColor: true,
       hover: { borderColor: c.tone },
       children: [
-        el.Box({ borderStyle: 'round', borderColor: c.tone, paddingX: 1, children: [el.Text({ color: c.tone, children: [c.badge] })] }),
+        // A coloured Text, not a bordered Box: a Desktop draws a bordered badge taller than the line (A61).
+        el.Text({ color: c.tone, weight: 'semibold', children: [c.badge] }),
         name,
         el.Text({ dimColor: true, children: ['· ' + c.meta] }),
         el.Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs', children: actions }),

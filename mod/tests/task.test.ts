@@ -456,8 +456,13 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
     const chip = boxes.find((b) => b.props?.key === `chip-${i}`)
     expect(chip?.props?.borderStyle).toBe('round')
     expect(chip?.hover?.borderColor).toBeDefined()
+    // A flat chip: one row high, so the badge is a coloured Text, not a bordered Box (A61 on Desktop).
+    expect(chip?.props?.paddingY).toBe(0)
+    expect((chip?.props?.children ?? []).some((c: any) => c?.type === 'Box' && c.props?.borderStyle)).toBe(false)
   }
-  expect(await desk.find({ type: 'Text', text: 'MD' })).toBeDefined()
+  const badge = await desk.find({ type: 'Text', text: 'MD' })
+  expect(badge?.props?.color).toBe('magenta')
+  expect(badge?.props?.weight).toBe('semibold')
   expect(await desk.find({ type: 'Text', text: 'GIT' })).toBeDefined()
   const name = await desk.find({ key: 'resource-1' })
   expect(name?.type).toBe('Button')
