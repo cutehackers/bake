@@ -15,6 +15,9 @@ interface World {
   invalidations: number
   everies: number
   out: Map<string, string>
+  toasts: string[]
+  // What ui.open answers; a test swaps it.
+  open: () => unknown
   tick: () => void
   write: (path: string, text: string) => void
   append: (path: string, ev: Record<string, unknown>) => void
@@ -30,6 +33,8 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     invalidations: 0,
     everies: 0,
     out: new Map(),
+    toasts: [],
+    open: () => ({ value: { isPlaced: true } }),
     tick: () => {},
     write(path, text) {
       w.files.set(path, text)
@@ -82,7 +87,11 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     return { value: [...names].map(([name, kind]) => ({ name, kind, size: 0, mtimeMs: 1, isLink: false })) }
   })
   on('fs.write', () => ({ value: undefined }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => w.open())
+  on('ui.toast', (_$: any, e: any) => {
+    w.toasts.push(e.text)
+    return { value: undefined }
+  })
   on('turn.complete', (_$: any, e: any) => ({ text: e.answer ?? '' }))
   on('command.run', () => ({}))
   on('ui.invalidate', () => {
@@ -369,4 +378,179 @@ test('A49 (D52) after the task ended, a stage change in this session draws this 
   expect(t).toMatch(/● Now · Implementation/)
   expect(t).toMatch(/rework after Handoff/)
   expect(t).toMatch(/Task: Fix login · ended \(PR opened\)/)
+})
+
+// D54: a task with a spec, a pushed branch and a PR. Resources: 0 Task record, 1 Spec, 2 Brief, 3 Tasks,
+// 4 Branch, 5 Pull request.
+const SPEC_ID = '2026-10-27-login'
+const SPEC_MD = `/h/repo/specs/${SPEC_ID}/spec.md`
+
+function seedSpecTask(w: World): void {
+  seedTask(w)
+  const p = record('repo', 'T1')
+  w.append(p, { type: 'spec', spec_id: SPEC_ID })
+  w.append(p, { type: 'pushed', branch: 'feat/login' })
+  w.append(p, { type: 'pr', url: 'https://github.com/acme/repo/pull/5' })
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+}
+
+function copyAnswer(on: any, answer: (text: string) => unknown): string[] {
+  const copied: string[] = []
+  on('ui.copy', (_$: any, e: any) => {
+    copied.push(e.text)
+    return answer(e.text)
+  })
+  return copied
+}
+
+test('A-2 (D54) pressing a Desktop resource copies the absolute path and toasts the result', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  const copied = copyAnswer(on, () => ({ value: { isCopied: true } }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  await desk.press({ key: 'resource-1' })
+  expect(copied).toEqual([SPEC_MD])
+  expect(w.toasts).toEqual([`Copied Spec path: ${SPEC_MD}`])
+  await desk.press({ key: 'resource-4' })
+  expect(w.toasts[1]).toBe('Copied Branch feat/login')
+  await desk.unmount()
+})
+
+test('A-3 (D54) a refused or failed copy toasts why, and the press still ends', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  let answer: unknown = { value: { isCopied: false, reason: 'no-clipboard' } }
+  copyAnswer(on, () => answer)
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  await desk.press({ key: 'resource-1' })
+  expect(w.toasts).toEqual([`Could not copy (no-clipboard). Spec: ${SPEC_MD}`])
+  answer = { deny: 'no' }
+  await desk.press({ key: 'resource-1' })
+  expect(w.toasts[1]).toBe(`Could not copy (error). Spec: ${SPEC_MD}`)
+  await desk.unmount()
+  // The pane still draws after both presses.
+  expect(await paneText($)).toMatch(/Task: Fix login/)
+})
+
+test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what resource-<i> does; the terminal list is unchanged', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  const copied = copyAnswer(on, () => ({ value: { isCopied: true } }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  const tree: any = await desk.drawn()
+  const boxes: any[] = []
+  const walk = (n: any): void => {
+    if (!n || typeof n !== 'object') return
+    if (n.type === 'Box') boxes.push(n)
+    for (const c of n.props?.children ?? n.children ?? []) walk(c)
+  }
+  walk(tree)
+  const group = boxes.find((b) => b.props?.marginTop === 'md' && b.props?.flexDirection === 'column')
+  expect(group).toBeDefined()
+  const row = boxes.find((b) => b.props?.flexDirection === 'row' && b.props?.flexWrap === 'wrap' && b.props?.gap === 'sm')
+  expect(row).toBeDefined()
+  for (let i = 0; i < 6; i++) {
+    const chip = boxes.find((b) => b.props?.key === `chip-${i}`)
+    expect(chip?.props?.borderStyle).toBe('round')
+    expect(chip?.hover?.borderColor).toBeDefined()
+  }
+  expect(await desk.find({ type: 'Text', text: 'MD' })).toBeDefined()
+  expect(await desk.find({ type: 'Text', text: 'GIT' })).toBeDefined()
+  const name = await desk.find({ key: 'resource-1' })
+  expect(name?.type).toBe('Button')
+  expect(name?.props?.plain).toBe(true)
+  expect(name?.text).toBe('Spec')
+  // A Link carries no key on the surface, so the PR name is found by its text.
+  const pr = await desk.find({ type: 'Link', text: 'Pull request' })
+  expect(pr?.props?.href).toBe('https://github.com/acme/repo/pull/5')
+  expect(await desk.find({ type: 'Button', text: 'Pull request' })).toBeUndefined()
+  // The drawn tree keeps `hover` beside `props`.
+  expect(boxes.some((b) => b.props?.display === 'none' && b.hover?.display === 'flex')).toBe(true)
+  await desk.press({ key: 'copy-1' })
+  expect(copied).toEqual([SPEC_MD])
+  expect(w.toasts).toEqual([`Copied Spec path: ${SPEC_MD}`])
+  await desk.press({ key: 'copy-5' })
+  expect(copied[1]).toBe('https://github.com/acme/repo/pull/5')
+  expect(w.toasts[1]).toBe('Copied Pull request link: https://github.com/acme/repo/pull/5')
+  await desk.unmount()
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe('file://' + SPEC_MD)
+  expect(await term.find({ key: 'chip-0' })).toBeUndefined()
+  await term.press({ key: 'resource-4' })
+  expect(w.toasts[2]).toBe('Copied Branch feat/login')
+  await term.unmount()
+})
+
+test('A-7 (D54) the spec line shows the first # title, else the spec id; a task without a spec has none', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  w.write(SPEC_MD, '# Login   fix\n\n## 1. Problem\n')
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  let t = await paneText($)
+  expect(t).toMatch(/Spec: Login fix\n(.*\n)*Task: Fix login/)
+  w.write(SPEC_MD, '## 1. Problem\n')
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(await paneText($)).toMatch(new RegExp(`Spec: ${SPEC_ID}`))
+  w.remove(SPEC_MD)
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  t = await paneText($)
+  expect(t).toMatch(new RegExp(`Spec: ${SPEC_ID}`))
+})
+
+test('A-7 (D54) a bound task without a spec draws no spec line', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const t = await paneText($)
+  expect(t).toMatch(/Task: Fix login/)
+  expect(t).not.toMatch(/Spec:/)
+  expect(w.log.filter((l) => l.includes('/specs/')).length).toBe(0)
+})
+
+test('A-8 (D54) spec.md is read again only when its mtime moves', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  w.write(SPEC_MD, '# First title\n')
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  for (const id of ['t1', 't2', 't3']) await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: id, reason: 'answer' })
+  await $.command.run({ command: 'bake-pane', args: '' })
+  const reads = () => w.log.filter((l) => l === 'read ' + SPEC_MD).length
+  expect(reads()).toBe(1)
+  expect(await paneText($)).toMatch(/Spec: First title/)
+  w.write(SPEC_MD, '# Second title\n')
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't4', reason: 'answer' })
+  expect(reads()).toBe(2)
+  expect(await paneText($)).toMatch(/Spec: Second title/)
+})
+
+test('A-9 (D54) an unbound session never stats or reads specs/', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  w.write(SPEC_MD, '# Title\n')
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: null }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  await $.command.run({ command: 'bake-pane', args: '' })
+  expect(await paneText($)).not.toMatch(/Spec:/)
+  expect(w.log.filter((l) => l.includes('/specs/')).length).toBe(0)
+})
+
+test('A-10 (D54) /bake-pane and /bake-floor answer one line: opened, waiting for room, or could not open', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w, 'repo', B)
+  w.write('/h/repo/inbox/i1.json', JSON.stringify({ kind: 'question', blocking: false, title: 'Q' }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  expect((await $.command.run({ command: 'bake-pane', args: '' }))?.text).toBe('bake pane opened')
+  expect((await $.command.run({ command: 'bake-floor', args: '' }))?.text).toBe('bake floor opened: 1 tasks, 1 inbox items')
+  w.open = () => ({ value: { isPlaced: false, reason: 'narrow' } })
+  expect((await $.command.run({ command: 'bake-pane', args: '' }))?.text).toBe('bake pane is waiting for room (narrow)')
+  expect((await $.command.run({ command: 'bake-floor', args: '' }))?.text).toBe('bake floor is waiting for room (narrow)')
+  w.open = () => ({ deny: 'refused\nmore' })
+  expect(String((await $.command.run({ command: 'bake-pane', args: '' }))?.text)).toMatch(/^bake pane could not open: [^\n]*$/)
+  expect(String((await $.command.run({ command: 'bake-floor', args: '' }))?.text)).toMatch(/^bake floor could not open: [^\n]*$/)
 })

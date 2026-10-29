@@ -12,7 +12,7 @@
 
 import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
-import { paneModel, paneResources, renderFloorLines, renderFloorSvg, renderLines, renderSvg } from '../lib/render.ts'
+import { copyNotice, paneModel, paneResources, renderFloorLines, renderFloorSvg, renderLines, renderSvg, resourceChip, specTitle } from '../lib/render.ts'
 import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
@@ -30,8 +30,11 @@ let view: 'session' | 'floor' = 'session'
 let placed = false
 let floor: FloorModel = { tasks: [], items: [] }
 let floorSig = ''
-let stopFloor: (() => void) | null = null
+// $.clock.every gives a Timer ({ cancel }).
+let stopFloor: { cancel: () => void } | null = null
 let home = ''
+// HOME, for `~` in copy notices (D54). Read always, not only when BAKE_HOME is unset.
+let userHome = ''
 // The main worktree, where an adapter's specs_dir is (D53).
 let mainDir = ''
 let sessionId = 'unknown'
@@ -45,6 +48,10 @@ let taskArchived = false
 let seed = false
 // D52: this session moved on after its task ended (a fix after the PR), so the pane draws this session.
 let ownAfterEnd = false
+// D54: the spec.md last read, its mtime then, and the title taken from it (null: none found or not read).
+let specPath = ''
+let specMtime = -2
+let specText: string | null = null
 // What was last drawn, so a read record that draws the same does not redraw.
 let drawnSig = ''
 // Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
@@ -105,7 +112,8 @@ async function loadProject($: any): Promise<void> {
   const main = common ? common.replace(/\/[^/]+\/?$/, '') : cwd
   mainDir = main
   const envHome = await envText(() => $.env.get('BAKE_HOME'))
-  home = envHome || (await envText(() => $.env.get('HOME'))) + '/.bake'
+  userHome = await envText(() => $.env.get('HOME'))
+  home = envHome || userHome + '/.bake'
   // Adapters are the person's data in $BAKE_HOME/adapters, as lib/node/project.ts reads them (D43).
   const override = await envText(() => $.env.get('BAKE_ADAPTERS_DIR'))
   const dir = override ? (override.startsWith('/') ? override : cwd + '/' + override) : home + '/adapters'
@@ -177,13 +185,43 @@ async function refreshTask($: any): Promise<void> {
   }
 }
 
+// Where spec folders are: adapter specs_dir (from the main worktree), or $BAKE_HOME/<project>/specs.
+function specsRoot(a: Adapter): string {
+  const dir = a.specs_dir
+  return dir ? (dir.startsWith('/') ? dir : mainDir + '/' + dir.replace(/^\.\//, '')) : home + '/' + state.project + '/specs'
+}
+
 // D53: the bound task's resources. An archived task's folder is gone, so it has none.
 function resources(): PaneResource[] {
   if (!task || !taskId || taskArchived || !adapter) return []
   const own = home + '/' + state.project + '/specs'
-  const dir = adapter.specs_dir
-  const specs = dir ? (dir.startsWith('/') ? dir : mainDir + '/' + dir.replace(/^\.\//, '')) : own
-  return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, specs, specStatus: own })
+  return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, specs: specsRoot(adapter), specStatus: own })
+}
+
+// D54: the bound task's spec title. spec.md is read only when its path or mtime moved; a missing file
+// leaves no title, a read error keeps the last one and reads again on the next event.
+async function refreshSpec($: any): Promise<void> {
+  if (!task || !taskId || taskArchived || !task.specId || !adapter) return
+  const path = specsRoot(adapter) + '/' + task.specId + '/spec.md'
+  if (path !== specPath) {
+    // Another task (or the first look): the last title is not this spec's.
+    specPath = path
+    specMtime = -2
+    specText = null
+  }
+  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
+  if (m === specMtime) return
+  if (m < 0) {
+    specMtime = -1
+    specText = null
+    return
+  }
+  try {
+    specText = specTitle(String(await $.fs.read(path)))
+    specMtime = m
+  } catch {
+    // read error: try again on the next event
+  }
 }
 
 // What the pane draws: the task record while bound (or just archived), this session's own state otherwise.
@@ -197,6 +235,7 @@ function drawn(): { state: StageState; ctx?: PaneTaskContext } {
     mine: task.holder === null || task.holder === sessionId,
     ended: task.ended?.reason ?? null,
     archived: taskArchived,
+    spec: task.specId ? (specText ?? task.specId) : null,
   }
   if (task.ended && ownAfterEnd) return { state, ctx }
   return { state: task.state ? { ...task.state, project: state.project } : state, ctx }
@@ -234,6 +273,7 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
     }
   }
   await refreshTask($)
+  await refreshSpec($)
   await redraw($)
 }
 
@@ -308,7 +348,7 @@ function startFloor($: any): void {
 }
 
 function endFloor(): void {
-  if (stopFloor) stopFloor()
+  if (stopFloor) stopFloor.cancel()
   stopFloor = null
 }
 
@@ -328,17 +368,77 @@ function linesTree(Box: any, Text: any, lines: TermLine[]): unknown {
   return Box({ flexDirection: 'column', children: textLines(Text, lines) })
 }
 
+// D54: copy the resource's text and toast what happened. A thrown copy counts as failed; a thrown toast is
+// ignored. The clipboard gets the absolute path; only the notice shortens HOME to `~`.
+async function copyResource($: any, r: PaneResource, surface: unknown): Promise<void> {
+  let result: { isCopied: boolean; reason?: string }
+  try {
+    result = await $.ui.copy({ text: r.target, surface })
+  } catch {
+    result = { isCopied: false, reason: 'error' }
+  }
+  try {
+    $.ui.toast(copyNotice(r, result, userHome))
+  } catch {
+    // the copy result stands
+  }
+}
+
 // D53: a web page is a Link everywhere. A local path is a file:// Link in the terminal; remote surfaces open
 // only https, so there it is a Button that copies the path. A branch is copied everywhere.
+// D54: the terminal keeps its list; remote surfaces draw each resource as a round chip (badge, name, dim
+// meta, and on hover a copy icon and, for a PR, an open link), wrapped in a spaced row.
 function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]): unknown[] {
   if (!list.length) return []
-  const items = list.map((r, i) => {
-    const key = `resource-${i}`
-    if (r.kind === 'url') return el.Link({ key, href: r.target, label: r.label })
-    if (r.kind === 'path' && terminal) return el.Link({ key, href: 'file://' + r.target, label: r.label })
-    return el.Button({ key, onPress: (press: any) => $.ui.copy({ text: r.target, surface: press.surface }), children: [r.label] })
+  const copy = (r: PaneResource) => (press: any) => copyResource($, r, press.surface)
+  if (terminal) {
+    const items = list.map((r, i) => {
+      const key = `resource-${i}`
+      if (r.kind === 'url') return el.Link({ key, href: r.target, label: r.label })
+      if (r.kind === 'path') return el.Link({ key, href: 'file://' + r.target, label: r.label })
+      return el.Button({ key, onPress: copy(r), children: [r.label] })
+    })
+    return [el.Text({ children: ['Files'], bold: true }), ...items]
+  }
+  const chips = list.map((r, i) => {
+    const c = resourceChip(r)
+    const name =
+      r.kind === 'url'
+        ? el.Link({ key: `resource-${i}`, href: r.target, label: c.title })
+        : el.Button({ key: `resource-${i}`, plain: true, label: c.title, onPress: copy(r) })
+    const actions = [el.Button({ key: `copy-${i}`, plain: true, label: '⧉', onPress: copy(r) })]
+    if (r.kind === 'url') actions.push(el.Link({ key: `open-${i}`, href: r.target, label: '↗' }))
+    return el.Box({
+      key: `chip-${i}`,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 'sm',
+      paddingX: 1,
+      borderStyle: 'round',
+      borderDimColor: true,
+      hover: { borderColor: c.tone },
+      children: [
+        el.Box({ borderStyle: 'round', borderColor: c.tone, paddingX: 1, children: [el.Text({ color: c.tone, children: [c.badge] })] }),
+        name,
+        el.Text({ dimColor: true, children: ['· ' + c.meta] }),
+        el.Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs', children: actions }),
+      ],
+    })
   })
-  return [el.Text({ children: ['Files'], bold: true }), ...items]
+  return [
+    el.Box({
+      flexDirection: 'column',
+      marginTop: 'md',
+      children: [
+        el.Text({ children: ['Files'], bold: true }),
+        el.Box({ flexDirection: 'row', flexWrap: 'wrap', gap: 'sm', marginTop: 'xs', children: chips }),
+      ],
+    }),
+  ]
+}
+
+function firstLine(err: unknown): string {
+  return String(err instanceof Error ? err.message : err).split('\n')[0]
 }
 
 // A pane failure never blocks the prompt, the tool call or the close: pass the event on, or keep the result
@@ -357,25 +457,36 @@ export function register(on: any): void {
     return next(e)
   })
 
+  // D54: each command answers one line, so the transcript says what happened (opened, waiting, failed).
   on('command.run', { command: 'bake-pane' }, async ($: any) => {
-    view = 'session'
-    endFloor()
-    await safe(() => refreshTask($), undefined)
-    const res = await $.ui.open({ id: PANE, title: 'bake' })
-    placed = Boolean(res && res.isPlaced)
-    $.ui.invalidate('ui.render')
-    return {}
+    try {
+      view = 'session'
+      endFloor()
+      await safe(() => refreshTask($), undefined)
+      await safe(() => refreshSpec($), undefined)
+      const res = await $.ui.open({ id: PANE, title: 'bake' })
+      placed = Boolean(res && res.isPlaced)
+      $.ui.invalidate('ui.render')
+      return { text: placed ? 'bake pane opened' : `bake pane is waiting for room (${res?.reason ?? 'unknown'})` }
+    } catch (err) {
+      return { text: `bake pane could not open: ${firstLine(err)}` }
+    }
   })
 
   on('command.run', { command: 'bake-floor' }, async ($: any) => {
-    view = 'floor'
-    floorSig = ''
-    await refreshFloor($)
-    startFloor($)
-    const res = await $.ui.open({ id: PANE, title: 'bake floor' })
-    placed = Boolean(res && res.isPlaced)
-    $.ui.invalidate('ui.render')
-    return {}
+    try {
+      view = 'floor'
+      floorSig = ''
+      await refreshFloor($)
+      startFloor($)
+      const res = await $.ui.open({ id: PANE, title: 'bake floor' })
+      placed = Boolean(res && res.isPlaced)
+      $.ui.invalidate('ui.render')
+      if (!placed) return { text: `bake floor is waiting for room (${res?.reason ?? 'unknown'})` }
+      return { text: `bake floor opened: ${floor.tasks.length} tasks, ${floor.items.length} inbox items` }
+    } catch (err) {
+      return { text: `bake floor could not open: ${firstLine(err)}` }
+    }
   })
 
   on('prompt.submit', async ($: any, e: any, next: any) => {
