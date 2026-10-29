@@ -434,7 +434,8 @@ function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]):
       marginTop: 'md',
       children: [
         el.Text({ children: ['Files'], bold: true }),
-        el.Box({ flexDirection: 'row', flexWrap: 'wrap', gap: 'sm', marginTop: 'xs', children: chips }),
+        // A list, one chip per line as wide as the pane (A61).
+        el.Box({ key: 'files-list', flexDirection: 'column', alignItems: 'stretch', gap: 'xs', marginTop: 'xs', children: chips }),
       ],
     }),
   ]

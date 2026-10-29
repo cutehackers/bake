@@ -450,8 +450,12 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
   walk(tree)
   const group = boxes.find((b) => b.props?.marginTop === 'md' && b.props?.flexDirection === 'column')
   expect(group).toBeDefined()
-  const row = boxes.find((b) => b.props?.flexDirection === 'row' && b.props?.flexWrap === 'wrap' && b.props?.gap === 'sm')
-  expect(row).toBeDefined()
+  // A list: one chip per line, each as wide as the pane (the person asked for a list, A61).
+  const list = boxes.find((b) => b.props?.key === 'files-list')
+  expect(list?.props?.flexDirection).toBe('column')
+  expect(list?.props?.gap).toBe('xs')
+  expect(list?.props?.alignItems).toBe('stretch')
+  expect(boxes.some((b) => b.props?.flexWrap === 'wrap')).toBe(false)
   for (let i = 0; i < 6; i++) {
     const chip = boxes.find((b) => b.props?.key === `chip-${i}`)
     expect(chip?.props?.borderStyle).toBe('round')

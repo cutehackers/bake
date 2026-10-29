@@ -42,7 +42,7 @@
     - 실패: `Could not copy (<reason>). <label>: <shortPath(target)>`. `reason`이 없으면 `error`.
 - `mod/register.ts` `resourceTree`:
   - 자료 버튼의 `onPress`는 `$.ui.copy({ text: r.target, surface: press.surface })`를 기다리고 그 결과로 `$.ui.toast(copyNotice(...))`를 부른다. `$.ui.copy`가 throw하면 `{ isCopied: false, reason: 'error' }`로 본다. 클립보드에 들어가는 글은 지금처럼 절대 경로 그대로다. `~`는 알림 글에만 쓴다.
-  - 원격 화면(Desktop·VS Code·모바일)은 자료를 **칩**으로 그린다(사람이 준 참고 디자인, 2026-10-29). `Files` 머리와 칩 묶음을 `Box({ flexDirection: 'column', marginTop: 'md' })`로 감싸고, `Files`(`bold`) 아래 `Box({ flexDirection: 'row', flexWrap: 'wrap', gap: 'sm', marginTop: 'xs' })`에 칩을 늘어놓는다. 칩 하나는:
+  - 원격 화면(Desktop·VS Code·모바일)은 자료를 **칩**으로 그린다(사람이 준 참고 디자인, 2026-10-29). `Files` 머리와 칩 묶음을 `Box({ flexDirection: 'column', marginTop: 'md' })`로 감싸고, `Files`(`bold`) 아래 `Box({ key: 'files-list', flexDirection: 'column', alignItems: 'stretch', gap: 'xs', marginTop: 'xs' })`에 칩을 한 줄에 하나씩 늘어놓는다(처음에는 줄바꿈하는 가로 배치였으나 사람이 리스트 형태를 요청했다, 2026-10-29). 칩 하나는:
     - 바깥 `Box({ key: 'chip-<i>', flexDirection: 'row', alignItems: 'center', gap: 'sm', paddingX: 1, borderStyle: 'round', borderColor: 'gray', hover: { borderColor: <tone> } })`.
     - 종류 배지: `Text({ color: <tone>, weight: 'semibold' }, <badge>)`. 칩은 `paddingY: 0`이다. 처음에는 배지를 테두리 Box로 그렸으나 실제 Desktop이 칩을 참고 디자인보다 높게 그려, 사람의 요청으로 납작하게 바꿨다 [확인 Desktop 화면, 2026-10-29].
     - 이름: `Button({ key: 'resource-<i>', plain: true, label: <title> })`. 누르면 복사와 복사 알림.
@@ -103,7 +103,7 @@
 | 결정1 | 자료 버튼은 복사하고 결과를 알린다. 다른 동작은 더하지 않는다 | 사람이 범위를 그렇게 정했다 | 사람 |
 | 결정2 | 알림은 `$.ui.toast` 한 줄이다. `$.ui.notify`(OS 알림)나 pane 안 글은 쓰지 않는다 | toast는 transcript와 모델을 건드리지 않고 몇 초 뒤 사라진다(`index.d.ts:2467-2483`). OS 알림은 버튼 하나 누른 결과로는 크다. pane 안 글은 다시 그리기와 지우는 시점이 필요하다 | [가정] |
 | 결정3 | 알림 글의 경로는 HOME 아래면 `~`로 줄이고, 실패 알림에도 경로를 넣는다 | 사람의 HOME 절대 경로를 화면에 드러내지 않는다. 복사가 안 되면 사람이 알림에서 경로를 보고 직접 옮길 수 있다 | [가정] |
-| 결정4 | 원격 화면의 자료는 둥근 테두리 칩(종류 배지, 이름, 흐린 보조 글, hover 때 복사·열기 아이콘)으로 그리고 칩 사이는 `gap: 'sm'`, `flexWrap: 'wrap'`, 묶음 위 여백 `md`. 터미널은 바꾸지 않는다 | 사람이 "너무 붙어있다"고 하고 참고 디자인을 줬다. 간격은 step 이름으로 줘서 화면마다 자기 간격 체계를 쓴다(`index.d.ts:12814-12820`). 테두리와 배지 색은 도형에만 쓰고 글은 테마 색이다(§4.6 대비 규칙). hover 표시는 Box `display: 'none'` + `hover.display: 'flex'`로 한다(`index.d.ts:938-944`) | 사람(칩 모양) [가정](배지, 색, 보조 글) |
+| 결정4 | 원격 화면의 자료는 둥근 테두리 칩(종류 배지, 이름, 흐린 보조 글, hover 때 복사·열기 아이콘)으로 그리고 칩은 세로 리스트(`gap: 'xs'`, 사람이 리스트 형태를 요청), 묶음 위 여백 `md`. 터미널은 바꾸지 않는다 | 사람이 "너무 붙어있다"고 하고 참고 디자인을 줬다. 간격은 step 이름으로 줘서 화면마다 자기 간격 체계를 쓴다(`index.d.ts:12814-12820`). 테두리와 배지 색은 도형에만 쓰고 글은 테마 색이다(§4.6 대비 규칙). hover 표시는 Box `display: 'none'` + `hover.display: 'flex'`로 한다(`index.d.ts:938-944`) | 사람(칩 모양) [가정](배지, 색, 보조 글) |
 | 결정5 | spec 제목은 spec.md의 첫 `# ` 줄이다. 없으면 spec id를 쓴다 | 사람이 "spec.md 첫 제목"이라고 했다 | 사람 |
 | 결정6 | spec 줄은 Task 줄 바로 위 한 줄 `Spec: <spec 제목>`이고 폭을 넘으면 `…`로 줄인다 | 사람이 위치를 정했다. 한 줄로 두면 pane 머리가 길어지지 않는다 | 사람(위치) [가정](글 형식, 줄임) |
 | 결정7 | mod는 spec.md를 경로나 mtime이 바뀔 때만 읽는다. D53의 "작업 기록 말고는 읽지 않는다"를 고친다 | 사람이 정했다. 이벤트마다 stat 한 번은 작업 기록에 이미 하는 일과 같은 비용이다 | 사람 |
@@ -121,7 +121,7 @@
 | `$.ui.toast`가 throw | 무시한다. 복사 결과는 그대로다 |
 | `HOME`을 읽지 못함(빈 값) | 알림 경로를 줄이지 않고 그대로 쓴다 |
 | 자료가 PR 하나뿐이거나 없음 | 자료가 없으면 `Files` 묶음을 그리지 않는다(지금과 같음). 있으면 같은 배치 |
-| 버튼이 한 줄에 다 안 들어감 | 원격 화면은 다음 줄로 넘긴다(`flexWrap`) |
+| 자료가 많음 | 원격 화면은 한 줄에 하나씩 세로로 늘어놓는다(`files-list`) |
 | 작업에 spec이 없음(`specId` 없음) | spec 줄을 그리지 않고 spec.md를 찾지 않는다 |
 | spec.md가 아직 없음(specifier가 쓰기 전) | spec 줄은 spec id. 다음 자기 이벤트마다 stat만 한다 |
 | spec.md에 `# ` 줄이 없음(지금 specifier 뼈대) | spec 줄은 spec id |
@@ -154,7 +154,7 @@ node 테스트는 `test/render.spec.ts`, mod 테스트는 `mod/tests/task.test.t
 - A-1. node 테스트: `shortPath('/u/.bake/x', '/u')`는 `~/.bake/x`, `shortPath('/u', '/u')`는 `~`, `shortPath('/ux/a', '/u')`와 `shortPath('/u/a', '')`는 입력 그대로다. `copyNotice`는 성공 path에 `Copied Spec path: ~/…`, 성공 copy에 `Copied Branch feat/x`, 실패에 `Could not copy (refused). Spec: ~/…`, reason 없는 실패에 `(error)`를 만든다.
 - A-2. mod 테스트: 작업에 묶인 Desktop pane에서 `resource-1`(Spec)을 누르면 `ui.copy`가 절대 경로 `/h/repo/specs/<id>/spec.md`를 받고, 그 뒤 toast 글이 `Copied Spec path: /h/repo/specs/<id>/spec.md`다(경로가 HOME `/u` 밖이라 줄이지 않는다).
 - A-3. mod 테스트: `ui.copy`가 `{ isCopied: false, reason: 'no-clipboard' }`면 toast가 `Could not copy (no-clipboard). Spec: …`이고, `ui.copy`가 deny(throw)하면 `Could not copy (error). …`이다. 두 경우 모두 press가 예외 없이 끝나고 pane은 다시 그려진다.
-- A-4. node 테스트 `resourceChip`: 위 여섯 종류와 그 밖의 path의 배지, 색, 이름, 보조 글. mod 테스트: Desktop pane의 자료 묶음은 `marginTop: 'md'`인 세로 `Box` 안에 `Files` 머리와 `flexDirection: 'row'`, `flexWrap: 'wrap'`, `gap: 'sm'`인 `Box`가 있고, 그 안에 자료마다 `borderStyle: 'round'`인 `chip-<i>` Box가 있다. 칩 안에 배지 글, `resource-<i>` plain 버튼(PR은 Link), `display: 'none'`과 `hover.display: 'flex'`인 동작 Box가 있다. `copy-<i>`를 눌러도 `resource-<i>`와 같은 복사와 알림이 난다. 터미널 pane의 자료 트리는 바뀌지 않는다(A49의 터미널 확인이 그대로 통과).
+- A-4. node 테스트 `resourceChip`: 위 여섯 종류와 그 밖의 path의 배지, 색, 이름, 보조 글. mod 테스트: Desktop pane의 자료 묶음은 `marginTop: 'md'`인 세로 `Box` 안에 `Files` 머리와 `files-list` 세로 `Box`(`alignItems: 'stretch'`, `gap: 'xs'`, `flexWrap` 없음)가 있고, 그 안에 자료마다 `borderStyle: 'round'`인 `chip-<i>` Box가 있다. 칩 안에 배지 글, `resource-<i>` plain 버튼(PR은 Link), `display: 'none'`과 `hover.display: 'flex'`인 동작 Box가 있다. `copy-<i>`를 눌러도 `resource-<i>`와 같은 복사와 알림이 난다. 터미널 pane의 자료 트리는 바뀌지 않는다(A49의 터미널 확인이 그대로 통과).
 - A-5. node 테스트 `specTitle`: `# 제목\n\n## 1. Problem`에서 `제목`. 앞뒤 공백과 겹친 공백을 줄인다. `## 1. Problem`만 있으면 null. 펜스 코드 블록 안의 `# x`만 있으면 null. 첫 `## ` 뒤의 `# x`는 null. `#제목`(공백 없음)과 `#` 하나뿐인 줄은 null.
 - A-6. node 테스트: `ctx.spec`이 있는 `paneModel`의 `renderLines`는 제목 줄 다음 줄이 `Spec: <spec 제목>`이고 그 다음 줄이 `Task: …`다. `cols`보다 긴 제목은 한 줄로 `…`에서 끝난다. `renderSvg`는 같은 글을 Task 글보다 위(y가 작음)에 그린다. `ctx.spec`이 null이거나 ctx가 없으면 spec 줄이 없고, 그 경우 `renderLines` 결과는 이 변경 전과 같다(기존 render 테스트 통과).
 - A-7. mod 테스트: spec이 있는 작업에 묶인 pane은 spec.md 첫 `# ` 줄의 글로 `Spec: …`를 그린다. spec.md가 없거나 `# ` 줄이 없으면 `Spec: <spec-id>`를 그린다. spec이 없는 작업은 spec 줄이 없다.
