@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nodeStatus, paneModel, renderLines, renderSvg, renderFloorLines, renderFloorSvg } from '../lib/render.ts'
+import { nodeStatus, paneModel, renderLines, renderSvg, renderFloorLines, renderFloorSvg, shortPath, copyNotice, resourceChip, specTitle } from '../lib/render.ts'
 import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
@@ -284,4 +284,74 @@ test('발견9–14: route not announced, triage after the route, you on finished
   assert.ok(o.indexOf('BUILD') < o.indexOf('CHECK') && o.indexOf('CHECK') < o.lastIndexOf('BUILD'), o)
   const idle = renderLines(paneModel(BAKE_GRAPH, state({}), 'bake'))
   assert.equal(idle.find((l) => l.text.includes('UNDERSTAND'))!.color, undefined)
+})
+
+// D54 4.1: the copy notice keeps the person's HOME out of the screen.
+test('A-1 shortPath puts ~ for HOME only at a path boundary', () => {
+  assert.equal(shortPath('/u/.bake/x', '/u'), '~/.bake/x')
+  assert.equal(shortPath('/u', '/u'), '~')
+  assert.equal(shortPath('/ux/a', '/u'), '/ux/a')
+  assert.equal(shortPath('/u/a', ''), '/u/a')
+})
+
+test('A-1 copyNotice: copied path, copied branch, failure with and without a reason', () => {
+  const specRes = { label: 'Spec', kind: 'path' as const, target: '/u/.bake/p/specs/s1/spec.md' }
+  const branch = { label: 'Branch feat/x', kind: 'copy' as const, target: 'feat/x' }
+  assert.equal(copyNotice(specRes, { isCopied: true }, '/u'), 'Copied Spec path: ~/.bake/p/specs/s1/spec.md')
+  assert.equal(copyNotice(branch, { isCopied: true }, '/u'), 'Copied Branch feat/x')
+  assert.equal(copyNotice(specRes, { isCopied: false, reason: 'refused' }, '/u'), 'Could not copy (refused). Spec: ~/.bake/p/specs/s1/spec.md')
+  assert.equal(copyNotice(specRes, { isCopied: false }, '/u'), 'Could not copy (error). Spec: ~/.bake/p/specs/s1/spec.md')
+  // No HOME: the path stays as it is.
+  assert.equal(copyNotice(specRes, { isCopied: true }, ''), 'Copied Spec path: /u/.bake/p/specs/s1/spec.md')
+})
+
+test('A-4 resourceChip: badge, tone, title and meta for each kind of resource', () => {
+  const chip = (label: string, kind: 'path' | 'copy' | 'url', target: string) => resourceChip({ label, kind, target })
+  assert.deepEqual(chip('Spec', 'path', '/h/p/specs/s1/spec.md'), { badge: 'MD', tone: 'magenta', title: 'Spec', meta: 'spec.md' })
+  assert.deepEqual(chip('Brief', 'path', '/h/p/specs/s1/brief.md'), { badge: 'MD', tone: 'magenta', title: 'Brief', meta: 'brief.md' })
+  assert.deepEqual(chip('Tasks', 'path', '/h/p/specs/s1/tasks'), { badge: 'DIR', tone: 'yellow', title: 'Tasks', meta: 'folder' })
+  assert.deepEqual(chip('Task record', 'path', '/h/tasks/t-1'), { badge: 'DIR', tone: 'yellow', title: 'Task record', meta: 'folder' })
+  assert.deepEqual(chip('Branch feat/x', 'copy', 'feat/x'), { badge: 'GIT', tone: 'green', title: 'Branch', meta: 'feat/x' })
+  assert.deepEqual(chip('Pull request', 'url', 'https://github.com/o/r/pull/42'), { badge: 'PR', tone: 'blue', title: 'Pull request', meta: '#42' })
+  assert.deepEqual(chip('Pull request', 'url', 'https://example.com/review'), { badge: 'PR', tone: 'blue', title: 'Pull request', meta: 'link' })
+  assert.deepEqual(chip('Notes', 'path', '/h/p/notes/today.txt'), { badge: 'FILE', tone: 'cyan', title: 'Notes', meta: 'today.txt' })
+})
+
+test('A-5 specTitle: the first "# " line before any "## ", outside code fences', () => {
+  assert.equal(specTitle('# 제목\n\n## 1. Problem'), '제목')
+  assert.equal(specTitle('#   pane   복사  알림  \n## 1'), 'pane 복사 알림')
+  assert.equal(specTitle('## 1. Problem\n'), null)
+  assert.equal(specTitle('```\n# x\n```\n## 1. Problem'), null)
+  assert.equal(specTitle('## 1. Problem\n# x'), null)
+  assert.equal(specTitle('#제목\n## 1'), null)
+  assert.equal(specTitle('#\n## 1'), null)
+  assert.equal(specTitle('# \n## 1'), null)
+  assert.equal(specTitle('intro\n```md\n# fenced\n```\n# real\n## 1'), 'real')
+})
+
+test('A-6 spec line: right above the Task line, one line cut with …, above Task in svg, absent without ctx.spec', () => {
+  const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
+  const t = taskText(s, taskCtx({ spec: 'pane 복사 알림' }))
+  assert.equal(t[0], 'bake · team-app · bake')
+  assert.equal(t[1], 'Spec: pane 복사 알림')
+  assert.equal(t[2], 'Task: Fix login')
+  const long = 'a very long spec title that goes on and on well past the width of a narrow pane'
+  const narrow = renderLines(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: long })), 40).map((l) => l.text)
+  assert.ok(narrow[1].startsWith('Spec: a very long'), narrow.join('\n'))
+  assert.ok(narrow[1].endsWith('…'), narrow[1])
+  assert.equal([...narrow[1]].length, 40)
+  assert.ok(narrow[2].startsWith('Task: '), narrow.join('\n'))
+  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: 'Fix <it>' })))
+  const y = (re: RegExp) => Number(re.exec(svg)![1])
+  const specY = y(/<text x="14" y="([\d.]+)"[^>]*>Spec: Fix &lt;it&gt;</)
+  const taskY = y(/<text x="14" y="([\d.]+)"[^>]*>Task: Fix login</)
+  assert.ok(specY < taskY, `${specY} < ${taskY}`)
+  const titleY = y(/<text x="14" y="([\d.]+)"[^>]*>bake · team-app · bake</)
+  assert.ok(titleY < specY)
+  // No spec, or no task: the output is as before.
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: null })).spec, null)
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake').spec, null)
+  assert.deepEqual(taskText(s, taskCtx({ spec: null })), taskText(s, taskCtx()))
+  assert.doesNotMatch(renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: null }))), /Spec:/)
+  assert.doesNotMatch(renderSvg(paneModel(BAKE_GRAPH, s, 'bake')), /Spec:/)
 })

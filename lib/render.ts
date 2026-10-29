@@ -81,6 +81,8 @@ export interface PaneModel {
   // D45: the task this session points at (a line under the title), and the line saying another session holds it.
   task: string | null
   elsewhere: string | null
+  // D54: `Spec: <spec title>` above the task line, or null when the task has no spec.
+  spec: string | null
 }
 
 // What the own-session pane knows about the task its session points at (D45 §3.9).
@@ -92,6 +94,23 @@ export interface PaneTaskContext {
   mine: boolean
   ended: 'pr' | 'abandoned' | null
   archived: boolean
+  // D54: the spec title, or the spec id when the title is not known; null (or absent) when the task has no spec.
+  spec?: string | null
+}
+
+// D54: the spec title is the first `# ` line of spec.md, before the first `## ` line and outside code fences.
+export function specTitle(text: string): string | null {
+  let fenced = false
+  for (const line of text.split('\n')) {
+    if (line.startsWith('```')) {
+      fenced = !fenced
+      continue
+    }
+    if (fenced) continue
+    if (line.startsWith('## ')) return null
+    if (line.startsWith('# ')) return line.slice(2).trim().replace(/\s+/g, ' ') || null
+  }
+  return null
 }
 
 const OTHER_SESSION = 'Answer in the other session.'
@@ -195,7 +214,8 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
   const choices = state.route === null && !triagePassed && graph.routes.length ? `Next: ${joinOr(graph.routes.map((r) => r.label))}` : null
   const task = ctx ? taskLine(ctx) : null
   const elsewhere = ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
-  return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute, task, elsewhere }
+  const spec = ctx?.spec ? `Spec: ${ctx.spec}` : null
+  return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute, task, elsewhere, spec }
 }
 
 // D53: what the task made, for the pane to link. Only what the record names; nothing is read here.
@@ -225,6 +245,41 @@ export function paneResources(task: TaskView, roots: ResourceRoots): PaneResourc
   if (task.branch) out.push({ label: `Branch ${task.branch}`, kind: 'copy', target: task.branch })
   if (task.pr) out.push({ label: 'Pull request', kind: 'url', target: task.pr })
   return out
+}
+
+// D54: HOME at the start of a path becomes `~`, so a notice does not show the person's home path.
+export function shortPath(path: string, home: string): string {
+  if (!home) return path
+  if (path === home) return '~'
+  return path.startsWith(home + '/') ? '~' + path.slice(home.length) : path
+}
+
+// D54: the one-line notice after a resource button copies (or fails to copy) its text.
+export function copyNotice(r: PaneResource, result: { isCopied: boolean; reason?: string }, home: string): string {
+  if (!result.isCopied) return `Could not copy (${result.reason || 'error'}). ${r.label}: ${shortPath(r.target, home)}`
+  if (r.kind === 'copy') return `Copied ${r.label}`
+  if (r.kind === 'url') return `Copied ${r.label} link: ${r.target}`
+  return `Copied ${r.label} path: ${shortPath(r.target, home)}`
+}
+
+export interface ResourceChip {
+  badge: string
+  // A theme colour name for the badge and the border on hover.
+  tone: string
+  title: string
+  meta: string
+}
+
+// D54: what a remote pane chip shows for a resource. Nothing is read; the meta comes from the target.
+export function resourceChip(r: PaneResource): ResourceChip {
+  if (r.kind === 'copy') return { badge: 'GIT', tone: 'green', title: 'Branch', meta: r.target }
+  if (r.kind === 'url') {
+    const num = /\/(\d+)\/?$/.exec(r.target)?.[1]
+    return { badge: 'PR', tone: 'blue', title: r.label, meta: num ? `#${num}` : 'link' }
+  }
+  if (r.label === 'Spec' || r.label === 'Brief') return { badge: 'MD', tone: 'magenta', title: r.label, meta: r.label === 'Spec' ? 'spec.md' : 'brief.md' }
+  if (r.label === 'Tasks' || r.label === 'Task record') return { badge: 'DIR', tone: 'yellow', title: r.label, meta: 'folder' }
+  return { badge: 'FILE', tone: 'cyan', title: r.label, meta: r.target.replace(/\/+$/, '').split('/').pop() || r.target }
 }
 
 function esc(s: string): string {
@@ -278,6 +333,8 @@ function row(left: string, right: string, cols: number): string[] {
 export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const lines: TermLine[] = []
   push(lines, cols, { text: m.title, bold: true })
+  // D54: the spec line is never wrapped; a long title is cut to the pane width.
+  if (m.spec) lines.push({ text: clip(m.spec, cols) })
   if (m.task) push(lines, cols, { text: m.task })
   if (m.elsewhere) push(lines, cols, { text: m.elsewhere, color: 'yellow' })
   if (m.progress) push(lines, cols, { text: m.progress, dim: true })
@@ -343,6 +400,10 @@ export function renderSvg(m: PaneModel, width = 360): string {
   let y = 20
   parts.push(text(x, y, 13, fit(m.title, inner, 13), 'font-weight="600"'))
   y += 17
+  if (m.spec) {
+    parts.push(text(x, y, 12, fit(m.spec, inner, 12)))
+    y += 16
+  }
   if (m.task) {
     parts.push(text(x, y, 12, fit(m.task, inner, 12)))
     y += 16
