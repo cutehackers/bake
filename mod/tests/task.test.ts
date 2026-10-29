@@ -458,6 +458,9 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
     expect(chip?.hover?.borderColor).toBeDefined()
     // A flat chip: one row high, so the badge is a coloured Text, not a bordered Box (A61 on Desktop).
     expect(chip?.props?.paddingY).toBe(0)
+    // A dim border vanished on a dark Desktop theme; gray stays visible at rest (A61).
+    expect(chip?.props?.borderColor).toBe('gray')
+    expect(chip?.props?.borderDimColor).toBeUndefined()
     expect((chip?.props?.children ?? []).some((c: any) => c?.type === 'Box' && c.props?.borderStyle)).toBe(false)
   }
   const badge = await desk.find({ type: 'Text', text: 'MD' })

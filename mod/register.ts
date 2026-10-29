@@ -416,7 +416,8 @@ function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]):
       paddingX: 1,
       paddingY: 0,
       borderStyle: 'round',
-      borderDimColor: true,
+      // A dim border vanished on a dark Desktop theme; gray stays visible at rest (A61).
+      borderColor: 'gray',
       hover: { borderColor: c.tone },
       children: [
         // A coloured Text, not a bordered Box: a Desktop draws a bordered badge taller than the line (A61).
