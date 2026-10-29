@@ -323,6 +323,12 @@ pane은 사람이 세 가지를 바로 알 수 있게 그린다: 지금 무슨 �
   경로를 바꿔 돌아왔으면 `· route changed from <경로>`를 쓴다. 이미 되돌아간 적 있는 단계에 다시 오면(재리뷰) 그 단계 줄 오른쪽에
   `round <n>`을 쓴다. 멈춘 handoff는 `YOUR TURN · Handoff stopped`와 이유, "See the inbox (/bake-floor)."를 쓴다.
 - 작업에 묶인 pane은 목록 아래에 `Files` 줄과 작업 자료 링크를 둔다(D53).
+  작업에 spec이 있으면 제목 줄 다음, `Task:` 줄 바로 위에 `Spec: <spec 제목>` 한 줄(spec 줄)을 그린다. spec 제목은 spec.md의 첫 `# ` 줄이고,
+  없으면 spec id다. spec 줄은 줄바꿈하지 않고 폭에 맞춰 `…`로 줄인다(D54).
+  자료 버튼(누르면 경로나 브랜치를 복사하는 `Button`)을 누르면 복사 결과를 `$.ui.toast` 한 줄(복사 알림)로 띄운다. 성공은
+  `Copied <label> path: <경로>`, 실패는 `Could not copy (<reason>). <label>: <경로>`이고, 알림의 경로는 HOME 아래면 `~`로 줄인다(D54).
+  원격 화면(Desktop·VS Code·모바일)은 자료를 칩(둥근 테두리, 종류 배지, 이름, 흐린 보조 글, hover 때 복사·열기 아이콘)으로 그리고,
+  `Files` 묶음 위 여백 `md`, 칩 사이 `gap: 'sm'`, 줄이 넘치면 다음 줄로 넘긴다(`flexWrap`). 터미널의 자료 목록은 그대로다(D54).
 
 ### 4.6.1 Real flows (실제 흐름)
 
@@ -508,7 +514,8 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D50 | core 검사와 자기 adapter | `forbiddenNames()`(`bake check-core`, retro 검증, improve 후보 검사가 쓴다)는 `project`가 `BAKE_ROOT/.claude-plugin/plugin.json`의 `name`과 같은 adapter(자기 adapter)를 통째로 건너뛴다. 그 adapter의 `project`, `skill`, `git.base`, `match.remote`에서 나온 이름을 넣지 않는다. 다른 adapter는 지금처럼 금지 이름을 만든다. manifest가 없거나 깨져 `name`을 읽지 못하면 아무 adapter도 건너뛰지 않는다. 프로젝트 경로 규칙과 검사할 core 폴더는 바뀌지 않는다. adapter 파일은 고치지 않는다(D43) [결정 2026-10-27: spec gate] | 이 저장소에서 `/bake`를 돌리려고 `$BAKE_HOME/adapters/bake.json`을 승인하면 core 전체의 "bake"와 배포 remote가 걸려 `bake check-core`가 358건을 출력하고 `npm run check`가 exit 1이라 D36 커밋을 만들 수 없었다 [확인 `node bin/bake.ts check-core`, 2026-10-27]. 고친 뒤 같은 adapter가 있는 채로 `check-core: ok`다 [확인 `node bin/bake.ts check-core`, 2026-10-27]. core는 원래 자기 이름(명령 `bake`, 플러그인 id, 배포 remote, D42)을 쓰므로 자기 adapter의 값은 프로젝트 사실이 아니다. 이름은 Claude Code가 읽는 plugin manifest에서 읽는다(`doctor`도 같은 파일을 읽는다). 이름을 모를 때 검사를 약하게 하지 않는다 |
 | D51 | spec과 task 파일 형식 | spec 절과 task 항목의 정의는 §4.4.2 하나다. spec은 Problem 바로 뒤 둘째 절에 Intent를 따로 둔다. task는 `title` 바로 뒤에 `goal`을 둔다. `agents/bake-specifier.md`와 `agents/bake-tasker.md`는 그 목록을 글자까지 같게 번호 목록으로 옮겨 적고, `test/file-format.spec.ts`가 SPEC 표와 프롬프트 목록이 같은지 본다. `/bake`는 design-first의 implementer dispatch마다 task의 `goal` 한 줄을 넣는다. 이 형식보다 먼저 쓴 spec과 task 파일은 옮기지 않는다. 작업 기록(`lib/taskrecord.ts`)에는 goal을 더하지 않는다 [결정 2026-10-27: 사람] (Intent 절, goal 항목, SPEC에 정의) [가정] (위치, 문구, 테스트 방식) | "Problem and intent"를 한 절로 두면 의도를 빼도 형식이 성립하고, task에 목표가 없으면 implementer와 리뷰어가 왜 그 일을 하는지 모른다. 다른 프로젝트에서 도는 에이전트는 bake SPEC을 읽을 수 없어 프롬프트에 목록이 있어야 하고, 정의가 두 곳이면 어긋나므로 테스트로 묶는다. 이미 승인된 옛 문서를 다시 쓰면 승인 뒤 내용이 바뀐다 |
 | D52 | 되돌아가는 흐름 | 실제 작업은 앞으로만 가지 않는다. pane이 다음 일곱 흐름(§4.6.1 R1–R7)을 끊기지 않게 그린다. **(1) 되돌아감**: graph 순서에서 앞 단계로 가는 이동을 rework로 본다. 상태에 `rework`(어느 단계에서 돌아왔는지, 몇 번째인지, 상한)와 `rounds`(이동마다 센 횟수)를 두고, 돌아온 단계에 다시 이르면 `rework`를 지운다. adapter `graph.rework`(선택)는 되돌아감 목록과 상한(`max`)이다. 목록이 있는데 그 밖의 되돌아감이면 `?`를 붙인다. 목록이 없으면 모든 되돌아감을 그대로 받는다. 경로를 바꾼 뒤의 되돌아감(direct에서 design-first)은 rework로 세지 않고 "route changed"로 그린다. **(2) 고치는 중**: accept, verify, review, handoff 단계에서 main 세션이 파일을 고치면 implement로 간다(spec 폴더와 `.bake` 아래 파일은 빼고). **(3) 멈춤**: `bake handoff`가 `handoff stopped:`를 출력하면(exit 2라 hook에는 `PostToolUseFailure`의 `error`로 온다) handoff가 그 이유와 함께 `YOUR TURN`이 된다(`blocked`). 다음 단계 이동이나 답, 새 대기(다시 시도한 handoff가 PR을 연 경우 등)가 지운다. **(4) PR 뒤 수정**: 열린 PR이 있는 브랜치에서 `bake handoff`는 PR을 새로 만들지 않고 push만 하고 그 PR 주소를 출력한다. 끝난 작업(`ended`)에 묶인 세션이 그 뒤에 단계를 옮기면 pane은 기록 대신 자기 세션 상태를 그린다. 기록은 바꾸지 않는다. **(5)** `/bake` 스킬은 되돌아갈 때 `bake stage <id>`로 알리고, 재리뷰 전에 `bake stage review`를 알리고, 3회 넘은 리뷰는 gate 질문으로 사람에게 묻는다. 그래프 실행기(모델의 다음 단계를 bake가 정하거나 막는 것)는 두지 않는다 [결정 2026-10-27: 사람(흐름을 반영하되 단계별 대개편은 하지 않음)] [가정] (흐름 목록, 필드 이름, 규칙) | 고치는 동안 pane이 "Running the project's checks"나 "Review and merge"를 보여 사람이 지금 일을 잘못 읽었다. 재리뷰는 `SendMessage`라 어떤 규칙에도 걸리지 않아 verify로 보였다. 끝난 기록은 다시 쓰지 않아야(§3.3 D45) 기록의 의미가 그대로다. 실행기는 hook이 막지 않는다는 원칙(§8)과 단계는 추정이라는 전제(§9)와 맞지 않고, 팀 스킬은 고칠 수 없다(D2) |
-| D53 | pane의 작업 자료 링크 | 작업에 묶인 pane은 그 작업이 만든 자료를 목록으로 보여 준다: 작업 기록 폴더, spec 폴더의 `spec.md`, `brief.md`, `tasks/`, push한 브랜치, PR. 출처는 작업 기록(`spec`, `pushed`, `pr`, `ended` 줄)과 경로 규칙(spec은 adapter `specs_dir` 또는 `$BAKE_HOME/<project>/specs/`, brief는 늘 `$BAKE_HOME`)이고, 있는 것만 보인다. PR은 `Link`다. 로컬 경로는 터미널에서 `file://` `Link`, Desktop·VS Code·모바일에서는 누르면 경로를 복사하는 `Button`이다. 목록을 만드는 함수는 순수 함수(`lib/render.ts`)이고, mod는 이미 읽는 작업 기록 말고는 파일을 더 읽지 않는다. Svg의 `alt`에도 목록을 넣는다 [결정 2026-10-27: 사람(자료는 링크 정도)] [가정] (항목, 복사 동작) | 사람이 spec이나 PR을 열려면 경로를 기억하거나 `bake paths`를 돌려야 했다. 원격 화면의 `Link`는 `https:` 주소만 연다 [확인 `.claude-plugin/types/claude-code/index.d.ts` `LinkProps`]. 그래서 로컬 파일은 복사로 준다 |
+| D53 | pane의 작업 자료 링크 | 작업에 묶인 pane은 그 작업이 만든 자료를 목록으로 보여 준다: 작업 기록 폴더, spec 폴더의 `spec.md`, `brief.md`, `tasks/`, push한 브랜치, PR. 출처는 작업 기록(`spec`, `pushed`, `pr`, `ended` 줄)과 경로 규칙(spec은 adapter `specs_dir` 또는 `$BAKE_HOME/<project>/specs/`, brief는 늘 `$BAKE_HOME`)이고, 있는 것만 보인다. PR은 `Link`다. 로컬 경로는 터미널에서 `file://` `Link`, Desktop·VS Code·모바일에서는 누르면 경로를 복사하는 `Button`이다. 목록을 만드는 함수는 순수 함수(`lib/render.ts`)이고, mod는 작업 기록과, spec이 있으면 그 spec.md(경로나 mtime이 바뀔 때만)만 읽는다(spec.md 예외는 D54). Svg의 `alt`에도 목록을 넣는다 [결정 2026-10-27: 사람(자료는 링크 정도)] [가정] (항목, 복사 동작) | 사람이 spec이나 PR을 열려면 경로를 기억하거나 `bake paths`를 돌려야 했다. 원격 화면의 `Link`는 `https:` 주소만 연다 [확인 `.claude-plugin/types/claude-code/index.d.ts` `LinkProps`]. 그래서 로컬 파일은 복사로 준다 |
+| D54 | pane의 spec 줄, 복사 알림, 칩, 명령 응답 | **(1) 복사 알림**: 자료 버튼(`Files`의 로컬 경로와 브랜치 `Button`)의 `onPress`는 `$.ui.copy` 결과를 기다려 `$.ui.toast` 한 줄을 띄운다. 글은 순수 함수 `copyNotice`(`lib/render.ts`)가 만든다: 성공 path는 `Copied <label> path: <경로>`, 성공 copy는 `Copied <label>`, 실패는 `Could not copy (<reason>). <label>: <경로>`(reason이 없거나 `$.ui.copy`가 throw하면 `error`). 알림의 경로는 `shortPath`로 `$.env.get('HOME')` 아래를 `~`로 줄이고, 클립보드에는 절대 경로를 그대로 넣는다. `$.ui.toast`가 throw하면 무시한다. 복사 말고 다른 동작(파일 열기 등)은 더하지 않는다. **(2) 칩**: 원격 화면(Desktop·VS Code·모바일)은 `Files` 머리와 칩 묶음을 `marginTop: 'md'`인 세로 `Box`로 감싸고, 칩은 `flexDirection: 'row'`, `flexWrap: 'wrap'`, `gap: 'sm'`인 `Box`에 늘어놓는다. 칩은 둥근 테두리 `Box`(`chip-<i>`) 안에 종류 배지, 이름(`resource-<i>` plain `Button`, PR은 `Link`), 흐린 보조 글, hover 때만 보이는 동작(`copy-<i>` 복사 아이콘, PR은 여는 `Link`)이다. 배지, 색, 이름, 보조 글은 순수 함수 `resourceChip`이 정한다. 파일 크기는 읽지 않는다. 터미널은 지금 모양(`file://` `Link` 세로 목록)이고 브랜치 버튼에만 복사 알림이 붙는다. **(3) spec 줄**: 묶인 작업에 spec이 있으면 제목 줄 다음, `Task:` 줄 바로 위에 `Spec: <spec 제목>`을 그린다. spec 제목은 순수 함수 `specTitle`이 spec.md에서 뽑는다: 펜스 코드 블록 밖, 첫 `## ` 줄보다 앞의 첫 `# ` 줄의 나머지(공백 정리). 찾지 못하면 spec id다. 터미널은 `cols`에, Svg는 `fit`으로 `…`까지 줄이고 줄바꿈하지 않는다. mod는 묶인 작업이 있고 보관되지 않았고 spec id가 있을 때만 `refreshTask` 다음에 spec.md를 stat하고, 경로나 mtime이 바뀔 때만 읽는다. 시점은 자기 세션 이벤트와 `/bake-pane`이다(타이머 없음, D16). 묶인 작업이 없는 세션은 spec.md를 찾지 않는다. D53의 읽기 제한은 이 spec.md 하나만 예외다. factory floor에는 spec 줄을 넣지 않는다. **(4) 명령 응답**: `/bake-pane`과 `/bake-floor` 핸들러는 영어 한 줄 `text`로 답한다: `bake pane opened`, `bake floor opened: <n> tasks, <m> inbox items`, 자리가 없으면 `bake <pane\|floor> is waiting for room (<reason>)`, 핸들러 안 예외는 잡아서 `bake <pane\|floor> could not open: <오류 첫 줄>`. 경로와 `context`는 넣지 않는다 [결정 2026-10-29: 사람(복사와 알림만, 칩 모양, spec 줄 위치와 spec.md 첫 제목, spec.md 읽기, 명령 응답을 고친다)] [가정] (알림 수단과 글, `~` 줄임, 배지와 색과 보조 글, spec 줄 형식과 줄임, 명령 응답 글) | 자료 버튼을 눌러도 화면에 아무것도 나오지 않아 복사가 됐는지 몰랐다. 버튼이 Svg 아래 여백 없이 붙어 주 버튼처럼 그려졌다. pane에는 작업 제목만 있고 어떤 spec을 따르는지 보이지 않았다. `/bake-pane`이 `{}`를 돌려주자 Desktop에 "bake registered /bake-pane but no command.run hook answered it"이 나왔다 [확인 사람이 Desktop에서 실행, 2026-10-29]. toast는 transcript와 모델을 건드리지 않고 사라진다 [확인 `.claude-plugin/types/claude-code/index.d.ts` `ui.toast`]. `~` 줄임은 사람의 HOME 절대 경로를 화면에 드러내지 않는다. 간격은 step 이름으로 줘 화면마다 자기 간격 체계를 쓴다. 제목 뽑기를 순수 함수로 두면 node 테스트로 확인할 수 있다. spec.md stat은 작업 기록에 이미 하는 일과 같은 비용이다. (1)–(4)는 모두 pane과 그 명령의 표시 변경이고 같은 spec에서 나와 한 결정으로 둔다. 근거와 수용 조건은 `docs/specs/2026-10-29-pane-artifacts-spec-title/spec.md` |
 
 D17은 D6에 합쳤다.
 
@@ -844,6 +851,46 @@ spec과 task 파일 형식(D51):
 - A50. `skills/bake/SKILL.md`가 되돌아갈 때의 `bake stage` 알림, 재리뷰 전 `bake stage review`, 3회 넘은 리뷰의 gate 질문,
   PR 뒤 수정 절차를 지시한다. `npm run check`가 통과한다.
 
+pane의 spec 줄, 복사 알림, 칩, 명령 응답(D54). 근거는 `docs/specs/2026-10-29-pane-artifacts-spec-title/spec.md` 8절이다.
+node 테스트는 `test/render.spec.ts`, mod 테스트는 `mod/tests/task.test.ts`(테스트 world의 env는 `BAKE_HOME=/h`, `HOME=/u`)에 둔다.
+
+- A51. node 테스트: `shortPath('/u/.bake/x', '/u')`는 `~/.bake/x`, `shortPath('/u', '/u')`는 `~`, `shortPath('/ux/a', '/u')`와
+  `shortPath('/u/a', '')`는 입력 그대로다. `copyNotice`는 성공 path에 `Copied Spec path: ~/…`, 성공 copy에 `Copied Branch feat/x`,
+  실패에 `Could not copy (refused). Spec: ~/…`, reason 없는 실패에 `(error)`를 만든다.
+- A52. mod 테스트: 작업에 묶인 Desktop pane에서 `resource-1`(Spec)을 누르면 `ui.copy`가 절대 경로 `/h/repo/specs/<id>/spec.md`를 받고,
+  그 뒤 toast 글이 `Copied Spec path: /h/repo/specs/<id>/spec.md`다(경로가 HOME `/u` 밖이라 줄이지 않는다).
+- A53. mod 테스트: `ui.copy`가 `{ isCopied: false, reason: 'no-clipboard' }`면 toast가 `Could not copy (no-clipboard). Spec: …`이고,
+  `ui.copy`가 deny(throw)하면 `Could not copy (error). …`이다. 두 경우 모두 press가 예외 없이 끝나고 pane은 다시 그려진다.
+- A54. node 테스트 `resourceChip`: Spec, Brief, Tasks, Task record, 브랜치, PR과 그 밖의 path의 배지, 색, 이름, 보조 글.
+  mod 테스트: Desktop pane의 자료 묶음은 `marginTop: 'md'`인 세로 `Box` 안에 `Files` 머리와 `flexDirection: 'row'`, `flexWrap: 'wrap'`,
+  `gap: 'sm'`인 `Box`가 있고, 그 안에 자료마다 `borderStyle: 'round'`인 `chip-<i>` Box가 있다. 칩 안에 배지 글, `resource-<i>` plain 버튼
+  (PR은 Link), `display: 'none'`과 `hover.display: 'flex'`인 동작 Box가 있다. `copy-<i>`를 눌러도 `resource-<i>`와 같은 복사와 알림이 난다.
+  터미널 pane의 자료 트리는 바뀌지 않는다(A49의 터미널 확인이 그대로 통과).
+- A55. node 테스트 `specTitle`: `# 제목\n\n## 1. Problem`에서 `제목`. 앞뒤 공백과 겹친 공백을 줄인다. `## 1. Problem`만 있으면 null.
+  펜스 코드 블록 안의 `# x`만 있으면 null. 첫 `## ` 뒤의 `# x`는 null. `#제목`(공백 없음)과 `#` 하나뿐인 줄은 null.
+- A56. node 테스트: `ctx.spec`이 있는 `paneModel`의 `renderLines`는 제목 줄 다음 줄이 `Spec: <spec 제목>`이고 그 다음 줄이 `Task: …`다.
+  `cols`보다 긴 제목은 한 줄로 `…`에서 끝난다. `renderSvg`는 같은 글을 Task 글보다 위(y가 작음)에 그린다. `ctx.spec`이 null이거나
+  ctx가 없으면 spec 줄이 없고, 그 경우 `renderLines` 결과는 이 변경 전과 같다(기존 render 테스트 통과).
+- A57. mod 테스트: spec이 있는 작업에 묶인 pane은 spec.md 첫 `# ` 줄의 글로 `Spec: …`를 그린다. spec.md가 없거나 `# ` 줄이 없으면
+  `Spec: <spec-id>`를 그린다. spec이 없는 작업은 spec 줄이 없다.
+- A58. mod 테스트: spec.md의 mtime이 그대로면 자기 이벤트가 여러 번 와도 `read <spec.md 경로>`가 한 번이다. 파일 글과 mtime을 바꾸면
+  다음 자기 이벤트에서 한 번 더 읽고 새 제목을 그린다.
+- A59. mod 테스트: 작업에 묶이지 않은 세션은 `/specs/`가 든 경로를 stat하거나 읽지 않는다(A24(3)과 같은 방식).
+- A60. mod 테스트: `$.command.run({ command: 'bake-pane' })`의 결과 `text`가 `bake pane opened`이고, `bake-floor`는
+  `bake floor opened: <n> tasks, <m> inbox items`다. `ui.open`이 `isPlaced: false`면 `waiting for room`, deny(throw)하면
+  `could not open:`으로 시작하는 `text`다.
+- A61. 수동(실제 Desktop, scratch 저장소): 묶인 작업의 pane에서 자료 버튼을 누르면 toast가 뜨고, 자료 묶음에 위 여백과 버튼 사이 간격이
+  보인다. 결과를 `docs/acceptance.md`에 남긴다.
+- A62. 수동(실제 Desktop): `/bake-pane`과 `/bake-floor`가 "no command.run hook answered it" 대신 D54(4)의 한 줄을 찍는다.
+  결과를 `docs/acceptance.md`에 남긴다.
+- A63. 문서: 이 SPEC에 D54가 있고, D53의 읽기 제한 문장이 spec.md 예외를 말하며, §4.6에 spec 줄과 복사 알림이 있고, §10에 A51부터
+  이 수용 조건이 있다. §12는 "없음"이 아니고 self-improvement 제안 한 항목(단계 1–3, 바꿔야 할 결정 D8·D47·D10과 `lib/headless.ts` 범위,
+  D23·D24, 제안 spec 경로)을 담는다.
+- A64. 범위: 구현 커밋들의 `git diff --stat 71c882f`에 `hooks/`, `lib/node/`, `lib/headless.ts`, `lib/metrics.ts`, `lib/taskrecord.ts`,
+  `skills/bake-note/`, `skills/bake-retro/`가 없다(self-improvement 구현 없음, 작업 기록 형식 그대로).
+- A65. 호환: `npm run check`(타입 검사, node 테스트, mod 테스트, `bake check-core`)가 통과하고, 완료 조건 A1–A20과 기존 A49, A24(3)
+  테스트가 고치지 않은 채 통과한다.
+
 ## 11. Done when (첫 이정표, 달성)
 
 D12의 첫 이정표는 2026-10-22에 달성했다. 실제 교정 한 건(enum `Kind`, severity `major`)을 `/bake-note`로 기록하고
@@ -852,4 +899,18 @@ D12의 첫 이정표는 2026-10-22에 달성했다. 실제 교정 한 건(enum `
 
 ## 12. Open decisions (아직 정할 일)
 
-없음. `[리뷰]` 표시가 붙은 결정은 리뷰 지적을 반영하며 정한 것이고, 사용자가 다시 볼 수 있다.
+`[리뷰]` 표시가 붙은 결정은 리뷰 지적을 반영하며 정한 것이고, 사용자가 다시 볼 수 있다.
+
+- **self-improvement 제안 (구현하지 않음).** 지금은 사람이 명령해야 개선이 돈다: 교정은 `/bake-note`로만 쓰고(D8), 회고는 `/bake-retro`로만
+  시작하며, launchd `tick`은 개선 명령을 부르지 않고(D47), 무인 실행은 개선 명령을 막는다(`lib/headless.ts:194`). 사람이 명령하지 않아도
+  개선 후보가 모이게 하는 세 단계를 제안한다. 구현은 사람이 승인한 뒤 단계마다 별도 spec으로 하고, 승인은 모든 단계에서 사람이 한다(D10 유지).
+  근거와 외부 사례는 `docs/specs/2026-10-29-pane-artifacts-spec-title/spec.md` 4.5절과 그 폴더의 `research/`다 [가정] (단계와 순서).
+
+  | 단계 | 하는 일 | 바꿔야 할 결정 |
+  |---|---|---|
+  | 1. 후보 포착 | hook이 교정 후보를 후보 로그(`$BAKE_HOME/<project>/candidates.jsonl`, 쓰는 쪽은 hook 하나, D20)에 한 줄씩 덧붙인다. 후보 출처: gate 거절(`gates.jsonl`), D52 rework, reviewer `Changes required`, 사람의 중단(`is_interrupt`), 사람 프롬프트의 부정·방향 전환. 프롬프트 글은 비밀값을 가리고 짧게 줄이며 코드는 참조로만 둔다(D32). `/bake-retro`가 후보를 보여 주고 사람이 고른 것만 교정이 된다 | D8(hook은 교정을 쓰지 않는다): 후보는 교정이 아니라는 구분을 더하거나 D8을 고친다. "교정이 없는 실행은 아무것도 남기지 않는다"는 이유가 바뀐다 |
+  | 2. 회고 시점 | launchd `tick`이 후보가 N개 이상이면 `retro prepare`와 observer 초안을 만들어 inbox 항목으로 넣고 알린다. 적용은 하지 않는다 | D47(`tick`은 개선 명령을 부르지 않는다), D10과 `lib/headless.ts:194`(무인 실행의 개선 명령 금지)의 범위: 초안 작성은 허용하고 적용만 막을지. 개선 inbox 항목이 알림을 보내지 않는 규칙(`lib/node/inbox.ts:29,79`) |
+  | 3. 항목 단위 수정과 평가 | observer 제안을 항목 단위 추가·수정으로만 만든다(통째 재작성 금지, 외부 사례 ACE). 회귀 사례와 holdout으로 평가한 뒤 사람에게 보인다 | D23(지표와 holdout이 먼저), D24(holdout 위치). `evals/`가 비어 있어 사례부터 모아야 한다 |
+
+  다음 작업은 1단계(후보 포착, `candidates.jsonl`, D8에 "hook은 교정 후보만 쓴다" 단서)부터 별도 spec으로 한다 [결정 2026-10-29: 사람].
+  후보 출처 중 "프롬프트의 부정·방향 전환"은 글 패턴으로 가려야 해서 오탐이 얼마나 될지 모른다. 권한 대화상자 거절은 hook으로 오지 않는다.
