@@ -152,13 +152,14 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     reviews/log.jsonl                every verdict per branch, for the rework cap (§8)
     verify/<sha>.json                bake verify result: exit code and tests that ran (D25)
     state/<session-id>.json          current stage per session and the task it points to
-                                     (task_id; hook stage.detect, D45)
+                                     (task_id, pending_task; hook stage.detect, D45, D57)
     state/<session-id>.asks/         open gate questions, for their wait time (D29)
     queue/<task-id>.json             task request (bake add)       [watched]
     answers/<item-id>.json           my answer (bake answer)       [watched]
     tasks/<task-id>/status.json      task status (tick only)
     tasks/<task-id>/events.jsonl     task events (append only); for every task, unattended or
-                                     interactive: created, bound, unbound, stage, spec, ended (D45)
+                                     interactive: created (auto: D57), bound, unbound, stage, spec,
+                                     pushed, pr, ended (D45, D57)
     tasks/<task-id>/run.lock         held by run-task and its claude child
     tasks/<task-id>/worktree.json    where the task's worktree is (beside the repo, not here)
     tasks/<task-id>/usage.jsonl      turns, cost and token counts of each run (numbers only)
@@ -206,7 +207,7 @@ bake는 `log`, `archive`, `decision`을 지우지 않는다. 지울 수 있는 �
 | `candidate-triage.jsonl` | log, decision | `bake retro triage`(덧붙이기만) | 영구 | 없음 | `metrics` | 아니오 |
 | `reviews/<sha>`, `reviews/log.jsonl` | log | `review.record` | 영구 | 없음 | `refs`, `metrics` | 아니오 |
 | `verify/<sha>.json` | derived | `verify.record` | 30일 | 자동 | `metrics` | 예 |
-| `state/<session-id>.json`, `state/<session-id>.asks/` | derived | `stage.*` hook | 마지막 수정 뒤 7일 | 자동 | `metrics` | 예(`task_id`는 작업 이벤트 기록의 `bound` 줄로 다시 안다) |
+| `state/<session-id>.json`, `state/<session-id>.asks/` | derived | `stage.*` hook | 마지막 수정 뒤 7일 | 자동 | `metrics` | 예(`task_id`는 작업 이벤트 기록의 `bound` 줄로 다시 안다. `pending_task`는 잃으면 그 실행에 자동 작업이 생기지 않을 뿐이다, D57) |
 | `queue/`, `answers/` | work, decision | `bake add`, `bake answer` | 작업 보관까지 | 보관(§8) | `refs` | 아니오 |
 | `inbox/` | work | 항목을 만든 쪽 | 작업 보관까지. 작업이 없는 항목은 영구 | 보관(작업이 있는 항목만) | `refs` | 아니오 |
 | `tasks/<task-id>/` | work | D20의 각 쓰는 쪽, `bake task`, `bake spec new --task`, `stage.*` hook(D45) | 병합까지. 대화형 작업은 병합 또는 `ended abandoned`까지 | 보관(§8) | `refs`(`usage.jsonl`은 `metrics`) | 아니오 |
@@ -334,6 +335,9 @@ pane은 사람이 세 가지를 바로 알 수 있게 그린다: 지금 무슨 �
   `Copied <label> path: <경로>`, 실패는 `Could not copy (<reason>). <label>: <경로>`이고, 알림의 경로는 HOME 아래면 `~`로 줄인다(D54).
   원격 화면(Desktop·VS Code·모바일)은 자료를 칩(둥근 테두리, 종류 배지, 이름, 흐린 보조 글, hover 때 복사·열기 아이콘)으로 그리고,
   `Files` 묶음 위 여백 `md`, 칩은 한 줄에 하나씩 세로 리스트로 놓는다(`gap: 'xs'`). 터미널의 자료 목록은 그대로다(D54).
+- adapter의 프로젝트 스킬로 시작한 세션도 spec이나 구현 단계에 들어서면 작업에 묶인다(D57). 그때부터 pane은 `/bake` 세션과 같이
+  `Task:` 줄과 `Files`를 그리고, PR을 연 뒤에는 브랜치와 PR도 그린다. 프로젝트 스킬의 spec은 `bake spec new`로 만들지 않으므로
+  spec 줄은 없다.
 
 ### 4.6.1 Real flows (실제 흐름)
 
@@ -523,6 +527,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D54 | pane의 spec 줄, 복사 알림, 칩, 명령 응답 | **(1) 복사 알림**: 자료 버튼(`Files`의 로컬 경로와 브랜치 `Button`)의 `onPress`는 `$.ui.copy` 결과를 기다려 `$.ui.toast` 한 줄을 띄운다. 글은 순수 함수 `copyNotice`(`lib/render.ts`)가 만든다: 성공 path는 `Copied <label> path: <경로>`, 성공 copy는 `Copied <label>`, 실패는 `Could not copy (<reason>). <label>: <경로>`(reason이 없거나 `$.ui.copy`가 throw하면 `error`). 알림의 경로는 `shortPath`로 `$.env.get('HOME')` 아래를 `~`로 줄이고, 클립보드에는 절대 경로를 그대로 넣는다. `$.ui.toast`가 throw하면 무시한다. 복사 말고 다른 동작(파일 열기 등)은 더하지 않는다. **(2) 칩**: 원격 화면(Desktop·VS Code·모바일)은 `Files` 머리와 칩 묶음을 `marginTop: 'md'`인 세로 `Box`로 감싸고, 칩은 `files-list` 세로 `Box`(`alignItems: 'stretch'`, `gap: 'xs'`)에 한 줄에 하나씩, pane 폭만큼 늘어놓는다(사람이 리스트 형태를 요청했다). 칩은 한 줄 높이(`paddingY: 0`)의 둥근 회색 테두리(`borderColor: 'gray'`, hover 때 배지 색) `Box`(`chip-<i>`) 안에 종류 배지(테두리 없는 색 글, `semibold`), 이름(`resource-<i>` plain `Button`, PR은 `Link`), 흐린 보조 글, hover 때만 보이는 동작(`copy-<i>` 복사 아이콘, PR은 여는 `Link`)이다. 배지, 색, 이름, 보조 글은 순수 함수 `resourceChip`이 정한다. 파일 크기는 읽지 않는다. 터미널은 지금 모양(`file://` `Link` 세로 목록)이고 브랜치 버튼에만 복사 알림이 붙는다. **(3) spec 줄**: 묶인 작업에 spec이 있으면 제목 줄 다음, `Task:` 줄 바로 위에 `Spec: <spec 제목>`을 그린다. spec 제목은 순수 함수 `specTitle`이 spec.md에서 뽑는다: 펜스 코드 블록 밖, 첫 `## ` 줄보다 앞의 첫 `# ` 줄의 나머지(공백 정리). 찾지 못하면 spec id다. 터미널은 `cols`에, Svg는 `fit`으로 `…`까지 줄이고 줄바꿈하지 않는다. mod는 묶인 작업이 있고 보관되지 않았고 spec id가 있을 때만 `refreshTask` 다음에 spec.md를 stat하고, 경로나 mtime이 바뀔 때만 읽는다. 시점은 자기 세션 이벤트와 `/bake-pane`이다(타이머 없음, D16). 묶인 작업이 없는 세션은 spec.md를 찾지 않는다. D53의 읽기 제한은 이 spec.md 하나만 예외다. factory floor에는 spec 줄을 넣지 않는다. **(4) 명령 응답**: `/bake-pane`과 `/bake-floor` 핸들러는 영어 한 줄 `text`로 답한다: `bake pane opened`, `bake floor opened: <n> tasks, <m> inbox items`, 자리가 없으면 `bake <pane\|floor> is waiting for room (<reason>)`, 핸들러 안 예외는 잡아서 `bake <pane\|floor> could not open: <오류 첫 줄>`. 경로와 `context`는 넣지 않는다 [결정 2026-10-29: 사람(복사와 알림만, 칩 모양, spec 줄 위치와 spec.md 첫 제목, spec.md 읽기, 명령 응답을 고친다)] [가정] (알림 수단과 글, `~` 줄임, 배지와 색과 보조 글, spec 줄 형식과 줄임, 명령 응답 글) | 자료 버튼을 눌러도 화면에 아무것도 나오지 않아 복사가 됐는지 몰랐다. 버튼이 Svg 아래 여백 없이 붙어 주 버튼처럼 그려졌다. pane에는 작업 제목만 있고 어떤 spec을 따르는지 보이지 않았다. `/bake-pane`이 `{}`를 돌려주자 Desktop에 "bake registered /bake-pane but no command.run hook answered it"이 나왔다 [확인 사람이 Desktop에서 실행, 2026-10-29]. toast는 transcript와 모델을 건드리지 않고 사라진다 [확인 `.claude-plugin/types/claude-code/index.d.ts` `ui.toast`]. `~` 줄임은 사람의 HOME 절대 경로를 화면에 드러내지 않는다. 간격은 step 이름으로 줘 화면마다 자기 간격 체계를 쓴다. 제목 뽑기를 순수 함수로 두면 node 테스트로 확인할 수 있다. spec.md stat은 작업 기록에 이미 하는 일과 같은 비용이다. (1)–(4)는 모두 pane과 그 명령의 표시 변경이고 같은 spec에서 나와 한 결정으로 둔다. 근거와 수용 조건은 `docs/specs/2026-10-29-pane-artifacts-spec-title/spec.md` |
 | D55 | 교정 후보 포착 | **쓰는 쪽**: `candidate.record` hook 하나가 `$BAKE_HOME/<project>/candidates.jsonl`에 한 줄씩 덧붙이기만 한다(D20). 다른 hook의 기록 파일은 읽지 않고 같은 Claude Code 이벤트를 받아 같은 순수 함수로 판별한다. rework만 `Stop` 때 `stage.detect`가 쓴 상태 파일의 `rounds`를 읽는다. **보이기**: 후보마다 사람이 읽는 한 문장 `summary`를 두고, `bake retro candidates`가 최근 고른 후보의 사슬(문제 → 교정 → 승격 결과)을 `recent`로 돌려주며, `/bake-retro`가 "지난 개선"과 "문제 → 교정 → 개선" 줄을 보인다(spec 결정16–18). 사람이 무엇이 문제였고 어떻게 고쳐졌는지 읽게 하는 것이 이 단계의 목적이다. **출처** 다섯: `gate`(추천안이 있는 질문에 다른 답), `rework`(D52 되돌아감 한 회차에 한 줄), `review`(`bake-reviewer` 판정의 `ready`가 false), `interrupt`(`PostToolUseFailure`의 `is_interrupt`), `prompt`(사람 프롬프트가 `lib/candidate.ts`의 부정·방향 전환 패턴에 맞음. `/bake`로 시작하는 프롬프트, `Answer to your question`으로 시작하는 프롬프트, 무인 실행은 뺀다). **한 줄**: `id`, `at`, `project`, `session_id`, `task_id`, `stage`, `uncertain`, `source`, `signal`, `key`, `summary`, `text`, `run_id`, `refs`. `summary`는 사람이 읽는 한 문장이고 120자로 줄인다. `text`는 코드 블록을 빼고 비밀값을 가리고 HOME을 `~`로 바꾼 뒤 200자로 줄인다(D32). 같은 `key`는 다시 쓰지 않는다. **회고**: `/bake-retro`는 observer 전에 `bake retro candidates`로 열린 후보를 보여 준다. 사람이 고른 후보는 `bake note`로 교정이 되고, `bake retro triage`가 `candidate-triage.jsonl`에 `noted` 또는 `dropped`를 덧붙인다(쓰는 쪽은 그 명령 하나). 결과 줄이 있는 후보는 다시 보이지 않는다. 무인 실행도 후보를 쓰지만 회고 명령은 그대로 막힌다(D10). `retro.remind`의 기준은 바꾸지 않는다 [결정 2026-10-29: 사람(1단계를 별도 spec으로, 승인은 사람)] [가정] (출처 판별, 줄 형식, 패턴 목록, 200자, 회고 흐름) | 교정 재료가 사람의 기억에만 기대면 대부분 사라진다. 후보와 교정을 나누면 hook은 판단 없이 기록만 하고 판단은 사람이 한다(D10). 같은 이벤트를 직접 받으면 다른 hook과 실행 순서를 타지 않는다. 단계 계산은 `stage.detect`에만 있으므로(D18) rework는 턴이 끝난 뒤 그 결과를 읽는다. 오탐은 사람이 회고에서 버리면 되고, 놓친 신호는 되찾을 수 없다. 근거와 수용 조건은 `docs/specs/2026-10-29-self-improve-candidates/spec.md` |
 | D56 | 질문 하나로 이해되는 gate 질문 | `/bake`의 gate 질문(AskUserQuestion, 무인 실행의 `bake ask`)은 질문 창 하나만 읽어도 답할 수 있게 쓴다. 질문 본문에 (1) 무엇을 정하는지 한 문장, (2) 배경(무엇과 무엇을 비교하는지, 지금 없는 것), (3) 답에 따라 다음 작업이 어떻게 바뀌는지를 넣는다. 대화나 spec에서 붙인 이름(`결정1`, `조건A`, `측정1` 같은 코드)은 질문 안에서 처음 나올 때 괄호로 뜻을 쓴다. 질문 창 앞의 대화 문단에 배경을 두지 않는다. 선택지 설명에는 고르면 하는 일과 잃는 것을 쓴다. spec의 Open decisions(§4.4.2)도 질문마다 무엇을 정하는지, 배경, 추천 답과 이유, 답이 바꾸는 것을 담아 `/bake`가 그대로 질문 창으로 옮길 수 있게 한다. 질문 문장을 기계로 검사하는 일과 `bake ask`에 배경 칸을 더하는 일은 하지 않는다 [결정 2026-10-30: 사람(제안5 → 제안1·2 순서로 진행)] [가정] (문구, 세 부분 구성) | 질문 창은 대화를 가리고, 질문이 여러 개면 앞 문단은 더 멀어진다. 무인 실행의 inbox 항목에는 대화가 아예 없다. 'Local-Graph 리서치' 세션에서 정의 없는 코드와 배경 없는 질문을 사람이 이해하지 못했다(교정 `2026-10-30-self-contained-questions`). 질문을 쓰는 specifier가 배경을 함께 쓰면 `/bake`는 옮기기만 하면 된다 |
+| D57 | 프로젝트 스킬 세션의 자동 작업 | adapter에 `skill`이 있는 프로젝트(프로젝트 스킬)에서 대화형 세션이 실제 작업을 시작하면 `stage.detect`/`stage.prompt` hook이 `bake task new` 대신 작업(자동 작업)을 만들고 묶는다. hook 파일과 Claude Code 이벤트 등록은 늘리지 않고, 두 hook이 함께 쓰는 `applyEvent` 안의 분기로 둔다. 만드는 단계 조건은 `lib/stage.ts`의 순수 함수 `autoTaskStage`에 둔다(D18). **(1) 대기**: adapter의 `reset` 규칙이 메인 세션 이벤트에 맞으면 상태 파일에 `pending_task`(제목)를 적는다. 제목은 prompt면 첫 줄에서 첫 낱말(`/<이름>`)을 뺀 글, `Skill` 호출이면 입력 `args`의 첫 줄이고 [가정] (`Skill` 입력의 `args` 필드 이름), 비밀값을 가리고 80자로 자른다. 비었으면 adapter `skill` 이름이다. 제목이 빈 reset은 이미 있는 대기 제목을 지우지 않는다. **(2) 만들기**: `pending_task`가 있고, 묶인 작업이 없고, 무인 실행(`BAKE_TASK_ID`)이 아니고, 단계가 처음으로 intake·triage·research·interview 밖(spec, spec-review, slice, plan, implement와 그 뒤)이 되면 만든다. 질문(interview)이나 읽기만 하는 조사(research)로 끝난 실행은 작업을 만들지 않는다. reset 규칙의 단계가 이미 그 밖이면 reset 이벤트에서 바로 만든다. 작업 id는 제목과 세션 id·reset 시각(`entered_at`)으로 정하고, 작업 폴더를 만드는 쪽만 `created`(`mode: interactive`, `auto: true`)를 쓴다. 폴더가 이미 있으면(같은 실행의 병렬 hook, 쓰다가 죽은 hook) 그 작업에 묶기만 한다. 그 뒤 `bound`, `stage` 줄을 쓰고 상태 파일의 `task_id`를 그 id로, `pending_task`를 `null`로 한다. `bake task new`·`bind`·`unbind` 결과는 `pending_task`를 지운다. adapter에 `skill`이 없으면(내장 `/bake`) 이 규칙은 돌지 않는다. `/bake`는 스스로 `bake task new`를 부른다(D45). **(3) PR 기록**: 자동 작업에만 적용한다. 그 작업을 잡은 세션(서브에이전트 호출 포함)의 `gh pr create` 출력에 PR 주소가 있으면(`_pr_opened`) hook이 `pushed`(지금 브랜치, git으로 읽지 못하면 생략)와 `pr` 줄을 덧붙인다. 같은 주소가 이미 기록의 마지막 `pr`이면 덧붙이지 않는다. `bake task new`로 만든 작업은 지금처럼 `bake handoff`가 이 줄을 쓴다. **(4) 놓기와 보관**: 같은 세션의 새 reset이나 다른 작업으로의 묶기는 지금처럼 `unbound`를 남긴다. 그 작업이 자동 작업이고, 이 세션이 잡았고, `pushed`·`pr`·`ended` 줄이 없으면 `ended abandoned`도 남긴다. `bake task unbind`만으로는 닫지 않는다. `tick`은 자동 작업을 병합, `ended abandoned`, 병합되지 않고 닫힌 PR에서 보관하고, 브랜치를 모르면 마지막 `pr` 주소로 PR 상태를 본다(§8.1). **(5) pane**: mod는 프로젝트 스킬의 reset을 보면, 또는 시작할 때 상태 파일에 `pending_task`가 있으면 자동 작업을 기다린다. 기다리는 동안 자기 세션 이벤트마다 자기 상태 파일(`state/<session-id>.json`) 하나를 stat하고, 수정 시각이 바뀌었을 때만 읽는다. `task_id`가 있으면 그 작업을 가리키고(기록으로 단계를 다시 맞추지 않음) 기다리기를 그친다. hook과 mod가 같은 이벤트를 어느 순서로 볼지 모르므로, `pending_task`가 아직 없는 파일로는 기다리기를 그치지 않는다. `bake task` 결과로 묶이거나 풀려도 그친다. `tasks/`는 나열하지 않는다. 내장 `/bake` 세션은 기다리지 않는다 [결정 2026-10-30: 사람(hook이 자동으로 작업을 만들고 묶는다)] [리뷰 2026-10-30: 만드는 단계, 중복 방지, 보관 경로, 재개된 세션] [가정] (만드는 단계, 제목, 자동 abandoned, 닫힌 PR 보관) | ship 같은 팀 스킬은 `bake task new`를 부르지 않아 세션이 작업에 묶이지 않았고, 그래서 pane에 D45·D53·D54의 줄과 자료가 나오지 않았다 [확인 `$BAKE_HOME/<project>/state/<session-id>.json`의 `task_id: null`, `skill: ship`, 2026-10-30]. 팀 스킬은 고칠 수 없고(D2), 스킬에 bake 명령을 넣으면 bake가 없는 팀원이 실패하며 모델의 준수에 기댄다. 단계 신호는 이미 hook이 받으므로 같은 hook 안에서 정하는 것이 확실하다. 팀 adapter의 규칙은 intake·triage의 아무 질문을 interview로, Explore 에이전트를 research로 옮기므로 그 단계에서 만들면 질문 하나에도 작업이 생긴다. hook은 잠금 없이 병렬로 돌 수 있어 id를 실행마다 정하고 폴더 만들기로 한 번만 쓴다. 프로젝트 스킬은 `bake handoff`를 쓰지 않아 `pushed`·`pr` 줄이 없으면 보관되지 않고 [확인 `lib/node/commands/f1.ts` `prOf`], 자동 작업은 사람이 `bake task end`를 부르지 않으므로 닫힌 PR도 보관 조건이 된다 |
 
 D17은 D6에 합쳤다.
 
@@ -654,7 +659,7 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 | PR이 병합됨 | `merged` | worktree를 지우고 보관한다(§8) |
 | `status.json`의 값이 `launching`이고, 그 `launched_at` 시각 뒤에 `started`가 없음 | `launching` | 기다린다. 2분이 지나면 `launch_attempts`를 늘리고 같은 이유(`reason`, `answer_id`)로 한 번 다시 띄운다. 두 번째 시도도 2분 안에 `started`가 없으면 `failed`와 `launch_failed`를 쓰고 막는 inbox 항목을 만든다(§8) |
 | `status.json`이 `failed`이고 `launch_failed`이며, `launched_at` 뒤에 `started`가 없음 | `failed` | 아무것도 하지 않는다. 대기열 요청이 남아 있어도 다시 띄우지 않는다. 사람이 `bake retry`로 되살린다 |
-| `opened`가 있거나, `created`의 `mode`가 `interactive`임(D45) | `manual` | 아무것도 하지 않는다. 병합 뒤, 또는 대화형 작업의 `ended`가 `abandoned`이면 보관만 한다 |
+| `opened`가 있거나, `created`의 `mode`가 `interactive`임(D45) | `manual` | 아무것도 하지 않는다. 병합 뒤, 또는 대화형 작업의 `ended`가 `abandoned`이면 보관만 한다. 자동 작업(`created`의 `auto`, D57)은 PR이 병합되지 않고 닫혀도 보관한다. 브랜치를 모르면 마지막 `pr` 주소로 PR 상태를 본다 |
 | 마지막 `started` 뒤에 `needs_interactive`가 있음 | `interactive` | "대화형으로 넘김" 항목이 있는지만 확인한다 |
 | 마지막 `started` 뒤에 `asked`가 있고, 그 질문의 답이 `answers/`에 있으며 어떤 `started`의 `answer_id`에도 없음 | `resumable` | 상한 안이면 `launching`을 기록하고 그 답으로 `run-task`를 띄운다 |
 | 마지막 `started` 뒤에 `asked`가 있음 | `waiting` | 답을 기다린다 |
@@ -704,7 +709,7 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
   그보다 높다 [확인 `claude --version`]. Claude Code를 내리면 pane이 사라진다.
 - mod의 `tool.call` 이벤트는 도구 입력을 펼쳐 담는다. `Agent`는 `subagent_type`, `Bash`는 `command`, `Skill`은 `skill`이 있다.
   `AskUserQuestion`은 그 훅의 `await next(e)`가 답한 순간에 돌아오므로 대기 표시를 지우는 근거가 된다. 그래서 자기 세션 보기는
-  단계와 대기 표시를 상태 파일에서 읽지 않는다(D18). 상태 파일에서는 시작할 때 `task_id`만 읽는다(D45) [확인 spike S2, 2.1.307].
+  단계와 대기 표시를 상태 파일에서 읽지 않는다(D18). 상태 파일에서는 시작할 때 `task_id`와 `pending_task`만 읽고(D45, D57), 자동 작업을 기다리는 동안에만 자기 이벤트마다 그 파일을 stat한다(D57) [확인 spike S2, 2.1.307].
 - 서브에이전트 안에서 일어난 도구 호출도 메인 세션 mod에 온다. mod 이벤트에는 `agentId`, hook 입력에는 `agent_id`와 `agent_type`이
   붙어 메인 세션 호출과 구분된다. `lib/stage.ts`는 이 호출을 단계 판별에서 뺀다. 빼지 않으면 implementer 안의 `verify.sh`를
   verify로 오판한다 [확인 spike S3, 2.1.307].
@@ -749,6 +754,12 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
   옮겨 간 뒤 pane은 모든 프로젝트에서 내장 그래프를 썼고, adapter `project`가 저장소 이름과 다르면 mod와 hook의 프로젝트 키가
   달랐다. D45 구현에서 `$BAKE_HOME/adapters`(또는 `BAKE_ADAPTERS_DIR`)로 고친다.
 - 넘겨진 세션의 pane은 그 세션에 이벤트가 올 때까지 이전 단계를 보인다(D16에 타이머가 없음). 바로 보려면 `/bake-floor`를 연다.
+- 프로젝트 스킬 세션의 자동 작업(D57)은 PR 없이 세션을 닫으면 `bake task end`를 잊은 대화형 작업처럼 factory floor에 남는다.
+  같은 세션에서 프로젝트 스킬을 다시 시작해야 `abandoned`로 닫힌다. 작업 제목은 첫 프롬프트의 글이라 짧거나 흐릴 수 있다 [가정].
+- D57의 `pushed` 줄은 `gh pr create`를 부른 때의 지금 브랜치다. `--head`로 다른 브랜치의 PR을 열면 브랜치가 틀린다 [가정].
+- 프로젝트 스킬 세션의 pane에는 spec 줄이 없다(D57). 스킬이 쓰는 spec 경로를 bake가 모르기 때문이다. 필요하면 adapter 필드부터 정한다.
+- mod가 자동 작업의 `task_id`를 hook보다 먼저 찾으면 못 찾고, 다음 자기 세션 이벤트에서 다시 읽는다 [가정]. 그 사이 pane은 자기 세션 상태를 그린다.
+- 질문만 하고 끝난 프로젝트 스킬 실행의 `pending_task`는 남는다. 같은 세션에서 그 뒤 관계없는 편집이 그 제목으로 작업을 만들 수 있다 [결정 2026-10-30: 리뷰(받아들임, 다음 reset이 바꾼다)].
 - 사람이 `bake task end`를 잊은 대화형 작업은 병합으로 보관되기 전까지(`pushed`가 없으면 계속) factory floor 목록에 남는다
   [결정 2026-10-23: spec gate, 시간 기준을 두지 않음]. 다른 세션의 작업을 지켜보는 범위를 관리하는 방법은 필요가 생기면 제안한다.
 - 묶인 세션에서 workflow와 관계없는 대화가 `AskUserQuestion`이나 단계 규칙에 맞는 도구를 부르면 그 작업의 `stage` 줄이 바뀐다
@@ -801,7 +812,7 @@ F3:
 - A21. 대화형 `/bake` 세션에서 `bake task new "<title>"`을 부르면 `tasks/<task-id>/events.jsonl`이 생기고 그 안에 `created`, 그 세션의 `bound`, `stage` 줄이 이 순서로 있다. 그 세션의 `state/<session-id>.json`의 `task_id`가 그 id다. 이후 `bake stage <id>` 알림과 행동 규칙(triage 뒤 첫 편집→implement, `bake verify`, `bake handoff`)마다 `stage` 줄이 하나씩 붙는다(node 테스트, hook 입력 fixture).
 - A22. 세션 B에서 `bake task bind <task-id>`를 부르면 B의 상태 파일이 기록의 마지막 단계(`waiting: false`)로 시작하고, 기록에 `bound(B)`가 붙는다. 그 뒤 세션 A의 단계 변화는 기록에 `stage` 줄을 만들지 않고, B의 단계 변화만 만든다(node 테스트).
 - A23. 묶인 세션에서 `/bake`를 다시 입력하면 이전 작업 기록에 `unbound(reset)`가 붙고 intake `stage` 줄은 붙지 않으며, 상태 파일의 `task_id`가 `null`이 된다. `bake task unbind`는 `unbound(unbind)`를 남긴다(node 테스트).
-- A24. 자기 세션 pane(mod 테스트, `claude plugin test`): (1) 묶인 세션은 기록의 마지막 `stage` 줄로 그린다. (2) 다른 세션이 묶고 `stage` 줄을 덧붙인 뒤, 넘겨진 세션에 자기 이벤트(`prompt.submit` 또는 `turn.complete`) 하나가 오면 새 단계와 `Continued in session <B의 앞 8자> · /bake-floor`를 그린다. 자기 이벤트가 없으면 다시 그리지 않는다. 이 세션이 잡은 세션이면 그 줄이 없다. (3) 묶이지 않은 세션은 다른 세션에 열린 작업이 있어도 그림이 지금과 같고, `tasks/` 아래를 한 번도 읽거나 나열하지 않는다(`$.fs` 호출 경로 확인). (4) 묶이지 않은 프로젝트 스킬 세션의 그림은 지금과 같다.
+- A24. 자기 세션 pane(mod 테스트, `claude plugin test`): (1) 묶인 세션은 기록의 마지막 `stage` 줄로 그린다. (2) 다른 세션이 묶고 `stage` 줄을 덧붙인 뒤, 넘겨진 세션에 자기 이벤트(`prompt.submit` 또는 `turn.complete`) 하나가 오면 새 단계와 `Continued in session <B의 앞 8자> · /bake-floor`를 그린다. 자기 이벤트가 없으면 다시 그리지 않는다. 이 세션이 잡은 세션이면 그 줄이 없다. (3) 묶이지 않은 세션은 다른 세션에 열린 작업이 있어도 그림이 지금과 같고, `tasks/` 아래를 한 번도 읽거나 나열하지 않는다(`$.fs` 호출 경로 확인). (4) 프로젝트 스킬 세션이 intake·triage에 있는 동안은 그림이 지금과 같고 `tasks/`를 읽지 않는다. 그 뒤는 A99다(D57).
 - A25. 자기 세션 보기는 `$.clock.every`를 부르지 않는다. `$.clock.every`는 factory floor 보기에서만 불린다. 묶인 작업의 수정 시각이 바뀌지 않은 이벤트에서는 그 기록을 읽지 않고 `$.ui.invalidate`도 부르지 않는다(mod 테스트, `$.fs` 호출 수 확인).
 - A26. factory floor 보기는 대화형 작업을 목록에 넣고, 작업마다 기록의 마지막 단계, 잡은 세션, 대기 여부를 그린다. `status.json`이 없는 대화형 작업은 `manual`로 보인다. 마지막 줄이 오래된 대화형 작업도 `ended`가 없고 보관되지 않았으면 보인다. 어떤 작업의 `events.jsonl`에 줄이 붙으면 다음 10초 회차에 다시 그린다. floor의 타이머는 지금의 10초 하나뿐이다(mod 테스트).
 - A27. `bake tick`은 대화형 작업에 `manual`을 쓰고 막는 inbox 항목을 만들지 않는다. `bake task end <id> pr --branch b --pr u` 뒤 PR이 병합되면 보관하고, `ended abandoned`면 다음 `tick`에서 보관한다(node 테스트, `gh` 가짜). 무인 실행: `BAKE_TASK_ID`로 묶인 세션의 단계 변화가 그 작업 기록에 `stage` 줄로 붙고, `computeStatus`의 결과는 `stage` 줄이 없을 때와 같다. A11, A14, A16, A17 테스트가 그대로 통과한다.
@@ -958,6 +969,29 @@ hook(`test/hooks.spec.ts`, 임시 `BAKE_HOME`과 git 저장소, `hooks/candidate
 - A92. hook 테스트: A73–A77에서 생긴 줄마다 비어 있지 않은 `summary`가 있다(예: rework 줄은 `review에서 implement로 되돌아갔다(1회째)`).
 - A93. node 테스트 `improvementChain`과 `bake retro candidates`: `noted` 후보 둘(교정 하나는 `status: promoted`와 `promoted_to`, 하나는 `open`), `dropped` 후보 하나가 있으면 `recent`는 noted 둘만 최신순으로 담고, 각각 `summary`, `correction_id`, `correction_status`, 승격된 쪽만 `promoted_to`를 가진다. 교정 파일이 없으면 `correction_status: "missing"`이다. 명령은 파일을 바꾸지 않는다.
 - A94. `skills/bake-retro/SKILL.md`에 "지난 개선" 목록과 보고의 "문제 → 교정 → 개선" 줄 형식이 있다.
+
+프로젝트 스킬 세션의 자동 작업(D57).
+
+- A95. node 테스트(hook 입력 fixture): `skill`이 있는 adapter에서 한 prompt `/<skill> fix login\nmore`(두 줄)는 상태 파일의 `pending_task`를
+  `fix login`으로 두고 작업을 만들지 않는다. 단계가 intake·triage에 머무는 동안에도 만들지 않는다. 처음 implement로 옮기는 이벤트에서
+  `tasks/<id>/events.jsonl`에 `created`(`auto: true`, 제목 `fix login`), 이 세션의 `bound`, implement `stage` 줄이 이 순서로 생기고,
+  상태 파일의 `task_id`가 그 id, `pending_task`가 `null`이다. 제목 없는 `Skill` 호출은 adapter `skill` 이름을 제목으로 쓴다.
+  질문 하나(interview)나 Explore 에이전트(research)에서는 작업이 생기지 않는다. 작업을 만든 hook의 상태 파일 쓰기가 사라져도 다음 hook은
+  같은 작업에 묶고 `created`를 다시 쓰지 않는다.
+- A96. node 테스트: 다음에는 작업이 생기지 않는다. adapter에 `skill`이 없는 저장소(내장 `/bake`), `BAKE_TASK_ID`가 있는 무인 실행,
+  이미 묶인 세션, reset 없이 첫 편집을 한 세션. `bake task new` 결과로 묶인 세션은 `pending_task`가 `null`이 된다.
+- A97. node 테스트: 자동 작업을 잡은 세션에서 새 reset이 오거나 `bake task new`로 다른 작업에 묶이면 `unbound`와 `ended abandoned`가
+  붙는다. 그 작업에 `pr` 줄이 있으면 `unbound`만 붙는다. `bake task new`로 만든 작업은 A23 그대로 `unbound(reset)`만 붙는다.
+  `computeStatus`는 PR이 닫힌 자동 작업을 보관하고, PR이 닫힌 `bake task new` 작업은 보관하지 않는다.
+- A98. node 테스트: 자동 작업을 잡은 세션의 `gh pr create` 결과(서브에이전트 호출 포함)에 PR 주소가 있으면 `pushed`(지금 브랜치)와
+  `pr` 줄이 붙고, 같은 주소의 두 번째 결과는 줄을 더하지 않는다. `bake handoff` 결과, 잡지 않은 세션, `bake task new`로 만든 작업은
+  줄을 더하지 않는다.
+- A99. mod 테스트: 프로젝트 스킬 세션이 implement로 옮긴 뒤 hook이 상태 파일에 `task_id`를 적고 기록을 만들었으면, 다음 자기 세션
+  이벤트에 pane이 `Task: <제목>`과 `Files`를 그린다. 그때까지 읽는 것은 자기 상태 파일뿐이고(수정 시각이 바뀔 때만), 찾은 뒤에는
+  다시 읽지 않으며, `tasks/`를 나열하지 않는다. `pending_task`가 있는 상태 파일로 재개한 세션도 다음 자기 이벤트에 같은 작업을 그린다.
+  내장 `/bake` 세션은 시작 뒤 상태 파일을 읽지 않는다(§9).
+- A100. 수동(실제 Desktop, 프로젝트 스킬 adapter가 있는 scratch 저장소): 스킬을 시작해 편집까지 가면 pane에 `Task:` 줄과 `Files`가
+  보이고, `gh pr create` 뒤에 브랜치와 PR이 보인다. 결과와 Claude Code 버전을 `docs/acceptance.md`에 남긴다.
 
 ## 11. Done when (첫 이정표, 달성)
 
