@@ -2,6 +2,12 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.6.0 (2026-10-30)
+
+- 추가: 새 hook `candidate.record`가 교정 후보를 `~/.bake/<project>/candidates.jsonl`에 남긴다. 추천과 다른 gate 답, 되돌아간 단계, reviewer의 수정 요구 판정, 사람의 중단, 부정이나 방향을 바꾸는 프롬프트가 후보가 된다. 후보는 교정이 아니며 사람이 고른 것만 교정이 된다.
+- 추가: `bake retro candidates`가 열린 후보를 보여 주고, `bake retro triage`가 고른 후보를 교정으로 잇거나 버린다. `/bake-retro`는 observer 전에 후보를 고르는 단계를 거치고, 지난 개선을 보고한다.
+- 바뀜: `/bake`의 gate 질문은 질문 창 하나만 읽어도 답할 수 있게 쓴다. 무엇을 정하는지, 배경, 답이 바꾸는 것을 담고, 대화에서 붙인 이름(`조건A` 같은 것)은 처음 나올 때 뜻을 함께 쓴다. spec의 Open decisions도 같은 내용을 담는다.
+
 ## 0.5.1 (2026-10-29)
 
 - 추가: 작업에 spec이 있으면 pane의 Task 줄 위에 `Spec: <spec 제목>`이 보인다. 제목은 spec.md의 첫 `# ` 줄이고, 없으면 spec id다.
