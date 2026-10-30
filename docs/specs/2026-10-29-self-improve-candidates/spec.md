@@ -176,7 +176,7 @@
 
 2. **D55**를 §5 표 끝(D54 다음)에 덧붙인다.
 
-   > | D55 | 교정 후보 포착 | **쓰는 쪽**: `candidate.record` hook 하나가 `$BAKE_HOME/<project>/candidates.jsonl`에 한 줄씩 덧붙이기만 한다(D20). 다른 hook의 기록 파일은 읽지 않고 같은 Claude Code 이벤트를 받아 같은 순수 함수로 판별한다. rework만 `Stop` 때 `stage.detect`가 쓴 상태 파일의 `rounds`를 읽는다. **출처** 다섯: `gate`(추천안이 있는 질문에 다른 답), `rework`(D52 되돌아감 한 회차에 한 줄), `review`(`bake-reviewer` 판정의 `ready`가 false), `interrupt`(`PostToolUseFailure`의 `is_interrupt`), `prompt`(사람 프롬프트가 `lib/candidate.ts`의 부정·방향 전환 패턴에 맞음. `/bake`로 시작하는 프롬프트, `Answer to your question`으로 시작하는 프롬프트, 무인 실행은 뺀다). **한 줄**: `id`, `at`, `project`, `session_id`, `task_id`, `stage`, `uncertain`, `source`, `signal`, `key`, `text`, `run_id`, `refs`. `text`는 코드 블록을 빼고 비밀값을 가리고 HOME을 `~`로 바꾼 뒤 200자로 줄인다(D32). 같은 `key`는 다시 쓰지 않는다. **회고**: `/bake-retro`는 observer 전에 `bake retro candidates`로 열린 후보를 보여 준다. 사람이 고른 후보는 `bake note`로 교정이 되고, `bake retro triage`가 `candidate-triage.jsonl`에 `noted` 또는 `dropped`를 덧붙인다(쓰는 쪽은 그 명령 하나). 결과 줄이 있는 후보는 다시 보이지 않는다. 무인 실행도 후보를 쓰지만 회고 명령은 그대로 막힌다(D10). `retro.remind`의 기준은 바꾸지 않는다 [결정 2026-10-29: 사람(1단계를 별도 spec으로, 승인은 사람)] [가정] (출처 판별, 줄 형식, 패턴 목록, 200자, 회고 흐름) | 교정 재료가 사람의 기억에만 기대면 대부분 사라진다. 후보와 교정을 나누면 hook은 판단 없이 기록만 하고 판단은 사람이 한다(D10). 같은 이벤트를 직접 받으면 다른 hook과 실행 순서를 타지 않는다. 단계 계산은 `stage.detect`에만 있으므로(D18) rework는 턴이 끝난 뒤 그 결과를 읽는다. 오탐은 사람이 회고에서 버리면 되고, 놓친 신호는 되찾을 수 없다. 근거와 수용 조건은 `docs/specs/2026-10-29-self-improve-candidates/spec.md` |
+   > | D55 | 교정 후보 포착 | **쓰는 쪽**: `candidate.record` hook 하나가 `$BAKE_HOME/<project>/candidates.jsonl`에 한 줄씩 덧붙이기만 한다(D20). 다른 hook의 기록 파일은 읽지 않고 같은 Claude Code 이벤트를 받아 같은 순수 함수로 판별한다. rework만 `Stop` 때 `stage.detect`가 쓴 상태 파일의 `rounds`를 읽는다. **출처** 다섯: `gate`(추천안이 있는 질문에 다른 답), `rework`(D52 되돌아감 한 회차에 한 줄), `review`(`bake-reviewer` 판정의 `ready`가 false), `interrupt`(`PostToolUseFailure`의 `is_interrupt`), `prompt`(사람 프롬프트가 `lib/candidate.ts`의 부정·방향 전환 패턴에 맞음. `/bake`로 시작하는 프롬프트, `Answer to your question`으로 시작하는 프롬프트, 무인 실행은 뺀다). **한 줄**: `id`, `at`, `project`, `session_id`, `task_id`, `stage`, `uncertain`, `source`, `signal`, `key`, `summary`, `text`, `run_id`, `refs`. `summary`는 사람이 읽는 한 문장이고 120자로 줄인다. `text`는 코드 블록을 빼고 비밀값을 가리고 HOME을 `~`로 바꾼 뒤 200자로 줄인다(D32). 같은 `key`는 다시 쓰지 않는다. **회고**: `/bake-retro`는 observer 전에 `bake retro candidates`로 열린 후보를 보여 준다. 사람이 고른 후보는 `bake note`로 교정이 되고, `bake retro triage`가 `candidate-triage.jsonl`에 `noted` 또는 `dropped`를 덧붙인다(쓰는 쪽은 그 명령 하나). 결과 줄이 있는 후보는 다시 보이지 않는다. 무인 실행도 후보를 쓰지만 회고 명령은 그대로 막힌다(D10). `retro.remind`의 기준은 바꾸지 않는다 [결정 2026-10-29: 사람(1단계를 별도 spec으로, 승인은 사람)] [가정] (출처 판별, 줄 형식, 패턴 목록, 200자, 회고 흐름) | 교정 재료가 사람의 기억에만 기대면 대부분 사라진다. 후보와 교정을 나누면 hook은 판단 없이 기록만 하고 판단은 사람이 한다(D10). 같은 이벤트를 직접 받으면 다른 hook과 실행 순서를 타지 않는다. 단계 계산은 `stage.detect`에만 있으므로(D18) rework는 턴이 끝난 뒤 그 결과를 읽는다. 오탐은 사람이 회고에서 버리면 되고, 놓친 신호는 되찾을 수 없다. 근거와 수용 조건은 `docs/specs/2026-10-29-self-improve-candidates/spec.md` |
 
 3. **§4.4 Data layout**: `lib/*.ts` 설명의 모듈 목록 끝에 `candidate`를 더한다. `gates.jsonl` 줄 다음에 두 줄을 넣는다.
 
@@ -259,7 +259,7 @@
 | `bake note`는 성공했는데 `bake retro triage --noted`가 실패 | 교정은 남고 후보는 열린 채 남는다. 다음 회고에 다시 보이며, 사람이 `--drop`으로 닫는다. 스킬은 실패를 보고한다 |
 | 열린 후보가 30개를 넘음 | 최신 30개만 보여 주고 `open`에 전체 수를 적는다. 나머지는 열린 채 남는다 |
 | 무인 실행이 `bake retro candidates`나 `triage`를 부름 | `HEADLESS_BAKE`에 `retro`가 없어 지금처럼 막힌다 |
-| 열린 후보가 없음 | `bake retro candidates`가 `{ "open": 0, "shown": [] }`를 출력하고, `/bake-retro`는 한 줄로 알리고 Prepare로 간다 |
+| 열린 후보가 없음 | `bake retro candidates`가 `{ "open": 0, "shown": [], "recent": [] }`를 출력하고(지난 개선이 있으면 `recent`에 담긴다), `/bake-retro`는 한 줄로 알리고 Prepare로 간다 |
 | bake가 꺼진 세션 | 후보가 남지 않는다. 프로젝트는 그대로 동작한다 |
 | `bake remove --purge` | `$BAKE_HOME`과 함께 두 파일도 지워진다(A20) |
 
@@ -308,7 +308,7 @@ hook(`test/hooks.spec.ts`, 임시 `BAKE_HOME`과 git 저장소, `hooks/candidate
 
 회고 명령(`test/retro.spec.ts`):
 
-- A-15. `bake retro candidates`는 열린 후보 수와 최신순 최대 30개를 JSON으로 출력하고, 아무 파일도 만들거나 바꾸지 않는다. 열린 후보가 없으면 `{"open":0,"shown":[]}`와 같은 값이다.
+- A-15. `bake retro candidates`는 열린 후보 수와 최신순 최대 30개를 JSON으로 출력하고, 아무 파일도 만들거나 바꾸지 않는다. 열린 후보가 없으면 `{"open":0,"shown":[],"recent":[]}`와 같은 값이다.
 - A-16. `bake retro triage <id> --noted <correction-id>`는 `candidate-triage.jsonl`에 `outcome: "noted"`와 `correction_id` 한 줄을 덧붙이고, 그 뒤 `bake retro candidates`에 그 후보가 없다. `--drop`은 여러 id에 `dropped` 줄을 하나씩 덧붙인다.
 - A-17. `bake retro triage`에 없는 후보 id, 이미 닫힌 id, `corrections/`에 없는 교정 id 중 하나라도 있으면 exit 1이고 `candidate-triage.jsonl`이 바뀌지 않는다.
 - A-18. 무인 정책: `BAKE_HEADLESS` 정책 검사에서 `bake retro candidates`, `bake retro triage`는 지금처럼 거부된다(`HEADLESS_BAKE` 그대로).

@@ -73,8 +73,21 @@ function drafts(input: HookInput, p: Project, cwd: string, ctx: CandidateContext
   return []
 }
 
+// Cheap checks before resolveProject, which starts git: most prompts and tool failures give no candidate.
+function mayGiveCandidate(input: HookInput): boolean {
+  const ev = input.hook_event_name
+  if (ev === 'UserPromptSubmit') {
+    const text = String(input.prompt ?? '')
+    return !skipPrompt(text, process.env.BAKE_HEADLESS === '1') && promptSignal(text) !== null
+  }
+  if (ev === 'PostToolUseFailure') return input.is_interrupt === true
+  if (ev === 'PostToolUse') return input.tool_name === 'AskUserQuestion' && !input.agent_id
+  if (ev === 'SubagentStop' || ev === 'PreToolUse') return isReviewerAgent(input.agent_type)
+  return ev === 'Stop'
+}
+
 await runHook((input) => {
-  if (!input.session_id) return
+  if (!input.session_id || !mayGiveCandidate(input)) return
   const cwd = input.cwd ?? process.cwd()
   const p = resolveProject(cwd)
   const state = readJson<StateFile>(path.join(p.dirs.state, `${input.session_id}.json`))
