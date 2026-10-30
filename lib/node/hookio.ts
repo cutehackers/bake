@@ -16,6 +16,8 @@ export interface HookInput {
   tool_response?: unknown
   // PostToolUseFailure: what the failed call printed (a Bash call that exits non-zero).
   error?: string
+  // PostToolUseFailure: the person stopped the call (candidate.record, D55).
+  is_interrupt?: boolean
   agent_id?: string
   agent_type?: string
   prompt?: string

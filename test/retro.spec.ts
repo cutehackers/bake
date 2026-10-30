@@ -238,3 +238,152 @@ test('D50: without a readable manifest the self adapter is not skipped', () => {
     assert.match(r.stdout, /names "bake"/)
   }
 })
+
+// ---------- retro candidates and triage (D55, 결정10, 14, 17) ----------
+
+function cand(id: string, at: string, over: Record<string, unknown> = {}) {
+  return { id, at, project: 'app', session_id: 's1', task_id: null, stage: 'implement', uncertain: false, source: 'prompt', signal: '말고', key: `k:${id}`, summary: `summary ${id}`, text: `text ${id}`, refs: [], ...over }
+}
+
+function writeCandidates(c: ReturnType<typeof clone>, list: unknown[]) {
+  fs.mkdirSync(path.join(c.home, 'app'), { recursive: true })
+  fs.writeFileSync(path.join(c.home, 'app', 'candidates.jsonl'), list.map((x) => JSON.stringify(x)).join('\n') + '\n')
+}
+
+function triageFile(c: ReturnType<typeof clone>) {
+  return path.join(c.home, 'app', 'candidate-triage.jsonl')
+}
+
+function filesUnder(dir: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name)
+      if (e.isDirectory()) walk(f)
+      else out[path.relative(dir, f)] = fs.readFileSync(f, 'utf8')
+    }
+  }
+  walk(dir)
+  return out
+}
+
+test('A-15: retro candidates prints open count and at most 30 newest, writes nothing', () => {
+  const c = clone()
+  // Nothing recorded yet: the empty result, and no file appears.
+  const before0 = filesUnder(c.home)
+  const empty = c.run(['retro', 'candidates'])
+  assert.equal(empty.status, 0, empty.stderr)
+  assert.deepEqual(JSON.parse(empty.stdout), { open: 0, shown: [], recent: [] })
+  assert.deepEqual(filesUnder(c.home), before0)
+  const list = Array.from({ length: 35 }, (_, i) => cand(`c${String(i).padStart(2, '0')}`, `2026-10-01T00:00:${String(i).padStart(2, '0')}.000Z`))
+  writeCandidates(c, list)
+  const before = filesUnder(c.home)
+  const r = c.run(['retro', 'candidates'])
+  assert.equal(r.status, 0, r.stderr)
+  const v = JSON.parse(r.stdout)
+  assert.equal(v.open, 35)
+  assert.equal(v.shown.length, 30)
+  assert.equal(v.shown[0].id, 'c34')
+  assert.equal(v.shown[29].id, 'c05')
+  assert.deepEqual(v.recent, [])
+  assert.deepEqual(filesUnder(c.home), before)
+})
+
+test('A-16: triage --noted and --drop append one line per id; closed candidates leave the list', () => {
+  const c = clone()
+  const corr = note(c, { slug: 'from candidate' })
+  writeCandidates(c, [cand('a', '2026-10-01T00:00:01.000Z'), cand('b', '2026-10-01T00:00:02.000Z'), cand('d', '2026-10-01T00:00:03.000Z'), cand('e', '2026-10-01T00:00:04.000Z')])
+  const n = c.run(['retro', 'triage', 'a', '--noted', corr])
+  assert.equal(n.status, 0, n.stderr)
+  const lines1 = fs.readFileSync(triageFile(c), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(lines1.length, 1)
+  assert.equal(lines1[0].candidate_id, 'a')
+  assert.equal(lines1[0].outcome, 'noted')
+  assert.equal(lines1[0].correction_id, corr)
+  assert.ok(lines1[0].at)
+  const after = JSON.parse(c.run(['retro', 'candidates']).stdout)
+  assert.equal(after.open, 3)
+  assert.ok(!after.shown.some((x: { id: string }) => x.id === 'a'))
+  const d = c.run(['retro', 'triage', '--drop', 'b', 'd'])
+  assert.equal(d.status, 0, d.stderr)
+  const lines2 = fs.readFileSync(triageFile(c), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(lines2.length, 3)
+  assert.deepEqual(lines2.slice(1).map((l) => [l.candidate_id, l.outcome, l.correction_id]), [['b', 'dropped', undefined], ['d', 'dropped', undefined]])
+  const left = JSON.parse(c.run(['retro', 'candidates']).stdout)
+  assert.equal(left.open, 1)
+  assert.deepEqual(left.shown.map((x: { id: string }) => x.id), ['e'])
+})
+
+test('A-17: triage with an unknown, closed, or missing-correction id exits 1 and writes nothing', () => {
+  const c = clone()
+  const corr = note(c, { slug: 'from candidate' })
+  writeCandidates(c, [cand('a', '2026-10-01T00:00:01.000Z'), cand('b', '2026-10-01T00:00:02.000Z')])
+  assert.equal(c.run(['retro', 'triage', 'a', '--drop']).status, 0)
+  const before = fs.readFileSync(triageFile(c), 'utf8')
+  for (const args of [
+    ['retro', 'triage', 'b', 'nope', '--drop'],
+    ['retro', 'triage', 'b', 'a', '--drop'],
+    ['retro', 'triage', 'b', '--noted', 'no-such-correction'],
+    ['retro', 'triage', 'b', '--noted', corr, '--drop'],
+    ['retro', 'triage', 'b'],
+    ['retro', 'triage', '--drop'],
+  ]) {
+    const r = c.run(args)
+    assert.equal(r.status, 1, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.equal(fs.readFileSync(triageFile(c), 'utf8'), before, args.join(' '))
+  }
+  // No triage file yet: a failing triage does not create it.
+  const c2 = clone()
+  writeCandidates(c2, [cand('a', '2026-10-01T00:00:01.000Z')])
+  assert.equal(c2.run(['retro', 'triage', 'x', '--drop']).status, 1)
+  assert.ok(!fs.existsSync(triageFile(c2)))
+})
+
+test('A-18: an unattended run is refused retro candidates and retro triage', async () => {
+  const { checkPart, HEADLESS_BAKE } = await import('../lib/headless.ts')
+  assert.ok(!HEADLESS_BAKE.includes('retro'))
+  const ctx = { worktree: null, inside: () => true } as unknown as Parameters<typeof checkPart>[1]
+  for (const cmd of ['bake retro candidates', 'bake retro triage x --drop']) assert.equal(checkPart(cmd, ctx).ok, false, cmd)
+  const c = clone()
+  writeCandidates(c, [cand('a', '2026-10-01T00:00:01.000Z')])
+  const env = { ...process.env, BAKE_HOME: c.home, BAKE_NO_NOTIFY: '1', BAKE_HEADLESS: '1' }
+  for (const args of [['retro', 'candidates'], ['retro', 'triage', 'a', '--drop']]) {
+    const r = spawnSync('node', [path.join(c.bake, 'bin', 'bake.ts'), ...args], { cwd: c.repo, encoding: 'utf8', env })
+    assert.equal(r.status, 3, args.join(' '))
+  }
+  assert.ok(!fs.existsSync(triageFile(c)))
+})
+
+test('A-25: retro candidates returns the recent chain problem -> correction -> promotion and changes no file', () => {
+  const c = clone()
+  const promoted = note(c, { slug: 'promoted one' })
+  const open = note(c, { slug: 'open one', produced: 'named StatusKind' })
+  // Promote one correction by editing its file the way retro apply does.
+  const pf = path.join(c.home, 'app', 'corrections', `${promoted}.md`)
+  fs.writeFileSync(pf, fs.readFileSync(pf, 'utf8').replace(/status: open/, 'status: promoted\npromoted_to: agents/bake-implementer.md@abc123'))
+  writeCandidates(c, [cand('p', '2026-10-01T00:00:01.000Z'), cand('o', '2026-10-01T00:00:02.000Z'), cand('x', '2026-10-01T00:00:03.000Z'), cand('m', '2026-10-01T00:00:04.000Z')])
+  fs.writeFileSync(
+    triageFile(c),
+    [
+      { at: '2026-10-02T00:00:01.000Z', candidate_id: 'p', outcome: 'noted', correction_id: promoted },
+      { at: '2026-10-02T00:00:02.000Z', candidate_id: 'x', outcome: 'dropped' },
+      { at: '2026-10-02T00:00:03.000Z', candidate_id: 'o', outcome: 'noted', correction_id: open },
+    ].map((l) => JSON.stringify(l)).join('\n') + '\n',
+  )
+  const before = filesUnder(c.home)
+  const r = c.run(['retro', 'candidates'])
+  assert.equal(r.status, 0, r.stderr)
+  const v = JSON.parse(r.stdout)
+  assert.equal(v.open, 1)
+  assert.deepEqual(v.shown.map((x: { id: string }) => x.id), ['m'])
+  assert.deepEqual(v.recent, [
+    { candidate_id: 'o', summary: 'summary o', noted_at: '2026-10-02T00:00:03.000Z', correction_id: open, correction_status: 'open' },
+    { candidate_id: 'p', summary: 'summary p', noted_at: '2026-10-02T00:00:01.000Z', correction_id: promoted, correction_status: 'promoted', promoted_to: 'agents/bake-implementer.md@abc123' },
+  ])
+  assert.deepEqual(filesUnder(c.home), before)
+  // A correction file that is gone shows as missing.
+  fs.rmSync(pf)
+  const v2 = JSON.parse(c.run(['retro', 'candidates']).stdout)
+  assert.equal(v2.recent[1].correction_status, 'missing')
+  assert.ok(!('promoted_to' in v2.recent[1]))
+})

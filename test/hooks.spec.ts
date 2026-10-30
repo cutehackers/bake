@@ -253,3 +253,176 @@ test('guard: the specs folder is the one bake folder an unattended run may edit 
   const r = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(s.home, 'tool', 'specs', 'tasks', 'T-1.md'), content: 'x' } }, { ...env, BAKE_WORKTREE: s.repo })
   assert.equal(r.out, '')
 })
+
+// candidate.record (D55): spec 2026-10-29-self-improve-candidates A-8–A-12, A-14, A-24.
+function candEnv(s: ReturnType<typeof sandbox>, extra: Record<string, string> = {}) {
+  return { BAKE_HOME: s.home, BAKE_HEADLESS: '', BAKE_TASK_ID: '', ...extra }
+}
+
+function candidates(s: ReturnType<typeof sandbox>): Record<string, unknown>[] {
+  const f = path.join(s.home, 'team-app', 'candidates.jsonl')
+  if (!fs.existsSync(f)) return []
+  return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+}
+
+function snapshot(dir: string, skip: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (d: string) => {
+    if (!fs.existsSync(d)) return
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name)
+      if (e.isDirectory()) {
+        out.set(f + '/', '')
+        walk(f)
+      } else if (f !== skip) out.set(f, fs.readFileSync(f, 'utf8'))
+    }
+  }
+  walk(dir)
+  return out
+}
+
+test('candidate.record: a correcting prompt -> one masked prompt line; bake commands, plain prompts and headless runs none (A-8, A-24)', () => {
+  const s = sandbox()
+  const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit' }
+  const token = 'ghp_' + 'a'.repeat(36)
+  assert.equal(hook('candidate-record', { ...base, prompt: `아니 그 파일 말고 ${token}` }, candEnv(s)).code, 0)
+  const lines = candidates(s)
+  assert.equal(lines.length, 1)
+  const c = lines[0]
+  for (const k of ['id', 'at', 'project', 'session_id', 'task_id', 'stage', 'uncertain', 'source', 'signal', 'key', 'summary', 'text', 'refs']) assert.ok(k in c, k)
+  assert.equal(c.source, 'prompt')
+  assert.equal(c.project, 'team-app')
+  assert.equal(c.session_id, 'S')
+  assert.equal(c.task_id, null)
+  assert.equal(c.stage, null)
+  assert.equal(c.uncertain, false)
+  assert.equal(typeof c.signal, 'string')
+  assert.match(String(c.key), /^prompt:S:\d+$/)
+  assert.deepEqual(c.refs, [])
+  assert.ok(!String(c.text).includes(token))
+  assert.match(String(c.text), /\[REDACTED:/)
+  assert.ok(String(c.summary).length > 0)
+  hook('candidate-record', { ...base, prompt: '/bake-note 아니' }, candEnv(s))
+  hook('candidate-record', { ...base, prompt: '좋아' }, candEnv(s))
+  hook('candidate-record', { ...base, prompt: '아니 다시 해' }, candEnv(s, { BAKE_HEADLESS: '1' }))
+  assert.equal(candidates(s).length, 1)
+})
+
+test('candidate.record: a gate answer that differs from the recommendation -> one gate line, once; subagent questions none (A-9, A-24)', () => {
+  const s = sandbox()
+  const ask = {
+    session_id: 'S',
+    cwd: s.repo,
+    hook_event_name: 'PostToolUse',
+    tool_name: 'AskUserQuestion',
+    tool_use_id: 'q1',
+    tool_input: { questions: [{ question: 'Spec?', options: [{ label: 'Approve (Recommended)' }, { label: 'Revise' }] }], answers: { 'Spec?': 'Revise' } },
+  }
+  hook('candidate-record', ask, candEnv(s))
+  hook('candidate-record', ask, candEnv(s))
+  let lines = candidates(s)
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].source, 'gate')
+  assert.equal(lines[0].key, 'gate:q1:1')
+  assert.ok(String(lines[0].summary).length > 0)
+  hook('candidate-record', { ...ask, tool_use_id: 'q2', agent_id: 'sub' }, candEnv(s))
+  lines = candidates(s)
+  assert.equal(lines.length, 1)
+})
+
+test('candidate.record: a reviewer verdict that is not ready -> one review line from handback and stop; other agents none (A-10, A-24)', () => {
+  const s = sandbox()
+  const handback = { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_type: 'bake:bake-reviewer', agent_id: 'r1', tool_input: { message: '요약\n판정: Changes required\n민감 변경: 없음' } }
+  hook('candidate-record', handback, candEnv(s))
+  hook('candidate-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: 'bake:bake-reviewer', agent_id: 'r1', last_assistant_message: '판정: Changes required' }, candEnv(s))
+  let lines = candidates(s)
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].source, 'review')
+  assert.equal(lines[0].key, 'review:r1')
+  assert.equal(lines[0].run_id, 'r1')
+  assert.ok(String(lines[0].summary).length > 0)
+  hook('candidate-record', { ...handback, agent_type: 'reviewer', agent_id: 'r2' }, candEnv(s))
+  hook('candidate-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: 'implementer', agent_id: 'r3', last_assistant_message: '판정: Changes required' }, candEnv(s))
+  lines = candidates(s)
+  assert.equal(lines.length, 1)
+})
+
+test('candidate.record: an interrupted tool call -> one interrupt line with a repo-relative ref (A-11, A-24)', () => {
+  const s = sandbox()
+  const fail = { session_id: 'S', cwd: s.repo, hook_event_name: 'PostToolUseFailure', tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: path.join(s.repo, 'src', 'x.ts'), old_string: 'a', new_string: 'b' }, error: 'interrupted' }
+  hook('candidate-record', { ...fail, tool_use_id: 'e0' }, candEnv(s))
+  hook('candidate-record', { ...fail, tool_use_id: 'e2', is_interrupt: false }, candEnv(s))
+  assert.equal(candidates(s).length, 0)
+  hook('candidate-record', { ...fail, is_interrupt: true }, candEnv(s))
+  const lines = candidates(s)
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].source, 'interrupt')
+  assert.equal(lines[0].key, 'interrupt:e1')
+  assert.deepEqual(lines[0].refs, ['src/x.ts'])
+  assert.match(String(lines[0].text), /^Edit: /)
+  assert.ok(String(lines[0].summary).length > 0)
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
+  const entries = cfg.hooks.PostToolUseFailure as { matcher?: string; hooks: { command: string }[] }[]
+  assert.ok(entries.some((e) => e.matcher === '*' && e.hooks.some((h) => h.command.includes('candidate-record.ts') && h.command.includes('2>/dev/null || true'))))
+})
+
+test('candidate.record: Stop writes one rework line per new round and changes no other bake file (A-12, A-24)', () => {
+  const s = sandbox()
+  const stateDir = path.join(s.home, 'team-app', 'state')
+  fs.mkdirSync(stateDir, { recursive: true })
+  const stateFile = path.join(stateDir, 'S.json')
+  const state = { session_id: 'S', project: 'team-app', stage: 'implement', route: [], done: [], waiting: false, uncertain: false, actor: 'agent', rework: null, rounds: { 'review>implement': 1 }, task_id: null }
+  fs.writeFileSync(stateFile, JSON.stringify(state))
+  fs.writeFileSync(path.join(s.home, 'team-app', 'gates.jsonl'), '{"x":1}\n')
+  fs.writeFileSync(path.join(s.home, 'team-app', 'stage-log.jsonl'), '{"x":1}\n')
+  fs.mkdirSync(path.join(s.home, 'team-app', 'reviews'), { recursive: true })
+  fs.mkdirSync(path.join(s.home, 'team-app', 'corrections'), { recursive: true })
+  const cand = path.join(s.home, 'team-app', 'candidates.jsonl')
+  const before = snapshot(s.home, cand)
+  const stop = { session_id: 'S', cwd: s.repo, hook_event_name: 'Stop' }
+  hook('candidate-record', stop, candEnv(s))
+  let lines = candidates(s)
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].source, 'rework')
+  assert.equal(lines[0].stage, 'implement')
+  assert.equal(lines[0].summary, 'review에서 implement로 되돌아갔다(1회째)')
+  hook('candidate-record', stop, candEnv(s))
+  assert.equal(candidates(s).length, 1)
+  fs.writeFileSync(stateFile, JSON.stringify({ ...state, rounds: { 'review>implement': 2 } }))
+  hook('candidate-record', stop, candEnv(s))
+  lines = candidates(s)
+  assert.equal(lines.length, 2)
+  assert.equal(lines[1].summary, 'review에서 implement로 되돌아갔다(2회째)')
+  // Other hooks' events change nothing but candidates.jsonl either.
+  hook('candidate-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_use_id: 'q1', tool_input: { questions: [{ question: 'Spec?', options: [{ label: 'Approve (Recommended)' }, { label: 'Revise' }] }], answers: { 'Spec?': 'Revise' } } }, candEnv(s))
+  hook('candidate-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'SubagentStop', agent_type: 'bake:bake-reviewer', agent_id: 'r1', last_assistant_message: '판정: Changes required' }, candEnv(s))
+  hook('candidate-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit', prompt: '아니 다시 해' }, candEnv(s))
+  assert.equal(candidates(s).length, 5)
+  assert.equal(candidates(s)[2].stage, 'implement')
+  const after = snapshot(s.home, cand)
+  before.set(stateFile, JSON.stringify({ ...state, rounds: { 'review>implement': 2 } }))
+  assert.deepEqual([...after.entries()].sort(), [...before.entries()].sort())
+})
+
+test('candidate.record: failures exit 0 with no output and leave an unreadable log alone (A-14)', () => {
+  const s = sandbox()
+  const prompt = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit', prompt: '아니 다시 해' }
+  const r = hook('candidate-record', prompt, { ...candEnv(s), BAKE_HOME: '/dev/null/nope' })
+  assert.equal(r.code, 0)
+  assert.equal(r.out, '')
+  const g = spawnSync('node', [path.join(ROOT, 'hooks', 'candidate-record.ts')], { input: 'not json', encoding: 'utf8', env: { ...process.env, BAKE_HOME: s.home } })
+  assert.equal(g.status, 0)
+  assert.equal(g.stdout, '')
+  const f = path.join(s.home, 'team-app', 'candidates.jsonl')
+  fs.mkdirSync(path.dirname(f), { recursive: true })
+  fs.writeFileSync(f, '{"key":"x"}\n')
+  fs.chmodSync(f, 0o000)
+  try {
+    const u = hook('candidate-record', prompt, candEnv(s))
+    assert.equal(u.code, 0)
+    assert.equal(u.out, '')
+  } finally {
+    fs.chmodSync(f, 0o644)
+  }
+  assert.equal(fs.readFileSync(f, 'utf8'), '{"key":"x"}\n')
+})

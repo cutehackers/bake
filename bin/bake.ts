@@ -35,7 +35,7 @@ const HELP = `bake: private software factory
   bake agent install|uninstall|status
   bake verify | push-gate | handoff
 
-  bake retro prepare|validate|apply|propose-start|propose-finish|dismiss
+  bake retro prepare|validate|apply|propose-start|propose-finish|dismiss|candidates|triage
   bake collect                  failure collector (CI failures, reverts, regression fixes)
   bake metrics | gates          signals for self-improvement
   bake eval [--holdout]         regression and holdout cases
@@ -80,7 +80,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   monitor: f4.monitor,
 }
 
-const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended']
+const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended', 'drop']
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)

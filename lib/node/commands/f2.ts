@@ -22,12 +22,16 @@ import type { Args } from '../cli.ts'
 import { forbiddenNames, scanCore } from './f0.ts'
 import { installAgent } from './launchd.ts'
 import { createItem } from '../inbox.ts'
+import { appendTriage, readCandidates, readTriage } from '../candidates.ts'
+import { improvementChain, openCandidates } from '../../candidate.ts'
+import type { TriageLine } from '../../candidate.ts'
 
-function projectFor(a: Args): Project {
+// `remember` false: a read-only command (retro candidates) must not write project.json either.
+function projectFor(a: Args, remember = true): Project {
   const key = flag(a, 'project')
   const p = key ? resolveProjectByKey(key) : resolveProject(process.cwd())
   if (!p) throw new CliError(`unknown project ${key}`)
-  if (p.mainWorktree) rememberProject(p)
+  if (remember && p.mainWorktree) rememberProject(p)
   return p
 }
 
@@ -264,9 +268,41 @@ function markPromoted(p: Project, ids: string[], to: string): void {
   }
 }
 
+// 결정14: at most this many open candidates are shown per retro; the rest wait for the next one.
+const CANDIDATES_SHOWN = 30
+
+// `bake retro candidates`: reads candidates, triage lines and corrections; writes nothing (결정10, 17).
+export function retroCandidates(p: Project): { open: number; shown: unknown[]; recent: unknown[] } {
+  const c = readCandidates(p.key)
+  const t = readTriage(p.key)
+  const open = openCandidates(c, t)
+  return { open: open.length, shown: open.slice(0, CANDIDATES_SHOWN), recent: improvementChain(c, t, loadCorrections(p.key)) }
+}
+
+// `bake retro triage`: checks every id first and appends only when all pass (결정10).
+export function retroTriage(p: Project, ids: string[], noted: string | undefined, drop: boolean): TriageLine[] {
+  if (!ids.length) throw new CliError('bake retro triage <candidate-id>... --noted <correction-id> | --drop')
+  if (drop === (noted !== undefined)) throw new CliError('bake retro triage needs exactly one of --noted <correction-id> and --drop')
+  const c = readCandidates(p.key)
+  const t = readTriage(p.key)
+  const known = new Set(c.map((x) => x.id))
+  const open = new Set(openCandidates(c, t).map((x) => x.id))
+  const errors: string[] = []
+  for (const id of new Set(ids)) {
+    if (!known.has(id)) errors.push(`no candidate ${id}`)
+    else if (!open.has(id)) errors.push(`candidate ${id} is already closed`)
+  }
+  if (noted !== undefined && !loadCorrections(p.key).some((x) => x.id === noted)) errors.push(`no correction ${noted}`)
+  if (errors.length) throw new CliError(errors.join('; '))
+  const at = new Date().toISOString()
+  const lines: TriageLine[] = [...new Set(ids)].map((id) => (noted !== undefined ? { at, candidate_id: id, outcome: 'noted', correction_id: noted } : { at, candidate_id: id, outcome: 'dropped' }))
+  appendTriage(p.key, lines)
+  return lines
+}
+
 export function retro(a: Args): number {
   const sub = a._[0]
-  const p = projectFor(a)
+  const p = projectFor(a, sub !== 'candidates')
   if (sub === 'prepare') {
     const nominated = a.multi.nominate ?? []
     const packet = retroPrepare(p, nominated)
@@ -342,6 +378,15 @@ export function retro(a: Args): number {
     out(url)
     return 0
   }
+  if (sub === 'candidates') {
+    out(JSON.stringify(retroCandidates(p), null, 2))
+    return 0
+  }
+  if (sub === 'triage') {
+    const lines = retroTriage(p, a._.slice(1), has(a, 'noted') ? flag(a, 'noted') ?? '' : undefined, has(a, 'drop'))
+    out(lines.map((l) => `${l.outcome} ${l.candidate_id}${l.correction_id ? ` -> ${l.correction_id}` : ''}`).join('\n'))
+    return 0
+  }
   if (sub === 'dismiss') {
     const id = a._[1]
     const c = loadCorrections(p.key).find((x) => x.id === id)
@@ -350,7 +395,7 @@ export function retro(a: Args): number {
     out(`dismissed ${id}`)
     return 0
   }
-  throw new CliError('bake retro prepare [--nominate id]... | validate --file <json> | apply --proposal id | propose-start --proposal id | propose-finish --proposal id | dismiss <correction-id>')
+  throw new CliError('bake retro prepare [--nominate id]... | validate --file <json> | apply --proposal id | propose-start --proposal id | propose-finish --proposal id | dismiss <correction-id> | candidates | triage <candidate-id>... --noted <correction-id> | --drop')
 }
 
 // ---------- failure collector (D8) ----------

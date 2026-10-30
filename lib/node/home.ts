@@ -17,6 +17,8 @@ export interface ProjectDirs {
   runs: string
   stageLog: string
   gates: string
+  candidates: string
+  candidateTriage: string
   reads: string
   reviews: string
   verify: string
@@ -45,6 +47,8 @@ export function projectDirs(project: string, home = bakeHome()): ProjectDirs {
     runs: path.join(root, 'runs.jsonl'),
     stageLog: path.join(root, 'stage-log.jsonl'),
     gates: path.join(root, 'gates.jsonl'),
+    candidates: path.join(root, 'candidates.jsonl'),
+    candidateTriage: path.join(root, 'candidate-triage.jsonl'),
     reads: path.join(root, 'reads.jsonl'),
     reviews: path.join(root, 'reviews'),
     verify: path.join(root, 'verify'),
