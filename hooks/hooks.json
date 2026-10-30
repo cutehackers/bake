@@ -1,34 +1,40 @@
 {
-  "description": "bake: setup refresh, stage tracking, run and review records, headless guard, retro reminder, observer read log",
+  "description": "bake: setup refresh, stage tracking, run and review records, candidate record, headless guard, retro reminder, observer read log",
   "modules": ["../mod/register.ts"],
   "hooks": {
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/setup-refresh.ts\" 2>/dev/null || true" }] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-prompt.ts\" 2>/dev/null || true" }] }
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-prompt.ts\" 2>/dev/null || true" }] },
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] }
     ],
     "PreToolUse": [
       { "matcher": "*", "hooks": [{ "type": "command", "timeout": 900, "command": "if [ \"$BAKE_HEADLESS\" = 1 ]; then node \"${CLAUDE_PLUGIN_ROOT}/hooks/headless-guard.ts\" || { echo 'bake: headless.guard did not run; blocking' >&2; exit 2; }; fi" }] },
       { "matcher": "Skill|Agent|Task|AskUserQuestion|Bash|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] },
       { "matcher": "SubagentHandback|Bash|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/review-record.ts\" 2>/dev/null || true" }] },
-      { "matcher": "Read|Grep|Glob|Bash", "hooks": [{ "type": "command", "command": "input=$(cat); case \"$input\" in *observer*) printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/read-log.ts\" 2>/dev/null ;; esac; exit 0" }] }
+      { "matcher": "Read|Grep|Glob|Bash", "hooks": [{ "type": "command", "command": "input=$(cat); case \"$input\" in *observer*) printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/read-log.ts\" 2>/dev/null ;; esac; exit 0" }] },
+      { "matcher": "SubagentHandback", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] }
     ],
     "PostToolUse": [
       { "matcher": "Skill|Agent|Task|AskUserQuestion|Bash|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] },
-      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "if [ \"$BAKE_HEADLESS\" = 1 ]; then node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-record.ts\" 2>/dev/null || true; fi" }] }
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "if [ \"$BAKE_HEADLESS\" = 1 ]; then node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-record.ts\" 2>/dev/null || true; fi" }] },
+      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] }
     ],
     "PostToolUseFailure": [
-      { "matcher": "AskUserQuestion|Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] }
+      { "matcher": "AskUserQuestion|Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] },
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] }
     ],
     "SubagentStop": [
       { "hooks": [
         { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-record.ts\" 2>/dev/null || true" },
-        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/review-record.ts\" 2>/dev/null || true" }
+        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/review-record.ts\" 2>/dev/null || true" },
+        { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }
       ] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/retro-remind.ts\" 2>/dev/null || true" }] }
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/retro-remind.ts\" 2>/dev/null || true" }] },
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] }
     ]
   }
 }
