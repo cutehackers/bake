@@ -193,3 +193,23 @@ scratch `BAKE_HOME`에서 돌렸다. 이 checkout은 `--plugin-dir`로 실었고
 - **spec의 Open decisions**: specifier가 질문마다 정하는 것, 배경, 선택지, 권장과 이유, 답에 따라 바뀌는 것을 썼다(A89의 프롬프트 지시).
 - 끝난 뒤 scratch 저장소의 `bake/calc-history` 브랜치를 지우고 원래 브랜치로 돌렸다. 사용자 `~/.bake`에는 scratch 프로젝트가 생기지 않았다.
 - **확인하지 못한 것**: 무인 실행의 `bake ask` inbox 항목은 돌리지 않았다. 한 번의 실행이라 모델이 늘 이 형식을 지킨다는 보장은 아니다.
+
+## D57 실제 실행 확인(2026-10-30, A100)
+
+대화형 `claude` 2.1.312를 tmux(200x60) 안에서 이 checkout으로 열었다(`--plugin-dir`, `PATH` 앞에 이 checkout의 `bin/`과 가짜 `gh`,
+scratch `BAKE_HOME`). 저장소는 이미 신뢰된 scratch 저장소 `calc`(로컬 bare remote)다. scratch `BAKE_HOME/adapters`에 `skill: "flow"`인
+프로젝트 스킬 adapter를 두고, 저장소에 추적하지 않는 `.claude/skills/flow/SKILL.md`(브랜치, Edit, `npm test`, commit, push,
+`gh pr create` 순서의 스크립트)를 두었다. 입력은 `/flow add multiply` 하나다. 오른쪽 pane은 `tmux capture-pane`으로 읽었다.
+
+- **intake**: pane은 `Now · Intake`이고 `Task:` 줄이 없었다. 상태 파일은 `pending_task: "add multiply"`, `task_id: null`이었고
+  `tasks/` 폴더는 없었다.
+- **첫 Edit(implement)**: `tasks/20261030-add-multiply-6001/`이 생겼고, pane이 `Task: add multiply`, `Direct · step 3 of 5`,
+  `Files`의 `Task record`를 그렸다.
+- **PR 뒤**: pane이 `⏸ YOUR TURN · Handoff`, `Review and merge the pull request.`, `Files`에 `Task record`,
+  `[ Branch flow/multiply ]`, `Pull request`를 그렸다.
+- **작업 기록**: `created`(`auto: true`, 제목 `add multiply`), `bound`, `stage` implement·verify·handoff, `pushed flow/multiply`,
+  `pr https://github.com/acme/calc/pull/7` 순서였다. 작업은 하나만 생겼다.
+- 끝난 뒤 scratch 저장소의 `flow/multiply` 브랜치(로컬과 remote)와 `.claude/`를 지우고 원래 브랜치로 돌렸다. 사용자 `~/.bake`에는
+  scratch 프로젝트가 생기지 않았다.
+- **확인하지 못한 것**: Desktop Svg. tmux는 터미널이라 `render.log`에 `surfaces: ["terminal"]`만 남았다. 모델이 부르는 `Skill` 호출의
+  `args`(D57 [가정])는 이번에 쓰지 않았다(입력한 slash 명령만 썼다). 새 `/flow`의 자동 abandoned(A97)는 node 테스트로만 확인했다.

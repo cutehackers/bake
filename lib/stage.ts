@@ -15,6 +15,13 @@ export interface DetectResult {
 
 // Calls made inside a subagent carry an agent id; they never move the main session's stage
 // (spike S3: otherwise `verify.sh` inside an implementer reads as verify).
+// D57: a project skill run gets its task on the first stage from spec on (spec, spec-review, slice, plan,
+// implement and after). Questions (interview) and read-only research do not make one.
+const BEFORE_WORK = new Set<StageId | null>([null, 'intake', 'triage', 'research', 'interview'])
+export function autoTaskStage(stage: StageId | null): boolean {
+  return !BEFORE_WORK.has(stage)
+}
+
 export function isSubagentCall(ev: BakeEvent): boolean {
   return ev.kind === 'tool' && typeof ev.agentId === 'string' && ev.agentId.length > 0
 }

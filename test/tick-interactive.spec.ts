@@ -47,6 +47,14 @@ test('interactive task ended abandoned is archived; ended pr waits for the merge
   assert.equal(computeStatus(base({ events: [created, ended], pr: 'merged' })).status, 'merged')
 })
 
+test('D57: an auto task with a closed PR is archived; a bake task new task with a closed PR is not', () => {
+  const auto: TaskEvent = { ...created, auto: true }
+  const pr: TaskEvent = { type: 'pr', at: 5, url: 'u' }
+  assert.deepEqual(computeStatus(base({ events: [auto, pr], pr: 'closed' })), { status: 'manual', action: { kind: 'archive' } })
+  assert.deepEqual(computeStatus(base({ events: [auto, pr], pr: 'open' })), { status: 'manual', action: { kind: 'none' } })
+  assert.deepEqual(computeStatus(base({ events: [created, pr], pr: 'closed' })), { status: 'manual', action: { kind: 'none' } })
+})
+
 test('without a created line nothing changes: no request and no events still fails', () => {
   assert.equal(computeStatus(base({ events: [bound, stage] })).status, 'failed')
 })
