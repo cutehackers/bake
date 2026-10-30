@@ -26,6 +26,7 @@ Intent의 "버린 후보는 다시 보이지 않는다"를 이룬다.
 ## acceptance
 
 - A-15, A-16, A-17, A-18
+- A-25(명령 `recent`) (spec 2절의 첫 의도)
 
 ## checks
 
@@ -44,3 +45,4 @@ Intent의 "버린 후보는 다시 보이지 않는다"를 이룬다.
 - [ ] 사용법 글과 `bin/bake.ts` 도움말 줄에 두 하위 명령이 있다
 - [ ] 기존 `test/retro.spec.ts` 테스트를 고치지 않고 통과한다
 - [ ] `npm run check`가 통과하고 커밋했다(D36)
+- [ ] A-25 명령 테스트를 먼저 썼고, `bake retro candidates`가 `recent` 사슬을 돌려준다. 교정 파일은 읽기만 한다(결정17, 의도 추가 2026-10-30).

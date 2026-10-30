@@ -27,6 +27,7 @@ Intent의 "재료가 모인다"와 "흐름을 막지 않는다"를 이룬다.
 ## acceptance
 
 - A-8, A-9, A-10, A-11, A-12, A-14
+- A-24 (spec 2절의 첫 의도)
 
 ## checks
 
@@ -45,3 +46,4 @@ Intent의 "재료가 모인다"와 "흐름을 막지 않는다"를 이룬다.
 - [ ] `HookInput.is_interrupt?: boolean`이 있다
 - [ ] 기존 `test/hooks.spec.ts` 테스트를 고치지 않고 통과한다
 - [ ] `npm run check`가 통과하고 커밋했다(D36)
+- [ ] A-24 테스트를 먼저 썼고, hook이 쓰는 줄마다 `describeCandidate`로 만든 `summary`가 있다(결정16, 의도 추가 2026-10-30).

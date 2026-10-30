@@ -28,6 +28,7 @@ Intent의 "후보는 교정과 다른 파일에 쌓인다"의 기반이다.
 
 - A-1, A-2, A-3, A-4, A-5, A-6, A-7
 - A-21(새 파일)
+- A-23, A-25(순수 함수 `improvementChain`) (spec 2절의 첫 의도)
 
 ## checks
 
@@ -45,3 +46,4 @@ Intent의 "후보는 교정과 다른 파일에 쌓인다"의 기반이다.
 - [ ] `appendCandidates`가 같은 key를 건너뛰고 id(`<YYYYMMDD>-<source>-<hex6>`)를 붙인다
 - [ ] `ProjectDirs.candidates`, `ProjectDirs.candidateTriage`가 있다
 - [ ] `npm run check`가 통과하고 커밋했다(D36)
+- [ ] A-23과 A-25의 순수 함수 테스트를 먼저 썼고, `describeCandidate`와 `improvementChain`이 spec 4.3, 4.4(결정16, 17)대로 있다 (의도 추가 2026-10-30).

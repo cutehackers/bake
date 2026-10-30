@@ -20,6 +20,9 @@
 
 ## 2. Intent
 
+- 가장 중요한 의도: self-improvement는 bake가 일하는 도중 문제를 알아채고 그 workflow 안에서 고치는 쪽으로 넘어가는 일이다.
+  사람은 무엇이 문제였고 그것이 어떻게 고쳐졌는지 이해할 수 있어야 한다. 사람의 말: "this self improving request is literally the transition
+  to be aware problem and fix it within your workflow so it makes human understand and how it improved"(2026-10-30). 결정16–18이 이 의도를 맡는다.
 - 사람이 `/bake-note`를 치지 않아도 교정 재료가 모인다(brief 목표).
 - 모인 재료는 교정이 아니라 후보다. 사람이 `/bake-retro`에서 고른 것만 교정이 된다. 승인은 모든 단계에서 사람이 한다(D10, 사람: "1단계부터 별도 spec으로").
 - 후보 기록은 지금 일하는 흐름을 느리게 하거나 막지 않는다 [가정].
@@ -97,12 +100,23 @@
 | `source` | `gate`, `rework`, `review`, `interrupt`, `prompt` 중 하나 |
 | `signal` | `prompt`만. 맞은 패턴 이름 |
 | `key` | 4.2의 중복 막는 키 |
+| `summary` | 사람이 읽는 한 문장. `describeCandidate`가 만들고 `text`와 같은 방식으로 가리고 120자로 줄인다(결정16) |
 | `text` | 가린 짧은 글(아래) |
 | `run_id` | `review`만. reviewer의 `agent_id`(§7의 `run_id`와 같은 뜻) |
 | `refs` | 참조 목록. `interrupt`의 `file_path`가 `cwd` 안이면 저장소 상대 경로 하나, 나머지는 빈 목록 |
 
 `text` 만들기(순수 함수 `shortText`): `sanitize`(코드 블록을 `[code omitted: see refs]`로, 비밀값을 `[REDACTED:<이름>]`으로, `lib/mask.ts`)
 → HOME 절대 경로를 `~`로 → 공백을 한 칸으로 → 200자를 넘으면 199자와 `…`. 교정 상태, 회고 결과는 이 줄에 쓰지 않는다.
+
+`summary` 만들기(순수 함수 `describeCandidate`, 결정16). 무엇이 일어났는지를 사람의 말로 한 문장에 적는다. `<stage>`가 없으면 그 부분을 뺀다.
+
+| `source` | `summary` |
+|---|---|
+| `gate` | `<stage> gate에서 추천 "<추천>" 대신 "<답>"을 골랐다` |
+| `rework` | `<from>에서 <to>로 되돌아갔다(<n>회째)` |
+| `review` | `reviewer가 결과를 받아들이지 않았다(<판정>, 수용 근거 <k/n>)`. 수용 근거가 없으면 괄호 안은 판정만 |
+| `interrupt` | `사람이 <stage>에서 <도구> 실행을 멈췄다` |
+| `prompt` | `사람이 <stage>에서 방향을 바꿨다("<signal>")` |
 
 ### 4.4 회고 쪽
 
@@ -111,7 +125,9 @@
 
 명령(`lib/node/commands/f2.ts`의 `retro`):
 
-- `bake retro candidates`: 열린 후보를 최신순으로 최대 30개, JSON(`{ open: <열린 수>, shown: [후보…] }`)으로 출력한다. 아무 파일도 쓰지 않는다.
+- `bake retro candidates`: 열린 후보를 최신순으로 최대 30개, JSON(`{ open: <열린 수>, shown: [후보…], recent: [사슬…] }`)으로 출력한다. 아무 파일도 쓰지 않는다.
+  `recent`는 `noted`로 닫힌 후보 중 triage 시각이 최신인 10개의 사슬이다(결정17): `candidate_id`, `summary`, `noted_at`, `correction_id`,
+  `correction_status`(`corrections/<id>.md`의 `status`, 파일이 없으면 `missing`), `promoted_to`(있을 때만). 교정 파일은 읽기만 한다(순수 함수 `improvementChain`).
 - `bake retro triage <candidate-id>... --noted <correction-id>`: 각 후보에 `noted` 줄을 덧붙인다. `correction_id`는 `corrections/`에 있어야 한다.
 - `bake retro triage <candidate-id>... --drop`: 각 후보에 `dropped` 줄을 덧붙인다.
 - 둘 다 모든 id를 먼저 확인한다. 없는 id, 이미 닫힌 id, 없는 교정 id가 하나라도 있으면 오류로 끝나고 아무 줄도 쓰지 않는다.
@@ -127,13 +143,14 @@
    쓴 교정 id로 `bake retro triage <candidate-id> --noted <correction-id>`를 돌린다.
 5. 보여 준 후보 중 고르지 않은 것은 AskUserQuestion 한 번으로 묻는다: `Drop the rest (Recommended)`, `Keep them open`.
    Drop이면 `bake retro triage <id>... --drop`.
+5-1. `recent`가 있으면 Candidates 첫머리에 "지난 개선" 목록으로 한 줄씩 보인다: `<summary> → <correction_id> (<correction_status>) → <promoted_to 또는 "아직 승격되지 않음">`(결정18).
 6. 그 뒤 Prepare로 간다. 이 단계에서 쓴 교정 id마다 `--nominate <correction-id>`를 붙여 `bake retro prepare`를 돌린다(결정15). 사람이 이름을 댄 교정의 `--nominate`와 함께 넘긴다.
 
 ### 4.5 바뀌는 파일과 symbol
 
 | 파일 | 바뀌는 것 |
 |---|---|
-| `lib/candidate.ts`(새 파일, 순수) | `CandidateSource`, `Candidate`, `TriageLine`, `PROMPT_SIGNALS`, `promptSignal(text: string): string \| null`, `skipPrompt(text: string, headless: boolean): boolean`, `shortText(text: string, home: string \| null, max?: number): string`, `gateCandidates(records: GateRecord[], toolUseId: string): CandidateDraft[]`, `reworkCandidates(state: StageState, sessionId: string, taskId: string \| null, seen: Set<string>): CandidateDraft[]`, `reviewCandidate(verdict: Verdict, agentId: string): CandidateDraft \| null`, `openCandidates(c: Candidate[], t: TriageLine[]): Candidate[]` |
+| `lib/candidate.ts`(새 파일, 순수) | `describeCandidate`, `improvementChain`(결정16, 17), `CandidateSource`, `Candidate`, `TriageLine`, `PROMPT_SIGNALS`, `promptSignal(text: string): string \| null`, `skipPrompt(text: string, headless: boolean): boolean`, `shortText(text: string, home: string \| null, max?: number): string`, `gateCandidates(records: GateRecord[], toolUseId: string): CandidateDraft[]`, `reworkCandidates(state: StageState, sessionId: string, taskId: string \| null, seen: Set<string>): CandidateDraft[]`, `reviewCandidate(verdict: Verdict, agentId: string): CandidateDraft \| null`, `openCandidates(c: Candidate[], t: TriageLine[]): Candidate[]` |
 | `lib/node/candidates.ts`(새 파일) | `appendCandidates(p: Project, drafts: CandidateDraft[], now: number): Candidate[]`(같은 key 건너뜀, id 붙임), `readCandidates(project: string): Candidate[]`, `readTriage(project: string): TriageLine[]`, `appendTriage(project: string, lines: TriageLine[]): void` |
 | `hooks/candidate-record.ts`(새 파일) | 4.2의 판별. `runHook`로 감싸 실패해도 exit 0 |
 | `hooks/hooks.json` | 4.2의 이벤트 여섯에 `candidate-record.ts` 연결(`2>/dev/null \|\| true`), `PostToolUseFailure`는 matcher `*`로 따로 추가. `description`에 candidate record |
@@ -141,7 +158,7 @@
 | `lib/node/home.ts` | `ProjectDirs.candidates`(`candidates.jsonl`), `ProjectDirs.candidateTriage`(`candidate-triage.jsonl`) |
 | `lib/node/commands/f2.ts` | `retro`의 `candidates`, `triage` 하위 명령과 사용법 글 |
 | `bin/bake.ts` | 도움말 줄 `bake retro prepare\|…\|candidates\|triage` |
-| `skills/bake-retro/SKILL.md` | 4.4의 "1. Candidates" 단계, 보고(Report)에 후보 처리 결과 한 줄 |
+| `skills/bake-retro/SKILL.md` | 4.4의 "1. Candidates" 단계(후보는 `summary`를 먼저, "지난 개선" 목록), 보고(Report)에 이번 회고의 "문제 → 교정 → 개선" 줄(결정18) |
 | `docs/SPEC.md` | 4.6의 변경 |
 | `test/candidate.spec.ts`(새 파일), `test/hooks.spec.ts`, `test/retro.spec.ts` | 8절의 수용 조건 |
 
@@ -188,7 +205,7 @@
 
    > - `PostToolUseFailure` 입력의 `is_interrupt`는 hook 문서에서 읽은 것이다 [외부: hooks 문서]. 사람이 도구 실행 중에 멈췄을 때 이 이벤트와 필드가 실제로 오는지 실행으로 확인하지 않았다. 오지 않으면 `interrupt` 후보가 생기지 않을 뿐 다른 출처는 그대로다.
 
-7. **§10**: A65 다음에 A66부터 이 spec의 수용 조건(8절)을 같은 순서로 옮긴다(A-1 → A66, …).
+7. **§10**: A65 다음에 A66부터 이 spec의 수용 조건(8절)을 같은 순서로 옮긴다(A-1 → A66, …). A-23–A-26은 A87 다음에 A91–A94로 옮긴다(A88–A90은 D56이 쓴다). D55에 결정16–18의 "보이기" 문장을 더한다.
 
 8. **§12**: 첫 문단 "**self-improvement 제안 (구현하지 않음).**"을 "**self-improvement 제안 (1단계 구현, 2·3단계는 제안).**"으로,
    "교정은 `/bake-note`로만 쓰고(D8)"를 "교정은 `/bake-note`나 `/bake-retro`의 후보 고르기로만 쓰고(D8, D55)"로 바꾼다.
@@ -215,6 +232,9 @@
 | 결정13 | `retro.remind`, observer packet, metrics는 바꾸지 않는다 | brief 가정 6(범위를 넓히지 않음). 후보는 회고에서 교정이 된 뒤에 packet에 들어간다 | 사람(2026-10-29 spec gate) |
 | 결정14 | `bake retro candidates`는 최신 30개까지만 보여 준다 | 한 번에 고르기 어려운 양을 막는다. 나머지는 다음 회고에 보인다 | [가정] |
 | 결정15 | 회고에서 고른 후보로 쓴 교정은 같은 회고의 `bake retro prepare`에 `--nominate`로 넘긴다 | D9는 교정이 둘 이상이거나 `blocker`이거나 지명된 것만 승격을 허용한다. 지명하지 않으면 후보 하나만 고른 경우 validate가 승격안을 거절해 그 회고에서 아무것도 바뀌지 않는다. 사람이 골랐다는 것이 지명이다 | 사람(2026-10-30) |
+| 결정16 | 후보 한 줄에 `summary`(사람이 읽는 한 문장, 4.3 표)를 둔다. 회고는 `summary`를 먼저 보인다 | 원재료 글(`text`)만으로는 무엇이 문제였는지 사람이 다시 읽어 짐작해야 한다. 2절의 첫 의도 | 사람(2026-10-30) |
+| 결정17 | `bake retro candidates`가 `recent`로 문제 → 교정 → 승격 결과의 사슬을 돌려준다. 교정 파일은 읽기만 한다 | 사람이 고른 후보가 결국 어떤 규칙 변경이 되었는지 따라갈 수 있어야 "어떻게 고쳐졌는지"가 보인다. 새 파일 없이 `candidate-triage.jsonl`과 `corrections/`로 계산된다 | 사람(2026-10-30) |
+| 결정18 | `/bake-retro`는 Candidates 첫머리에 "지난 개선"을, 보고에 이번 회고의 "문제 → 교정 → 개선" 줄을 보인다. pane(mod)과 다른 명령은 바꾸지 않는다 | 사람이 회고 한 번에 무엇이 문제였고 무엇이 바뀌었는지 읽는다. 범위는 회고까지로 둔다 | 사람(2026-10-30) |
 
 ## 6. Failure and boundary behavior
 
@@ -300,6 +320,14 @@ hook(`test/hooks.spec.ts`, 임시 `BAKE_HOME`과 git 저장소, `hooks/candidate
 - A-20. 범위: 구현 커밋들의 `git diff --stat c8ea43d`에 `lib/stage.ts`, `lib/node/stagefile.ts`, `lib/gates.ts`, `lib/review.ts`, `lib/node/reviews.ts`, `hooks/review-record.ts`, `hooks/stage-prompt.ts`, `hooks/stage-detect.ts`, `hooks/retro-remind.ts`, `lib/correction.ts`, `lib/node/corrections.ts`, `lib/headless.ts`, `lib/metrics.ts`, `agents/`, `mod/`가 없다.
 - A-21. core: `bin/bake check-core`가 `ok`다(새 파일에 프로젝트 이름, 팀 스킬 이름, 프로젝트 경로가 없다. A7).
 - A-22. 호환: `npm run check`가 통과하고, 완료 조건 A1–A20과 기존 `test/hooks.spec.ts`, `test/retro.spec.ts`, `test/gate-retro-metrics.spec.ts`, `test/flows.spec.ts`의 테스트가 고치지 않은 채 통과한다.
+
+의도 반영(결정16–18):
+
+- A-23. node 테스트 `describeCandidate`: 다섯 출처마다 4.3의 `summary` 문장을 만든다. `stage`가 `null`이면 stage 부분이 빠진다. 비밀값은 `[REDACTED:<이름>]`으로 가려지고 120자를 넘지 않는다.
+- A-24. hook 테스트: A-8–A-12에서 생긴 줄마다 비어 있지 않은 `summary`가 있다(예: rework 줄은 `review에서 implement로 되돌아갔다(1회째)`).
+- A-25. node 테스트 `improvementChain`과 `bake retro candidates`: `noted` 후보 둘(하나는 교정 `status: promoted`와 `promoted_to`, 하나는 `open`), `dropped` 후보 하나가 있으면
+  `recent`는 noted 둘만 최신순으로 담고, 각각 `summary`, `correction_id`, `correction_status`, 승격된 쪽만 `promoted_to`를 가진다. 교정 파일이 없으면 `correction_status: "missing"`이다. 명령은 파일을 바꾸지 않는다.
+- A-26. `skills/bake-retro/SKILL.md`에 "지난 개선" 목록과 보고의 "문제 → 교정 → 개선" 줄 형식이 있다.
 
 ## 9. Open decisions
 
