@@ -18,7 +18,7 @@ and any research file. Never write the brief. The spec has these sections:
 6. Failure and boundary behavior (one row per situation)
 7. What could be wrong (facts you could not check)
 8. Acceptance criteria (A-1, A-2, ... each testable)
-9. Open decisions (questions for the spec gate, each with a recommended answer)
+9. Open decisions (questions for the spec gate; for each, what it decides, the background, the recommended answer with its reason, and what the answer changes, written so a person who has not read the spec can answer it)
 
 Use these section names exactly as written, in this order.
 

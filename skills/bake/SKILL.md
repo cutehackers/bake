@@ -19,7 +19,13 @@ person.
 ## Gates
 
 Gates are the only points where you ask the person. Ask with AskUserQuestion: one question per
-decision, the recommended option first with "(Recommended)" in its label. In an unattended run
+decision, the recommended option first with "(Recommended)" in its label. Write each question so the
+person can answer it from the question window alone (D56): in the question itself, say what it decides
+in one sentence, the background (what is compared with what, what does not exist yet), and
+what the answer changes in the next steps. A name from the conversation or the spec (a code like
+`결정1` or `조건A`) gets its meaning in parentheses on first use in the question. Put the background in
+the question, not in the conversation text before it. Each option's description says what you will do
+if it is picked and what is lost. In an unattended run
 AskUserQuestion does not exist: run `bake ask --question "<question>" --option "<label> (Recommended)"
 --option "<label>"` instead and end your turn. The answer comes back as the next message ("Answer to your
 question ..."); record it and continue from the gate. Before each gate run
