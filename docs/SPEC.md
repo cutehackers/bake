@@ -992,6 +992,7 @@ hook(`test/hooks.spec.ts`, 임시 `BAKE_HOME`과 git 저장소, `hooks/candidate
   내장 `/bake` 세션은 시작 뒤 상태 파일을 읽지 않는다(§9).
 - A100. 수동(실제 Desktop, 프로젝트 스킬 adapter가 있는 scratch 저장소): 스킬을 시작해 편집까지 가면 pane에 `Task:` 줄과 `Files`가
   보이고, `gh pr create` 뒤에 브랜치와 PR이 보인다. 결과와 Claude Code 버전을 `docs/acceptance.md`에 남긴다.
+  [확인 2026-10-30: 대화형 `claude` 2.1.312, tmux 터미널 pane. Desktop Svg는 아직]
 
 ## 11. Done when (첫 이정표, 달성)
 
