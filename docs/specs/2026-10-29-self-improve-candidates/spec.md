@@ -317,7 +317,7 @@ hook(`test/hooks.spec.ts`, 임시 `BAKE_HOME`과 git 저장소, `hooks/candidate
 
 - A-19. 문서: `docs/SPEC.md`에 4.6의 변경이 모두 있다. D8에 `candidate.record` 단서와 고친 이유, §5 끝에 D55, §4.4와 §4.4.1에 두 파일, §6 Hook names와 §6.1에 `candidate.record`, §9의 두 항목, §10에 A66부터 이 조건들, §12 1단계 "구현했다".
   `skills/bake-retro/SKILL.md`에 "Candidates" 단계가 Prepare 앞에 있고, `bake retro candidates`, `bake note`, `bake retro triage`를 그 순서로 부른다. Prepare 단계는 Candidates에서 쓴 교정 id마다 `bake retro prepare`에 `--nominate <id>`를 붙인다고 적는다(결정15).
-- A-20. 범위: 구현 커밋들의 `git diff --stat c8ea43d`에 `lib/stage.ts`, `lib/node/stagefile.ts`, `lib/gates.ts`, `lib/review.ts`, `lib/node/reviews.ts`, `hooks/review-record.ts`, `hooks/stage-prompt.ts`, `hooks/stage-detect.ts`, `hooks/retro-remind.ts`, `lib/correction.ts`, `lib/node/corrections.ts`, `lib/headless.ts`, `lib/metrics.ts`, `agents/`, `mod/`가 없다.
+- A-20. 범위: 교정 후보 구현 커밋들(같은 브랜치의 D56 커밋 `ed2171a`, `323dde1`은 빼고, `git diff --stat c8ea43d db67a78`)에 `lib/stage.ts`, `lib/node/stagefile.ts`, `lib/gates.ts`, `lib/review.ts`, `lib/node/reviews.ts`, `hooks/review-record.ts`, `hooks/stage-prompt.ts`, `hooks/stage-detect.ts`, `hooks/retro-remind.ts`, `lib/correction.ts`, `lib/node/corrections.ts`, `lib/headless.ts`, `lib/metrics.ts`, `agents/`, `mod/`가 없다.
 - A-21. core: `bin/bake check-core`가 `ok`다(새 파일에 프로젝트 이름, 팀 스킬 이름, 프로젝트 경로가 없다. A7).
 - A-22. 호환: `npm run check`가 통과하고, 완료 조건 A1–A20과 기존 `test/hooks.spec.ts`, `test/retro.spec.ts`, `test/gate-retro-metrics.spec.ts`, `test/flows.spec.ts`의 테스트가 고치지 않은 채 통과한다.
 
