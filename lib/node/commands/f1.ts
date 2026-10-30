@@ -171,11 +171,13 @@ export function branchOf(p: Project, id: string, req: TaskRequest | null, events
 }
 
 function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' | 'error' {
-  const branch = branchOf(p, id, req, events)
-  if (!branch || !p.mainWorktree) return 'none'
+  // An auto task (D57) whose branch git could not read still has its PR address.
+  const lastPr = events.findLast((e) => e.type === 'pr')
+  const ref = branchOf(p, id, req, events) ?? (lastPr?.type === 'pr' ? lastPr.url : null)
+  if (!ref || !p.mainWorktree) return 'none'
   const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
   if (!touched) return 'none'
-  const st = prState(p.mainWorktree, branch).state
+  const st = prState(p.mainWorktree, ref).state
   return st
 }
 

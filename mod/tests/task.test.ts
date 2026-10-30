@@ -270,6 +270,45 @@ test('A24(4) an unbound project-skill session draws as before', async ($: any, o
   expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
 })
 
+test('A99 a project-skill session finds the task the hook made from its own state file, never listing tasks/', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/team-app.json', JSON.stringify({ ...SHIP, stage_map: [...SHIP.stage_map, { on: 'pre', tool: 'Edit', stage: 'implement' }] }))
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: null }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'flow' })
+  const reads = () => w.log.filter((l) => l === 'read ' + stateFile('team-app', A)).length
+  const atIntake = reads()
+  // What stage.detect writes on the first work stage (D57).
+  const p = record('team-app', 'T9')
+  w.append(p, { type: 'created', mode: 'interactive', title: 'Fix login', project: 'team-app', auto: true })
+  w.append(p, { type: 'bound', session_id: A })
+  w.append(p, stageLine(A, 'implement', { route: null, done: ['intake'] }))
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T9' }))
+  await $.tool.call({ tool: 'Edit', file_path: 'x.ts' })
+  const t = await paneText($)
+  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/Files/)
+  expect(reads()).toBe(atIntake + 1)
+  // Found: the state file is not read again.
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(reads()).toBe(atIntake + 1)
+  expect(w.log.some((l) => l.startsWith('list ') && l.includes('/tasks'))).toBe(false)
+})
+
+test('A99 a resumed project-skill run that waits for its task finds it on the next own event', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/team-app.json', JSON.stringify(SHIP))
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: null, pending_task: 'Fix login' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const p = record('team-app', 'T9')
+  w.append(p, { type: 'created', mode: 'interactive', title: 'Fix login', project: 'team-app', auto: true })
+  w.append(p, { type: 'bound', session_id: A })
+  w.append(p, stageLine(A, 'implement', { route: null, done: ['intake'] }))
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T9', pending_task: null }))
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(await paneText($)).toMatch(/Task: Fix login/)
+})
+
 test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the repo name finds the same tasks/', async ($: any, on: any) => {
   const w = world(on)
   w.write('/h/adapters/team-app.json', JSON.stringify({ ...SHIP, skill: undefined, stage_map: [], graph: { nodes: [], routes: [] } }))

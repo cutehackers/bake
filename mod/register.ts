@@ -3,7 +3,8 @@
 // Own-session view: no timer. On this session's events (session.start, prompt.submit, tool.call,
 // turn.complete) it runs lib/stage.ts and redraws only when what it draws changed (D16, D18).
 // A session bound to a task (D45) draws that task's record instead: it reads this session's
-// state/<session-id>.json once at start for task_id, follows `bake task` results after that, and on its own
+// state/<session-id>.json once at start for task_id, follows `bake task` results after that (and, for a
+// project skill run, reads that file again until the task the hook made is named there, D57), and on its own
 // events compares the record's mtime and reads it only when it changed. It never lists tasks/.
 // Factory floor view: while it is open, every 10 s it compares the mtimes of queue/, tasks/, inbox/,
 // state/, answers/ and each task's folder and events.jsonl across projects and redraws only when one
@@ -46,6 +47,10 @@ let taskMtime = -2
 let task: TaskView | null = null
 let taskArchived = false
 let seed = false
+// D57: a project skill run with no task yet. The hook makes the task and names it in this session's state file,
+// so on its own events the pane stats that one file and reads it only when its mtime moved.
+let awaitTask = false
+let ownStateMtime = -2
 // D52: this session moved on after its task ended (a fix after the PR), so the pane draws this session.
 let ownAfterEnd = false
 // D54: the spec.md last read, its mtime then, and the title taken from it (null: none found or not read).
@@ -154,10 +159,29 @@ function point(id: string | null): void {
   ownAfterEnd = false
 }
 
-// At start: this session's state file, task_id only (D18). Nothing else under the project is read.
+// At start: this session's state file, task_id and pending_task only (D18, D57). Nothing else under the project is read.
 async function loadPointer($: any): Promise<void> {
   const st = await readJson($, home + '/' + state.project + '/state/' + sessionId + '.json')
   point(typeof st?.task_id === 'string' && st.task_id ? st.task_id : null)
+  // A resumed project skill run that has no task yet keeps waiting for it (D57).
+  awaitTask = !taskId && typeof st?.pending_task === 'string' && st.pending_task !== ''
+}
+
+// D57: while waiting, the own state file names the task the hook made. The hook and this pane see the same event
+// in either order, so a file without pending_task does not end the wait; a task or a `bake task` result does.
+async function awaitAutoTask($: any): Promise<void> {
+  if (!awaitTask || taskId || unattended) return
+  const path = home + '/' + state.project + '/state/' + sessionId + '.json'
+  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
+  if (m < 0 || m === ownStateMtime) return
+  const st = await readJson($, path)
+  if (!st) return
+  ownStateMtime = m
+  if (typeof st.task_id === 'string' && st.task_id) {
+    // A task just made keeps this session's stage (no seed).
+    point(st.task_id)
+    awaitTask = false
+  }
 }
 
 // On an own event: re-read the record only when its mtime moved. A missing task folder means it was
@@ -265,13 +289,19 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
     // Same order as the hook (D45 §3.6): a new /bake entry lets go, then a `bake task` result binds or unbinds.
     if (r.rule?.reset && !unattended && (taskId || taskArchived)) point(null)
     else if (r.changed && taskArchived) point(null)
+    if (r.rule?.reset && !unattended && adapter.skill) {
+      awaitTask = true
+      ownStateMtime = -2
+    }
     const bind = unattended ? undefined : taskBinding(ev)
     if (bind !== undefined) {
       point(bind)
+      awaitTask = false
       // Like the hook, a receiving session continues from the record's last stage once it is read.
       seed = bind !== null
     }
   }
+  await awaitAutoTask($)
   await refreshTask($)
   await refreshSpec($)
   await redraw($)

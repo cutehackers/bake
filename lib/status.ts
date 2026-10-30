@@ -30,7 +30,7 @@ export type TaskEvent =
   // `bake retry` (the person): everything before it no longer decides the status.
   | { type: 'retry'; at: number }
   // Task record lines (D45). `computeStatus` does not read them.
-  | { type: 'created'; at: number; mode: 'interactive'; title: string; project: string }
+  | { type: 'created'; at: number; mode: 'interactive'; title: string; project: string; auto?: true }
   | { type: 'bound'; at: number; session_id: string }
   | { type: 'unbound'; at: number; session_id: string; reason: 'unbind' | 'reset' }
   | {
@@ -114,6 +114,8 @@ export function computeStatus(input: StatusInput): StatusResult {
   // it only archives it after the merge above or `ended abandoned`. Read before `retry` slicing.
   if (input.events.some((e) => e.type === 'created' && e.mode === 'interactive')) {
     if (input.events.some((e) => e.type === 'ended' && e.reason === 'abandoned')) return { status: 'manual', action: { kind: 'archive' } }
+    // D57: no one ends an auto task by hand, so a closed (unmerged) PR closes it too.
+    if (input.pr === 'closed' && input.events.some((e) => e.type === 'created' && e.auto === true)) return { status: 'manual', action: { kind: 'archive' } }
     return { status: 'manual', action: { kind: 'none' } }
   }
 
