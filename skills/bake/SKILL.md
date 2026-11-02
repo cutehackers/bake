@@ -35,6 +35,22 @@ option, say so in one line, and continue. Otherwise ask. Pass the question with 
 for a spec gate, bake keeps asking whenever the question sets a boundary or public contract. Write every answer into the spec or task file
 before you continue.
 
+### Gate question format
+
+This applies to every AskUserQuestion approval gate: spec approval, open-question recommendations,
+location choices, and implementation start. Each question follows this order.
+
+1. One decision sentence first, ending in the question.
+2. Two to three lines of background: what exists now and why the decision is needed.
+3. A numbered list of what changes for the user, one outcome per line.
+4. Risks stated as consequences ("session records may not be saved"), not causes.
+5. Options, each saying what will be done if picked and what is lost.
+
+Each question carries exactly one decision. Split several decisions into separate questions. Leave out
+internal labels (contract, risk, or group codes) and command or flag names unless the decision needs
+them, and explain each on first use. Write one fact per line and do not chain facts with parentheses
+and commas. Point to spec sections by location ("spec §4") instead of copying them in.
+
 ## Sources
 
 Company documents (Jira, Confluence and the like): never copy their text into a spec, a research file,
