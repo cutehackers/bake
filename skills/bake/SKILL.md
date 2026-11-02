@@ -51,6 +51,12 @@ internal labels (contract, risk, or group codes) and command or flag names unles
 them, and explain each on first use. Write one fact per line and do not chain facts with parentheses
 and commas. Point to spec sections by location ("spec §4") instead of copying them in.
 
+A gate question is unanswered when the person's next message does not pick an option, approve, or
+reject, or when the person says the question was confusing or hard. Then do not repeat the question or
+reword it only slightly. First say in one line what in the person's message showed the difficulty.
+Then rewrite the question from scratch in the format above. If the original question mixed several
+decisions, split them and ask one at a time. Do not move past the gate until you get an explicit answer.
+
 ## Sources
 
 Company documents (Jira, Confluence and the like): never copy their text into a spec, a research file,
