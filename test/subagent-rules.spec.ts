@@ -31,6 +31,8 @@ test('A101 (D58): accept checks the wave write scope, and the tasker keeps share
   const accept = slice(skill(), '1. `bake stage accept`', '2. `bake stage verify`')
   assert.match(accept, /git status --porcelain/, 'accept lists changed and untracked files')
   assert.match(accept, /`files`/, 'accept compares them with the task files')
+  assert.match(accept, /every task finished so far/, 'earlier uncommitted waves are in scope')
+  assert.match(accept, /spec folder/, 'the spec folder is in scope')
   const tasker = read('agents/bake-tasker.md')
   for (const part of ['test helper', 'fixture', 'package manifest', 'lockfile']) {
     assert.ok(tasker.includes(part), `tasker misses "${part}"`)

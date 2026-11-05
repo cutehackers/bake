@@ -163,7 +163,8 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 
 1. `bake stage accept`: read `git diff` for every result and accept or reject it explicitly. After a
    wave of implementers, first run `git status --porcelain` and check that every changed or new path is in
-   the `files` of that wave's tasks (D58). Reject a result that wrote outside them. When such a file was
+   the `files` of every task finished so far (earlier waves are not committed yet) or of this wave, or in
+   the spec folder (D58). Reject a result that wrote outside them. When such a file was
    truly needed, accept it and say why in the report. Do not edit the task files. For a rejected result run
    `bake stage implement` and fix it (or dispatch the implementer again), then accept again.
 2. `bake stage verify`: run `bake verify` once, here. It runs the adapter's verify command, counts the
