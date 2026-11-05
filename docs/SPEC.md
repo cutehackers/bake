@@ -777,8 +777,8 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - 넘겨받은 세션의 단계는 넘김 노트가 시키는 `bake stage` 알림에 기댄다. 첫 편집→implement 규칙은 `intake`, `triage`, `plan`에서만 돈다.
 - 무인 실행의 sandbox는 specs 폴더 쓰기를 허용한다(D41). adapter `specs_dir`이 저장소를 가리킬 때 스킬이 `$BAKE_HOME/<project>/specs/<spec-id>/brief.md`에도 쓸 수 있는지는 확인하지 않았다 [가정]. 안 되면 무인 실행의 brief 위치(D46)를 다시 정한다.
 - `bake-reviewer`는 Bash로 작업 트리를 바꿀 수 있다(D64). 프롬프트가 금지할 뿐 막는 장치는 없다.
-- D58–D63은 프롬프트 지시다. 모델이 실제로 wave 범위를 확인하고, 작업 하나인 wave를 직접 구현하고, `참고` 지적을 고치지 않는지는 실제 `claude` 실행으로 확인하지 않았다 [가정].
-- `experimental.cacheTtl`(D61)이 플러그인 에이전트 정의에서도 읽히는지는 확인하지 않았다 [외부: sub-agents 문서는 subagent 파일에서 읽는다고만 적는다].
+- D58–D63은 프롬프트 지시다. 한 번의 실제 실행에서 모델은 wave 범위를 확인하고, 작업 하나인 wave를 직접 구현하고, `참고` 지적을 고치지 않았다 [확인 2026-11-05: 대화형 `claude` 2.1.318, scratch 저장소, docs/acceptance.md A109 확인]. reviewer가 `막음`을 낸 경우, 작업이 넷 이상인 wave, accept가 범위 밖 파일을 거절하는 경우는 실제로 돌리지 않았다 [가정].
+- `experimental.cacheTtl`(D61)은 플러그인 에이전트 정의에서도 읽힌다 [확인 2026-11-05: 대화형 `claude` 2.1.318, reviewer transcript의 `cache_creation.ephemeral_1h_input_tokens` 98223, `ephemeral_5m` 0].
 - 서브에이전트가 Edit할 때마다 spec.md가 디스크에 남는다고 본다. 세션이 강제로 끝날 때 마지막 Edit가 반영되는지는 확인하지 않았다 [가정].
 - AskUserQuestion 한 번에 질문이 4개까지라는 상한은 도구 설명에서 읽은 것이다 [외부: AskUserQuestion 도구 설명]. 지금 Claude Code 버전에서 실행으로 확인하지 않았다. 상한이 다르면 design-first step 1의 나눠 묻기 기준(D47)을 고친다.
 - `PostToolUseFailure` 입력의 `is_interrupt`는 hook 문서에서 읽은 것이다 [외부: hooks 문서]. 사람이 도구 실행 중에 멈췄을 때 이 이벤트와 필드가 실제로 오는지 실행으로 확인하지 않았다. 오지 않으면 `interrupt` 후보가 생기지 않을 뿐 다른 출처는 그대로다.
@@ -1015,6 +1015,7 @@ hook(`test/hooks.spec.ts`, 임시 `BAKE_HOME`과 git 저장소, `hooks/candidate
 - A107. (D64) §9에 reviewer의 Bash 위험이 있다.
 - A108. §5에 D58–D64가 있다.
 - A109. 수동(실제 `claude`, scratch 저장소): design-first로 작업 둘 이상인 wave와 하나인 wave를 돌려 위임 기준, accept의 범위 확인, reviewer의 `참고` 처리를 확인한다. 결과와 Claude Code 버전을 `docs/acceptance.md`에 남긴다.
+  [확인 2026-11-05: 대화형 `claude` 2.1.318, tmux, `v0.6.3`. implementer 둘 동시 + 작업 하나인 wave 직접 구현, accept 범위 확인, `참고`만 있는 `Ready to merge`. `막음` 경로는 아직]
 
 ## 11. Done when (첫 이정표, 달성)
 

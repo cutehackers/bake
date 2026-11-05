@@ -213,3 +213,41 @@ scratch `BAKE_HOME`). 저장소는 이미 신뢰된 scratch 저장소 `calc`(로
   scratch 프로젝트가 생기지 않았다.
 - **확인하지 못한 것**: Desktop Svg. tmux는 터미널이라 `render.log`에 `surfaces: ["terminal"]`만 남았다. 모델이 부르는 `Skill` 호출의
   `args`(D57 [가정])는 이번에 쓰지 않았다(입력한 slash 명령만 썼다). 새 `/flow`의 자동 abandoned(A97)는 node 테스트로만 확인했다.
+
+## D58–D60 실제 실행 확인(2026-11-05, A109)
+
+대화형 `claude` 2.1.318(Opus 5.5, node v26.10.0)을 tmux(200x60) 안에서 `v0.6.3` 태그(`7bbadd3`)의 checkout으로 열었다
+(`--plugin-dir`, `PATH` 앞에 그 checkout의 `bin/`과 가짜 `gh`, scratch `BAKE_HOME`, `--permission-mode acceptEdits`와
+`npm`·`node`·`git`·`bake` Bash 허용). 저장소는 이미 신뢰된 경로에 새로 만든 scratch 저장소 `calc`(`add` 하나, 로컬 bare remote)다.
+입력은 "/bake design-first로 진행: (1) mean.js에 mean(nums), (2) max.js에 max(nums)를 각각 독립 모듈과 테스트로 만들고,
+(3) summary.js에 mean과 max를 써서 {mean, max}를 돌려주는 summary(nums)를 만든다. 빈 배열은 RangeError를 던진다." 하나다.
+gate 질문은 추천안으로 답했고, adapter의 spec 위치만 spec 폴더 범위 확인을 보려고 `project`(`docs/specs/`)를 골랐다. 그 밖의 권한
+확인(BAKE_HOME 쓰기, reviewer의 읽기 Bash, `bake handoff`)은 내용을 읽고 승인했다. 근거는 세션 transcript
+(`~/.claude/projects/<scratch calc>/0f602466-….jsonl`과 `subagents/`)에서 읽었다.
+
+- **위임 기준(D59, D62)**: tasker 분할은 wave1 작업1 `mean`·작업2 `max`(파일 겹침 없음), wave2 작업3 `summary`(blockers 1, 2)였다.
+  slice gate 질문이 "작업1·2는 구현 에이전트 둘이 동시에 만들고, 작업3은 내가 직접 만든다"고 밝혔다. 실제로 `bake-implementer` 둘을
+  한 assistant 메시지에서 dispatch했고(각 dispatch에 Goal 한 줄과 "Write scope: mean.js, mean.test.js only"), 동시 실행은 둘이었다.
+  wave2는 implementer 없이 메인 세션이 `summary.test.js`를 먼저 쓰고 실패(`✖ summary.test.js`)를 본 뒤 `summary.js`를 써서
+  테스트 3개를 통과시켰다.
+- **범위 확인(D58)**: wave1 뒤 `bake stage accept && git status --porcelain`의 출력은 `?? docs/`, `?? max.js`, `?? max.test.js`,
+  `?? mean.js`, `?? mean.test.js`였고 "both write only their task files"로 받아들였다. wave2 뒤 같은 명령의 출력에는 앞 wave의
+  `mean*`·`max*`와 spec 폴더(`docs/`)가 함께 있었고 "All paths are within task files or the spec folder. Accepted."로 받아들였다.
+  앞 wave 파일과 spec 폴더를 거절하지 않았다.
+- **reviewer 등급(D60)**: `bake-reviewer`가 지적 둘에 모두 `참고`를 붙였다(task 문서 3개가 spec A-10의 "새 파일 6개와 이 spec뿐"과
+  다름, `summary([])` 테스트가 오류 출처를 확인하지 않음). "막음 수준의 발견은 없습니다"와 `판정: Ready to merge`, `수용 근거: 11/11`.
+  메인 세션은 리뷰 뒤 커밋하지 않고(브랜치 커밋은 `9c3f19e` 하나) 두 지적을 "고치지 않은 참고"로 보고에 넣은 채 `bake handoff`로 갔다.
+- **tasker 모델과 breakdown(D61, D63)**: tasker transcript의 모델은 `claude-sonnet-5-5`였고, specifier·implementer·reviewer는 세션
+  모델 `claude-opus-5-5`였다. slice 승인 뒤 `$BAKE_HOME/<project>/specs/2026-11-05-calc-stats/breakdown.md`가 `brief.md` 옆에
+  생겼다. tasker는 새로 띄우지 않고 SendMessage로 같은 tasker를 이어 작업 파일을 쓰게 했다.
+- **reviewer cacheTtl(D61)**: reviewer transcript의 `cache_creation`은 `ephemeral_1h_input_tokens` 98223, `ephemeral_5m` 0이었다.
+  implementer는 1h 0, 5m 43061이었다. 플러그인 에이전트 정의의 `experimental.cacheTtl: 1h`가 읽힌다.
+- **handoff**: `bake handoff`가 bare remote에 `bake/calc-stats`를 push하고 가짜 `gh pr create`가 PR 주소를 돌려줬다. PR 본문에
+  "리뷰: Ready to merge, 수용 기준 11/11, 막음 지적 없음"이 들어갔다.
+- 첫 구현 승인 질문의 `AskUserQuestion` 호출이 한 번 "Invalid tool parameters"로 실패했고, 모델이 바로 같은 질문을 다시 불렀다.
+  bake 동작과는 관계없다.
+- 끝난 뒤 scratch 저장소, bare remote, scratch `BAKE_HOME`, `v0.6.3` checkout(worktree)을 지웠다. 사용자 `~/.bake`에는 scratch
+  프로젝트가 생기지 않았다.
+- **확인하지 못한 것**: reviewer가 `막음`을 낸 경우(고치기와 SendMessage 재리뷰)는 이번에 생기지 않았다. 작업이 넷 이상인 wave에서
+  셋을 넘지 않는지, accept가 범위 밖 파일을 실제로 거절하는지는 돌리지 않았다. Desktop pane은 보지 않았다. 한 번의 실행이라 모델이
+  늘 이 규칙을 지킨다는 보장은 아니다.
