@@ -2,6 +2,14 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.6.3 (2026-11-05)
+
+- 바뀜: `/bake`는 작업량에 맞춰 subagent를 쓴다. direct 경로와 작업이 하나뿐인 wave는 메인 세션이 직접 구현하고, 작업이 둘 이상인 wave만 implementer를 띄운다. implementer와 research 에이전트는 한 번에 셋까지 띄운다.
+- 바뀜: 병렬 구현 뒤 accept 단계에서 바뀐 파일이 작업의 `files`와 spec 폴더 안에 드는지 확인한다. 같은 test helper, fixture, package manifest, lockfile을 쓰는 작업은 한 wave에 들어가지 않는다.
+- 바뀜: reviewer가 지적마다 `막음` 또는 `참고`를 붙인다. 스타일 같은 `참고`는 수정 요구 판정을 만들지 않고, `/bake`는 `막음`만 고친다.
+- 바뀜: 승인된 작업 분해안을 brief 옆 `breakdown.md`에 남긴다. 다른 세션으로 넘겨도 분해 질문을 다시 묻지 않고 이어 간다. 이어 쓸 수 없는 tasker나 reviewer는 새로 띄운다.
+- 바뀜: `bake-tasker`는 sonnet 모델로 돌고, `bake-reviewer`는 재리뷰 사이 prompt cache를 1시간 유지한다.
+
 ## 0.6.2 (2026-11-02)
 
 - 바뀜: `/bake`의 승인 질문(spec 승인, 열린 질문의 추천, 위치 선택, 구현 시작)이 정해진 순서로 나온다. 정할 것 한 문장, 배경 2–3줄, 사용자에게 바뀌는 것, 결과로 쓴 위험, 고르면 하는 일과 잃는 것을 담은 선택지 순서다. 질문 하나에 결정 하나만 담고, 내부 코드나 명령 이름은 필요할 때만 뜻과 함께 쓴다.
