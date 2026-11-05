@@ -103,8 +103,8 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 
 1. Plan gate only when the change touches a public contract, a module boundary, security, or
    dependencies: `bake stage plan`, then a gate with Files, Symbols, Connects to, Rejected.
-2. `bake stage implement`: run the TDD loop yourself (section 4), or dispatch one `bake-implementer`
-   when this context is already large.
+2. `bake stage implement`: run the TDD loop yourself (section 4). You already hold the context a fresh
+   subagent would have to gather again (D59).
 3. Continue with section 5.
 
 ### design-first
@@ -132,21 +132,27 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 3. `bake stage spec-review`: spec gate with the summary, what could be wrong, and each open decision.
    Rewrite the passages the answers change. When the person approves, run `bake spec mark <id> approved`.
 4. `bake stage slice`: dispatch `bake-tasker` with the spec path; it returns a breakdown and writes
-   nothing. Slice gate: approve, merge, or split. Send the approved breakdown back to the same tasker
-   with SendMessage so it writes the task files in the spec folder's `tasks/`.
+   nothing. Slice gate: approve, merge, or split. Write the approved breakdown to `breakdown.md` beside the
+   brief (D63; you are its only writer). Then send it back to the same tasker with SendMessage so it writes
+   the task files in the spec folder's `tasks/`. When that tasker cannot be continued (another session, a
+   stopped agent), dispatch a new `bake-tasker` with the spec path and the `breakdown.md` path, and tell it
+   to write the task files from that approved breakdown without breaking the spec down again.
 5. Plan gate as in direct, when it applies.
-6. `bake stage implement`: work in waves. A wave is every task whose blockers are done. Dispatch one
-   `bake-implementer` per task in one message when the tasks write disjoint files, at most three at
-   once. Put the task's goal in one line in each implementer dispatch (a task file without `goal`, from
-   before D51: leave the line out). You review and integrate; you do not implement a task yourself.
+6. `bake stage implement`: work in waves. A wave is every task whose blockers are done (D59, D62).
+   - A wave with one task: implement it yourself with the TDD loop (section 4), inside the task's `files`.
+   - A wave with two or more tasks that write disjoint files: dispatch one `bake-implementer` per task in
+     one message, at most three at once. Put the task's goal in one line in each implementer dispatch (a
+     task file without `goal`, from before D51: leave the line out). You review and integrate; you do not
+     implement those tasks yourself.
 7. Continue with section 5.
 
 ### research-first
 
 `bake stage research`: dispatch one research agent per explicit question in one message (Explore for
-repository evidence, general-purpose for external sources). Make the spec folder first (design-first
-step 2) and write each answer to its `research/<topic>.md`, then continue with design-first and decide
-the technology at the spec gate. A research answer about a company document holds its source link and a
+repository evidence, general-purpose for external sources), at most three at once (D62). With more
+questions, put closely related ones in one agent or dispatch the rest after the first three return.
+Make the spec folder first (design-first step 2) and write each answer to its `research/<topic>.md`, then
+continue with design-first and decide the technology at the spec gate. A research answer about a company document holds its source link and a
 summary, not its text. Pass this rule to each research agent.
 
 ## 4. TDD loop
@@ -155,8 +161,11 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 
 ## 5. Accept, verify, review, hand off
 
-1. `bake stage accept`: read `git diff` for every result and accept or reject it explicitly. For a
-   rejected result run `bake stage implement` and fix it (or dispatch the implementer again), then accept again.
+1. `bake stage accept`: read `git diff` for every result and accept or reject it explicitly. After a
+   wave of implementers, first run `git status --porcelain` and check that every changed or new path is in
+   the `files` of that wave's tasks (D58). Reject a result that wrote outside them. When such a file was
+   truly needed, accept it and say why in the report. Do not edit the task files. For a rejected result run
+   `bake stage implement` and fix it (or dispatch the implementer again), then accept again.
 2. `bake stage verify`: run `bake verify` once, here. It runs the adapter's verify command, counts the
    tests that ran, and records the result for this commit. When it fails, run `bake stage implement`, fix,
    then `bake stage verify` and rerun until it passes.
@@ -166,9 +175,12 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
 4. `bake stage review`: dispatch `bake-reviewer` on the committed HEAD with the base branch and the
    spec path. Its report ends with three lines, `판정:`, `민감 변경:` and `수용 근거:`; bake records them
    for HEAD. `수용 근거: k/n` with k below n, or a line without numbers, is not ready even with
-   `판정: Ready to merge` (D49). Criteria the reviewer marks `수동` go to the person's remaining work. Fix
-   findings: `bake stage implement`, fix, `bake stage verify` and `bake verify`, commit, then `bake stage review`
-   and send the fix commit to the same reviewer with SendMessage, at most three rounds. After three, stop:
+   `판정: Ready to merge` (D49). Criteria the reviewer marks `수동` go to the person's remaining work.
+   Fix the `막음` findings only (D60); `참고` findings go into the report, unfixed. To fix:
+   `bake stage implement`, fix, `bake stage verify` and `bake verify`, commit, then `bake stage review`
+   and send the fix commit to the same reviewer with SendMessage, at most three rounds. When that reviewer
+   cannot be continued (another session, a stopped agent), dispatch a new `bake-reviewer` on the new HEAD
+   with the base branch, the spec path, and the previous findings (D63). After three, stop:
    bake makes it a blocking inbox item. Ask the person how to continue in a gate question (fix by hand,
    drop the change, or another round after they resolve the item) and report.
 5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
@@ -208,7 +220,9 @@ this session. `/bake-floor` shows the task's stage and which session holds it.
 The receiving session runs `bake task bind <task-id>`. When it prints a second line `spec: <spec-id>`,
 the spec folder is `<specs>/<spec-id>/` (`specs` from `bake paths`) and the brief is
 `<spec_status>/<spec-id>/brief.md`. Read the brief and `spec.md` and continue from design-first step 2:
-sections without `<!-- bake: pending -->` stay as they are. When a session ended with no handover note and
+sections without `<!-- bake: pending -->` stay as they are. When `breakdown.md` is beside the brief and the
+spec folder's `tasks/` is empty, the slice gate is already answered: continue at design-first step 4 by
+dispatching a new `bake-tasker` with that breakdown. When a session ended with no handover note and
 the person asks to continue the work, find the task with `bake task list` and bind it the same way.
 
 ## 6. Report

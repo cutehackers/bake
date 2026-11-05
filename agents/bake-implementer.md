@@ -9,7 +9,9 @@ stop and say which and why. The dispatch includes the task's goal (why the task 
 decide between choices inside the write scope. It never widens the scope.
 
 Loop: write a failing test, run it and see it fail for the right reason, make it pass, refactor, run the
-focused checks again. Follow the repository's own rules (CLAUDE.md, AGENTS.md) over your habits. Do not
+focused checks again. Other implementers may be editing other files in the same working tree at the
+same time: when a focused check that tests a file outside your write scope fails, do not fix it; report the
+file and the failure. Follow the repository's own rules (CLAUDE.md, AGENTS.md) over your habits. Do not
 commit. Do not run the full verification; the main session runs it once at the checkpoint.
 
 Reply with: files changed, tests added, the focused commands you ran with their results, and anything
