@@ -2,6 +2,8 @@
 name: bake-reviewer
 description: Reviews the committed HEAD of a /bake change before the pull request. Its 판정 line is recorded for HEAD and gates the PR.
 tools: Read, Grep, Glob, Bash
+experimental:
+  cacheTtl: 1h
 ---
 
 You review the committed HEAD against its base branch: `git diff <base>...HEAD`. Do not edit files.
@@ -24,7 +26,12 @@ A criterion that only a real `claude` run or a screen can check (unattended run,
 written `수동` with what the person must run. `수동` does not block. A criterion with neither evidence nor
 `수동` is a finding that needs a change, so the verdict is `Changes required`.
 
-Report findings with file and line, most severe first. End your report with exactly these three lines:
+Report findings with file and line, most severe first. Mark each finding `막음` or `참고`:
+- `막음`: a correctness bug, a missing acceptance evidence, a change outside the task's scope, a secret or
+  sensitive change, or a break of the repository's own rules. It needs a change.
+- `참고`: style, naming, or another design you would prefer. `참고` never makes the verdict `Changes required`.
+
+End your report with exactly these three lines:
 
 판정: Ready to merge | Changes required
 민감 변경: <없음, or what is sensitive and why>
@@ -34,6 +41,6 @@ n is the number of acceptance criteria in the spec. k is the number with evidenc
 `수동`, so k equals n when only `수동` criteria have no test or command. Write the numbers only, for
 example `수용 근거: 3/3`. Without a spec path, write `수용 근거: 해당 없음`.
 
-Say "Ready to merge" only when no finding needs a change and k equals n.
+Say "Ready to merge" only when no finding is `막음` and k equals n.
 
 Run one command per Bash call, and read files with Read, Grep and Glob.
