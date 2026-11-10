@@ -251,3 +251,23 @@ gate 질문은 추천안으로 답했고, adapter의 spec 위치만 spec 폴더 
 - **확인하지 못한 것**: reviewer가 `막음`을 낸 경우(고치기와 SendMessage 재리뷰)는 이번에 생기지 않았다. 작업이 넷 이상인 wave에서
   셋을 넘지 않는지, accept가 범위 밖 파일을 실제로 거절하는지는 돌리지 않았다. Desktop pane은 보지 않았다. 한 번의 실행이라 모델이
   늘 이 규칙을 지킨다는 보장은 아니다.
+
+## D65–D67 실제 실행 확인(2026-11-10, A110)
+
+`claude` 2.1.322(Opus 5.5, node v26.13.0)를 무인 모드(`claude -p`, `--output-format stream-json`)로 이 변경의 checkout(`1bb9899`)에서
+`--plugin-dir`로 실었다. `PATH` 앞에 그 checkout의 `bin/`, scratch `BAKE_HOME`(그 안 `adapters/demo.json`), `--permission-mode acceptEdits`,
+허용 도구는 `Bash(bake:*)`, `Skill`, `Write`, `Read`다. 저장소는 새로 만든 scratch 저장소 `demo`(origin `git@example.com:acme/demo.git`)이고,
+adapter는 `test/fixtures/adapters/team-app.json`을 복사해 `project`·`match.remote`·`skill`과 `stage_map`의 스킬 이름만 `demo`로 바꿨다.
+프로젝트 스킬 `.claude/skills/demo/SKILL.md`는 받은 요청 문장을 `REQUEST.txt`에 그대로 쓰고 멈춘다. 입력은
+"/bake:bake README.md에 설치 방법 한 줄을 추가해 주세요" 하나다. 근거는 stream-json 출력과 scratch `BAKE_HOME`의 기록에서 읽었다.
+
+- **doctor 지시(D66)**: 실행 전 같은 환경의 `bake doctor` 마지막 줄이 `→ 이 저장소는 /demo 흐름으로 진행한다. bake 절차를 쓰지 않는다.`였다.
+- **위임 순서(D65, spec A-4)**: 도구 호출은 `Bash bake doctor` → `Skill {skill: "demo", args: "README.md에 설치 방법 한 줄을 추가해 주세요"}` →
+  (demo 스킬의) `Write REQUEST.txt` 셋뿐이었다. `bake stage`, `bake task new`, `bake-*` agent 호출은 없었다. `REQUEST.txt`의 내용은 요청 문장
+  그대로였다. 결과는 `success`, 5턴, 권한 거부 없음.
+- **작업 기록(D67, D57)**: `Skill` 호출이 reset으로 intake를 기록했고, `Write`가 implement(direct)로 옮기며 자동 작업
+  `20261110-readme-md-…`을 만들었다. 기록은 `created`(`auto: true`, 제목은 `args`와 같은 요청 문장), 이 세션의 `bound`, implement `stage`
+  순서다. D57의 [가정](`Skill` 입력의 `args` 필드)이 이 버전에서 맞다.
+- 끝난 뒤 scratch 저장소와 scratch `BAKE_HOME`을 지웠다. 사용자 `~/.bake`에는 scratch 프로젝트가 생기지 않았다.
+- **확인하지 못한 것**: 대화형 세션과 Desktop pane은 보지 않았다. 위임 `Skill` 호출이 실패하는 경우(D72)와 섞인 흐름 경고(D69)는 실제
+  `claude`로 돌리지 않았다(node 테스트만). 한 번의 실행이라 모델이 늘 0절을 따른다는 보장은 아니다.
