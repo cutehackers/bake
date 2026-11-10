@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
+import { STALE_MS, foldRecord, isOpen, needsCleanup, seedState } from '../lib/taskrecord.ts'
 import { computeStatus, parseEvents } from '../lib/status.ts'
 import type { StatusInput, TaskEvent } from '../lib/status.ts'
 
@@ -151,4 +151,64 @@ test('computeStatus ignores the new lines: an unattended record decides the same
     { type: 'unbound', at: 1004, session_id: A, reason: 'reset' },
   ]
   assert.deepEqual(computeStatus(input(withLines)), computeStatus(input(plain)))
+})
+
+test('artifact lines fill specPath and tasksDir from the last line of each kind (D68, A-6)', () => {
+  const v = foldRecord(ID, [
+    created,
+    { type: 'bound', at: 1001, session_id: A },
+    { type: 'artifact', at: 1002, kind: 'spec', path: 'docs/specs/old/spec.md' },
+    { type: 'artifact', at: 1003, kind: 'tasks', path: 'docs/specs/old/tasks' },
+    { type: 'artifact', at: 1004, kind: 'spec', path: 'docs/specs/new/spec.md' },
+  ])
+  assert.equal(v.specPath, 'docs/specs/new/spec.md')
+  assert.equal(v.tasksDir, 'docs/specs/old/tasks')
+  assert.equal(v.updatedAt, 1004)
+  const none = foldRecord(ID, [created])
+  assert.equal(none.specPath, null)
+  assert.equal(none.tasksDir, null)
+})
+
+test('artifact lines without a path or with an unknown kind are ignored (A-6)', () => {
+  const v = foldRecord(ID, [
+    created,
+    { type: 'artifact', at: 1002, kind: 'spec', path: 'docs/specs/a/spec.md' },
+    { type: 'artifact', at: 1003, kind: 'spec' } as unknown as TaskEvent,
+    { type: 'artifact', at: 1004, kind: 'spec', path: '' } as unknown as TaskEvent,
+    { type: 'artifact', at: 1005, kind: 'tasks' } as unknown as TaskEvent,
+    { type: 'artifact', at: 1006, kind: 'other', path: 'x' } as unknown as TaskEvent,
+  ])
+  assert.equal(v.specPath, 'docs/specs/a/spec.md')
+  assert.equal(v.tasksDir, null)
+})
+
+const HOUR = 60 * 60_000
+
+test('STALE_MS is 12 hours (D71)', () => {
+  assert.equal(STALE_MS, 12 * HOUR)
+})
+
+test('needsCleanup: open, no push or PR, last line older than 12 hours (D71, A-12)', () => {
+  const t0 = 1_000_000
+  // Stopped at implement and stopped at triage: both are flagged, the stage is not looked at.
+  const atImplement = foldRecord(ID, [{ ...created, at: t0 }, { type: 'bound', at: t0, session_id: A }, stageLine(t0, A, 'implement', ['intake'])])
+  const atTriage = foldRecord(ID, [{ ...created, at: t0 }, stageLine(t0, A, 'triage', ['intake'])])
+  assert.equal(needsCleanup(atImplement, t0 + 12 * HOUR + 1), true)
+  assert.equal(needsCleanup(atTriage, t0 + 12 * HOUR + 1), true)
+  // Within 12 hours (and exactly 12 hours) it is not flagged.
+  assert.equal(needsCleanup(atImplement, t0 + 12 * HOUR), false)
+  assert.equal(needsCleanup(atImplement, t0 + HOUR), false)
+  // A custom staleMs is used.
+  assert.equal(needsCleanup(atImplement, t0 + HOUR + 1, HOUR), true)
+})
+
+test('needsCleanup is false when the task is closed, pushed or has a PR (A-12)', () => {
+  const t0 = 1_000_000
+  const late = t0 + 24 * HOUR
+  const closed = foldRecord(ID, [{ ...created, at: t0 }, { type: 'ended', at: t0, reason: 'abandoned' }])
+  assert.equal(needsCleanup(closed, late), false)
+  const withPr = foldRecord(ID, [{ ...created, at: t0 }, { type: 'pr', at: t0, url: 'https://github.com/acme/tool/pull/7' }])
+  assert.equal(needsCleanup(withPr, late), false)
+  const pushed = foldRecord(ID, [{ ...created, at: t0 }, { type: 'pushed', at: t0, branch: 'bake/x' }])
+  assert.equal(needsCleanup(pushed, late), false)
 })

@@ -14,6 +14,9 @@ export interface TaskView {
   // The holding session: the last `bound` session, unless that session unbound after it.
   holder: string | null
   specId: string | null
+  // D68: the last `artifact` line of each kind: a project skill's spec path and tasks folder.
+  specPath: string | null
+  tasksDir: string | null
   // D53: the last branch pushed and pull request opened, from `pushed`, `pr` or `ended` lines.
   branch: string | null
   pr: string | null
@@ -37,7 +40,7 @@ function roundsOf(v: unknown): Record<string, number> {
 }
 
 export function foldRecord(id: string, events: TaskEvent[]): TaskView {
-  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, branch: null, pr: null, ended: null, updatedAt: 0 }
+  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, specPath: null, tasksDir: null, branch: null, pr: null, ended: null, updatedAt: 0 }
   let project = ''
   for (const e of events) {
     if (!e || typeof e !== 'object') continue
@@ -82,6 +85,11 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
       case 'spec':
         if (isText(e.spec_id)) view.specId = e.spec_id
         break
+      case 'artifact':
+        if (!isText(e.path)) break
+        if (e.kind === 'spec') view.specPath = e.path
+        else if (e.kind === 'tasks') view.tasksDir = e.path
+        break
       case 'ended':
         if (e.reason === 'pr' || e.reason === 'abandoned') view.ended = isText(e.pr) ? { reason: e.reason, pr: e.pr } : { reason: e.reason }
         if (isText(e.branch)) view.branch = e.branch
@@ -93,9 +101,19 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
   return view
 }
 
-// Open: no `ended` line. Time is not looked at (결정10); archiving removes the folder instead.
+// Open: no `ended` line. The open check does not look at time (결정10); only the cleanup flag does
+// (`needsCleanup`, D71). Archiving removes the folder instead.
 export function isOpen(v: TaskView): boolean {
   return v.ended === null
+}
+
+// D71: 12 hours without a new line.
+export const STALE_MS = 12 * 60 * 60_000
+
+// D71: a left-behind task. Open, never pushed and no pull request, and its last line is older than
+// `staleMs`. The stage is not looked at.
+export function needsCleanup(v: TaskView, now: number, staleMs: number = STALE_MS): boolean {
+  return isOpen(v) && v.branch === null && v.pr === null && now - v.updatedAt > staleMs
 }
 
 // The receiving session's state when it binds: the record's last stage, not waiting and not stopped (the

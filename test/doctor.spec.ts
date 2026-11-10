@@ -74,6 +74,26 @@ test('doctor text: problems and an adapter keep their wording', () => {
   assert.equal(doctorText({ version: '1', root: '/Users/meow/x', home: '/Users/me', writable: true, node: 'v', launcher: null, project: 'p', adapter: null, skill: 'bake', remote: null, launchd: 'n/a', specs: '/Users/me' }, '/Users/me').split('\n')[2], '  plugin     /Users/meow/x')
 })
 
+// D66: a project skill other than bake makes the last line a delegation instruction that SKILL.md section 0 reads.
+const base = { version: '1', root: '/opt/bake', home: '/data/bake', writable: true, node: 'v', launcher: null, project: 'p', adapter: 'p.json', remote: null, launchd: 'n/a', specs: '/data/bake/p/specs' }
+
+test('doctor text: a project skill adds the delegation line last', () => {
+  const lines = doctorText({ ...base, skill: 'x' }, '/Users/me').split('\n')
+  assert.equal(lines.at(-1), '→ 이 저장소는 /x 흐름으로 진행한다. bake 절차를 쓰지 않는다.')
+  // The other lines are the same as without a project skill.
+  const plain = doctorText({ ...base, skill: 'bake' }, '/Users/me').split('\n')
+  assert.deepEqual(lines.slice(0, -1).map((l) => l.replace(/^ {2}skill {6}x$/, '  skill      bake')), plain)
+})
+
+test('doctor text: no delegation line when the skill is bake or there is no adapter', () => {
+  for (const d of [{ ...base, skill: 'bake' }, { ...base, adapter: null, skill: 'bake' }]) {
+    const text = doctorText(d, '/Users/me')
+    assert.doesNotMatch(text, /→/)
+    assert.equal(text.split('\n').at(-1), '  specs      /data/bake/p/specs')
+  }
+  assert.match(doctorText({ ...base, adapter: null, skill: 'bake' }, '/Users/me'), /no adapter: \/bake/)
+})
+
 test('bake doctor prints the plugin version on its first line', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-doctor-'))
   const r = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'doctor'], { cwd: home, encoding: 'utf8', env: { ...process.env, BAKE_HOME: home } })

@@ -5,8 +5,8 @@ description: General workflow for a change in a repository that has no workflow 
 
 # /bake: intake to pull request
 
-You run one change from intake to a pull request. Project rules (CLAUDE.md, AGENTS.md, the repo's
-own docs) override anything here. Announce every stage with one Bash call, `bake stage <id>`, before
+You run one change from intake to a pull request. Project rules (CLAUDE.md, AGENTS.md) take precedence
+over bake's defaults here. A project workflow skill is handled by section 0, not by those rules. Announce every stage with one Bash call, `bake stage <id>`, before
 you start it, also when you go back to an earlier stage to fix something: the workflow pane and the stage
 record read that command. Stage ids: intake, triage,
 research, interview, spec, spec-review, slice, plan, implement, accept, verify, review, handoff.
@@ -15,6 +15,14 @@ In an unattended run (the prompt says "bake unattended task"), run one command p
 files with Read, Grep and Glob rather than cat or find, and do not create branches: you are already on
 the task's feature branch. When a tool call is refused there, stop: bake has handed the task to a
 person.
+
+## 0. Delegate
+
+Run `bake doctor` first; when its last line starts with `→`, call the skill it names with the `Skill`
+tool, passing the request text as `args` (empty when there is none), and stop this document: run no
+`bake stage`, `bake task` or bake agent. If the `Skill` call returns an error, report the error to the
+person and stop: do not fall back to this document. Skip this section in an unattended run (the prompt
+says "bake unattended task"). With no `→` line, go on to section 1 and reuse this `bake doctor` output there.
 
 ## Gates
 
@@ -68,7 +76,7 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 1. `bake stage intake`, then `bake task new "<one-line title>"` and keep the id it prints
    (`task: <task-id>`). An unattended run already has its task: skip this and every `bake task` command.
 2. Read CLAUDE.md, AGENTS.md and README at the repository root, and only the sections that apply.
-3. Run `bake doctor`. If it says `no adapter: /bake` or the adapter status is `inferred`: run
+3. Read the `bake doctor` output from section 0 (run it now in an unattended run). If it says `no adapter: /bake` or the adapter status is `inferred`: run
    `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools),
    and ask the adapter gate as three questions in one AskUserQuestion call:
    - Verify command: "Does `<detected command>` run this repository's tests?" Options: it is right

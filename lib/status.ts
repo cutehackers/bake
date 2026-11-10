@@ -49,6 +49,8 @@ export type TaskEvent =
       blocked?: string | null
     }
   | { type: 'spec'; at: number; spec_id: string }
+  // D68: a project skill's spec file or tasks folder this task wrote (repo-relative path).
+  | { type: 'artifact'; at: number; kind: 'spec' | 'tasks'; path: string }
   | { type: 'ended'; at: number; reason: 'pr' | 'abandoned'; branch?: string; pr?: string }
 
 export interface StatusFile {

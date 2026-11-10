@@ -99,6 +99,8 @@ export interface Adapter {
   gates?: { auto_approve: GateKind[] }
   retro?: { remind_after?: number }
   monitor?: { sources: MonitorSource[] }
+  // D68: regexes over repo-relative paths (slash separated) of the project skill's spec file and task files.
+  artifacts?: { spec?: string; tasks?: string }
 }
 
 export type GateKind = 'interview' | 'triage' | 'spec-review' | 'slice' | 'plan'
