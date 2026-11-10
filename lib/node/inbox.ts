@@ -25,6 +25,7 @@ export type ItemKind =
   | 'improvement'
   | 'gate-reduction'
   | 'rollback'
+  | 'mixed-flow'
 
 export const BLOCKING: ItemKind[] = ['gate', 'push-gate', 'failed', 'interactive', 'verify-weak', 'over-time', 'broken-log']
 

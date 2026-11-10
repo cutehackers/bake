@@ -255,9 +255,11 @@ export interface DoctorInfo {
 }
 
 // Version first, then this machine and this project. The skills read `no adapter: /bake`, so that text stays.
+// With a project skill the last line tells /bake to hand the request to that skill (D66, SKILL.md section 0).
 export function doctorText(d: DoctorInfo, userHome: string): string {
   const short = (p: string) => (p === userHome || p.startsWith(userHome + '/') ? '~' + p.slice(userHome.length) : p)
   const row = (label: string, value: string) => `  ${label.padEnd(11)}${value}`
+  const delegate = d.skill && d.skill !== 'bake' ? [`→ 이 저장소는 /${d.skill} 흐름으로 진행한다. bake 절차를 쓰지 않는다.`] : []
   return [
     `bake ${d.version}`,
     '',
@@ -271,6 +273,7 @@ export function doctorText(d: DoctorInfo, userHome: string): string {
     row('remote', d.remote ?? 'none'),
     row('launchd', d.launchd),
     row('specs', short(d.specs)),
+    ...delegate,
   ].join('\n')
 }
 

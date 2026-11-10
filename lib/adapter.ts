@@ -140,7 +140,27 @@ export function validateAdapter(value: unknown): ValidationError[] {
   if (a.project_layer !== undefined && !Array.isArray(a.project_layer.proposal_paths)) {
     errs.push({ path: 'project_layer.proposal_paths', message: 'must be an array' })
   }
+  // D68: an invalid pattern is not an error here (it would drop the whole adapter); it matches nothing.
+  if (a.artifacts !== undefined) {
+    if (!a.artifacts || typeof a.artifacts !== 'object' || Array.isArray(a.artifacts)) {
+      errs.push({ path: 'artifacts', message: 'must be an object' })
+    } else {
+      for (const k of ['spec', 'tasks'] as const) {
+        if (a.artifacts[k] !== undefined && typeof a.artifacts[k] !== 'string') errs.push({ path: `artifacts.${k}`, message: 'must be a string' })
+      }
+    }
+  }
   return errs
+}
+
+// D68: does a repo-relative path match an `artifacts` pattern? A missing or invalid pattern matches nothing.
+export function artifactMatches(pattern: string | undefined, relPath: string): boolean {
+  if (typeof pattern !== 'string') return false
+  try {
+    return new RegExp(pattern).test(relPath)
+  } catch {
+    return false
+  }
 }
 
 function isRegex(s: unknown): boolean {
@@ -219,6 +239,14 @@ export const ASK_RULES: StageRule[] = [
   { on: 'post', tool: 'Bash', field: '_handoff_stopped', match: '^(.+)$', stage: 'handoff', wait: 'start', blocked: '$1' },
 ]
 
+// bake's own agents (D69: also appended to a skill adapter's map).
+export const BAKE_AGENT_RULES: StageRule[] = [
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-specifier'), stage: 'spec', actor: 'bake-specifier' },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-tasker'), stage: 'slice', actor: 'bake-tasker' },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-implementer'), stage: 'implement', actor: 'bake-implementer' },
+  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
+]
+
 // The /bake skill announces each stage with `bake stage <id>`, so the map is exact.
 export const BAKE_STAGE_MAP: StageRule[] = [
   { on: 'prompt', match: '^/(?:bake:)?bake(?:\\s|$)', stage: 'intake', reset: true },
@@ -233,10 +261,7 @@ export const BAKE_STAGE_MAP: StageRule[] = [
     }),
   ),
   { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}route (direct|design-first|research-first)(?:\\s|$)`, route: '$1', force_route: true },
-  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-specifier'), stage: 'spec', actor: 'bake-specifier' },
-  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-tasker'), stage: 'slice', actor: 'bake-tasker' },
-  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-implementer'), stage: 'implement', actor: 'bake-implementer' },
-  { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
+  ...BAKE_AGENT_RULES,
   // Actions that prove a stage even when its announcement was skipped.
   { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['intake', 'triage', 'plan'], stage: 'implement', passes: ['triage'] },
   // D52: changing files after implementation is fixing what a later stage found. Spec folders and $BAKE_HOME
@@ -261,7 +286,9 @@ export function builtinAdapter(project: string): Adapter {
 // The adapter used for stage detection: the selected adapter when it names a skill,
 // otherwise the built-in /bake adapter merged with whatever F1 fields the selected adapter carries.
 export function effectiveAdapter(selected: Adapter | null, project: string): Adapter {
-  if (selected?.skill) return { ...selected, stage_map: [...ASK_RULES, ...selected.stage_map] }
+  // D69: a skill adapter also reads bake's own agents, after its own rules. `bake stage` and the /bake
+  // reset rules are not appended.
+  if (selected?.skill) return { ...selected, stage_map: [...ASK_RULES, ...selected.stage_map, ...BAKE_AGENT_RULES] }
   const base = builtinAdapter(project)
   if (!selected) return base
   return { ...selected, stage_map: [...selected.stage_map, ...BAKE_STAGE_MAP], graph: selected.graph?.nodes?.length ? selected.graph : BAKE_GRAPH }
