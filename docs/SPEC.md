@@ -152,14 +152,14 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     reviews/log.jsonl                every verdict per branch, for the rework cap (§8)
     verify/<sha>.json                bake verify result: exit code and tests that ran (D25)
     state/<session-id>.json          current stage per session and the task it points to
-                                     (task_id, pending_task; hook stage.detect, D45, D57)
+                                     (task_id, pending_task, flow; hook stage.detect, D45, D57, D69)
     state/<session-id>.asks/         open gate questions, for their wait time (D29)
     queue/<task-id>.json             task request (bake add)       [watched]
     answers/<item-id>.json           my answer (bake answer)       [watched]
     tasks/<task-id>/status.json      task status (tick only)
     tasks/<task-id>/events.jsonl     task events (append only); for every task, unattended or
                                      interactive: created (auto: D57), bound, unbound, stage, spec,
-                                     pushed, pr, ended (D45, D57)
+                                     pushed, pr, ended, artifact (D45, D57, D68)
     tasks/<task-id>/run.lock         held by run-task and its claude child
     tasks/<task-id>/worktree.json    where the task's worktree is (beside the repo, not here)
     tasks/<task-id>/usage.jsonl      turns, cost and token counts of each run (numbers only)
@@ -414,6 +414,10 @@ ship과 같은 stage id와 경로를 갖지만, 프로젝트 고유 도구(ADR �
 - spec 폴더가 있는 변경의 PR 본문에는 spec 요약(문제, Intent, 결정과 이유, 수용 조건과 근거, 검증과 리뷰 결과)을 넣는다. user 모드는 spec id만 쓰고 `$BAKE_HOME` 절대 경로는 쓰지 않는다. project 모드는 저장소 안의 spec 경로를 적고 요약을 줄인다(D48).
 - subagent 사용: direct와 작업이 하나인 wave는 메인 세션이 구현하고, 작업이 둘 이상인 wave만 implementer를 셋까지 띄운다(D59, D62). accept에서 바뀐 파일이 wave의 `files` 안에 드는지 본다(D58). reviewer 지적은 `막음`만 고친다(D60). 승인된 분해안은 `breakdown.md`에 남겨 tasker가 없어도 이어 간다(D63).
 - 프로젝트 규칙(CLAUDE.md, AGENTS.md)이 `/bake`의 기본값보다 우선한다.
+- 위임(D65, D66, D72): adapter에 `skill`이 있는 저장소에서 `/bake`를 부르면, `/bake`는 먼저 `bake doctor`를 돌린다. doctor의 마지막 줄이
+  `→ 이 저장소는 /<skill> 흐름으로 진행한다. bake 절차를 쓰지 않는다.`이면 `Skill` 도구로 그 스킬을 부르고 요청 문장을 `args`로 그대로 넘긴 뒤
+  자기 절차를 멈춘다. `bake stage`, `bake task`, bake agent를 부르지 않는다. 그 뒤 단계와 작업은 hook이 기록한다(D57, D67). 위임 호출이
+  실패하면 이유를 보고하고 멈춘다. 무인 실행에는 적용하지 않는다.
 - `/bake`는 workflow 개선을 먼저 시험하는 내 층의 실험장이다. `/bake`에서 효과가 확인된 개선만 팀 스킬(ship) 변경 draft PR로 올린다(D33).
 
 ### 4.8 Self-improvement loop
@@ -465,6 +469,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `headless.allowed_domains` | 무인 실행의 sandbox 안 명령이 닿을 수 있는 호스트(D41). 없으면 없음 | F1 |
 | `limits.concurrent`, `limits.task_minutes`, `limits.daily_tasks`, `limits.daily_tokens` | 동시 실행 상한(D28). `daily_tokens`는 오늘 실행들이 쓴 토큰 합(`claude -p` JSON 결과의 `usage`)의 상한 | F1 |
 | `specs_dir` | `/bake` spec 위치. 없으면 `$BAKE_HOME/<project>/specs/` | F1 |
+| `artifacts.spec`, `artifacts.tasks` | 프로젝트 스킬이 쓰는 spec 파일과 작업 파일의 경로를 알아보는 정규식(선택). 저장소 루트 기준 상대 경로(슬래시 구분)에 건다. 문법은 `stage_map`의 `match`와 같다. `stage.detect`가 맞는 경로를 작업 기록의 `artifact` 줄로 남긴다(D68) | 개선(D68) |
 | `project_layer.proposal_paths` | 프로젝트 층 제안(draft PR)이 고칠 수 있는 파일(표준, lint, ADR). 이 밖의 파일을 고치는 제안은 내지 않는다(D33) | F2 |
 | `retro.remind_after` | `retro.remind`가 알리는 열린 교정 수. 없으면 5 | F2 |
 | `gates.auto_approve` | 자동 승인으로 바꾼 gate 종류. `bake gates accept`로만 바뀐다(D29) | F3 |
@@ -492,7 +497,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D16 | 단계 표시 | 한 줄짜리 상태 줄이 아니라 **workflow 다이어그램 위에 현재 위치를 표시**한다. 다이어그램은 bake 플러그인이 함께 싣는 **Claude Code mod의 pane**에 그린다. 자기 세션 보기는 타이머 없이, 자기 세션 이벤트(`session.start`, `prompt.submit`, `tool.call`, `turn.complete`)를 받았을 때만 단계를 다시 계산하고 **단계가 바뀌었을 때만** `$.ui.invalidate`로 다시 그린다. 세션이 작업에 묶였으면(D45) 같은 이벤트 때 그 작업 이벤트 기록의 수정 시각을 비교해 바뀌었을 때만 다시 읽는다. 그래서 다른 세션이 이어 간 작업은 이 세션의 다음 이벤트에서 맞춰진다. factory floor 보기(D27)만 예외다 [결정: 다이어그램 방식, 이벤트 기반 갱신. 사용자 제안: mod] [결정 2026-10-23: spec gate, 자기 세션 보기에 타이머를 두지 않음] [외부: code.claude.com/docs/en/plugins/mods] | 대화 옆에 바로 보이고 따로 띄울 프로그램이나 서버가 없다. mod는 플러그인의 일부라 D6의 `--plugin-dir` 하나로 함께 켜진다. 자기 세션 안에서 돌아서 어느 세션을 그릴지 헷갈리지 않는다. 다른 세션의 진행을 바로 보는 곳은 factory floor 하나다 |
 | D18 | 단계 판별 위치 | 이벤트를 단계로 바꾸는 규칙과 작업 묶기 출력을 읽는 규칙은 TS 모듈 하나(`lib/stage.ts`)에만 둔다. hook(`node`로 실행)은 이 모듈로 판별해 상태 파일과 작업 이벤트 기록(D45)에 쓴다. mod는 같은 모듈로 자기 세션 이벤트를 판별한다. 세션이 작업에 묶이지 않았으면 그 판별로 그리고, 묶였으면 hook이 쓴 그 작업 이벤트 기록을 자기 세션 이벤트 때 읽어 그린다. 자기 세션 보기가 읽는 파일은 둘뿐이다: 시작할 때 자기 세션 `state/<session-id>.json`의 `task_id`, 그리고 그 `task_id`가 가리키는 작업 이벤트 기록 하나. `tasks/`를 훑는 것은 factory floor 보기(D27)뿐이다. mod는 bake 데이터에 쓰지 않는다 | mod hook은 `claude -p`, Agent SDK, 클라우드 세션에서도 돌지만, 그리지는 못한다 [외부: mods overview "Where mods run"] [확인 spike, `claude -p`에서 `isInteractive: false`로 mod 이벤트 수신, 2.1.307]. 그래서 무인 실행에서 mod가 할 수 있는 일은 상태 기록뿐이고, 그 일은 hook에 둔다. 상태 파일을 쓰는 쪽을 하나로 두고(D20), 임시 파일에 쓴 뒤 이름을 바꿔 교체하는 규칙(§8)을 지키기 위해서다. mod의 `$.fs.write`는 원자적이지 않다 [외부: mods reference]. mod는 무인 실행에서도 돌지만 상태 파일을 쓰지 않는다. 자기 세션 보기가 상태 파일을 읽지 않으므로 hook과 mod의 실행 순서에 기대지 않는다. `node`는 이 PC에 있다 [확인 `node --version` v26.10.0]. 작업 이벤트 기록은 덧붙이기만 하므로 mod가 읽는 도중 hook이 써도 깨진 마지막 줄만 건너뛰면 된다(§8). mod가 hook보다 먼저 읽어 한 번 늦게 그릴 수 있지만 같은 턴의 `turn.complete`에서 맞춰진다 |
 | D19 | 커밋·push·PR | 기본값은 자동이다. 검증을 통과하면 기능 브랜치에 커밋하고 push한 뒤 PR을 연다 [결정: 사람이 병목이 되지 않게]. 기계 방어선: (1) 기본 브랜치와 보호 브랜치(adapter `git.base`와 `git.protected`, 없으면 core 기본값 main·master·develop·production·release/*)에는 커밋하지 않고, 병합하지 않고, force push하지 않는다. 무인 실행의 push는 `headless.guard`가 모양까지 검사한다: force, `+` refspec, 삭제, 일괄 push, 기준·보호 브랜치로의 push는 막는다(D38). (2) push 전에 범위 안 모든 커밋을 검사하는 push gate를 돌린다. 비밀값 패턴은 bake core가, 민감 경로는 adapter `git.sensitive_paths`가 정한다. 걸리면 그 작업만 inbox로 보내고 나머지는 계속 간다. (3) PR은 `reviews/<HEAD sha>`에 `bake-reviewer` 통과 기록이 있어야 연다. 기록은 `review.record` hook만 쓴다. hook은 `SubagentStop` 입력의 `last_assistant_message`에서 `판정:` 줄을 읽는다 [외부: hooks 문서] (팀 프로젝트 `record-review.sh`와 같은 방식 [확인 `.claude/hooks/record-review.sh`]). (4) push할 remote는 `git.allowed_remotes`에 있어야 한다. (5) 검증이 약하면 push하지 않는다(D25). 프로젝트 스킬(ship)이 자기 규칙으로 커밋·push하면 그 규칙을 따른다 | 사람의 판단을 단계마다가 아니라 PR 병합 한 곳으로 모은다. 팀 프로젝트가 `ADR-20261021-007`로 같은 모델을 쓰고 있다. 그 push gate의 비밀값 **패턴**은 프로젝트와 무관해서 가져온다. 제외 경로와 테스트 경로 규칙은 프로젝트에 맞춰져 있어 가져오지 않는다 [확인 `tools/check_push_gate.sh` `secret_findings`]. 검증만으로는 비밀값 유출, 엉뚱한 remote, 범위 이탈을 막지 못한다 |
-| D20 | queue와 inbox | F1에 둔다 [결정]. 항목 하나가 파일 하나다(`queue/<task-id>.json`, `inbox/<item-id>.json`). 파일마다 쓰는 쪽은 하나다: 작업 요청(`queue/<task-id>.json`)은 `bake add`가 한 번 쓰고, 작업 상태(`tasks/<task-id>/status.json`)는 `tick`만 쓰고, 작업 이벤트 기록(`tasks/<task-id>/events.jsonl`)에는 실행기, hook, `bake open`, `bake ask`, `bake retry`, `bake handoff`, `bake task new`·`end`, `bake spec new --task`(D45)가 한 줄씩 덧붙이기만 하고, inbox 항목은 만든 쪽이 새 파일로 한 번 쓰고, 답은 `bake answer`가 `answers/<item-id>.json`이라는 새 파일로 쓴다 [리뷰]. inbox 항목은 막는 것(gate 질문, push gate 경고, 실패해서 멈춘 작업, 대화형으로 넘길 작업)과 막지 않는 것(병합 대기 PR, 승격 제안, 팀 제안서)으로 나눈다. 막힌 작업은 그 작업만 멈추고 다른 작업은 계속 간다. 병합 대기 PR 항목에는 검증 결과, 리뷰 판정, diff 크기, push gate 결과를 함께 담는다 | 자동 push 뒤 병목은 PR 병합으로 옮겨 간다. 항목마다 파일을 따로 쓰면 동시에 도는 작업끼리 같은 파일을 고치지 않는다 |
+| D20 | queue와 inbox | F1에 둔다 [결정]. 항목 하나가 파일 하나다(`queue/<task-id>.json`, `inbox/<item-id>.json`). 파일마다 쓰는 쪽은 하나다: 작업 요청(`queue/<task-id>.json`)은 `bake add`가 한 번 쓰고, 작업 상태(`tasks/<task-id>/status.json`)는 `tick`만 쓰고, 작업 이벤트 기록(`tasks/<task-id>/events.jsonl`)에는 실행기, hook, `bake open`, `bake ask`, `bake retry`, `bake handoff`, `bake task new`·`end`, `bake spec new --task`(D45)가 한 줄씩 덧붙이기만 하고, inbox 항목은 만든 쪽이 새 파일로 한 번 쓰고, 답은 `bake answer`가 `answers/<item-id>.json`이라는 새 파일로 쓴다 [리뷰]. inbox 항목은 막는 것(gate 질문, push gate 경고, 실패해서 멈춘 작업, 대화형으로 넘길 작업)과 막지 않는 것(병합 대기 PR, 승격 제안, 팀 제안서, 섞인 흐름 경고 `mixed-flow`(D69))으로 나눈다. 막힌 작업은 그 작업만 멈추고 다른 작업은 계속 간다. 병합 대기 PR 항목에는 검증 결과, 리뷰 판정, diff 크기, push gate 결과를 함께 담는다 | 자동 push 뒤 병목은 PR 병합으로 옮겨 간다. 항목마다 파일을 따로 쓰면 동시에 도는 작업끼리 같은 파일을 고치지 않는다 |
 | D21 | F0에서 그릴 화면 | Desktop(`Svg`)을 먼저 그리고, 터미널(`Box`/`Text`)은 F1에 더한다 [결정] | 평소 Desktop에서 일한다. 두 화면은 같은 단계 정보를 쓰므로 터미널은 나중에 더하기 쉽다 |
 | D22 | `/bake` 스킬 범위 | F1에 직행 경로만, F2에 설계 먼저와 조사 먼저 경로를 만든다 [결정] | 첫 이정표는 ship 위에서 돈다. 직행만으로도 adapter가 없는 프로젝트에서 교정 기록과 pane이 동작하는지 확인된다 |
 | D23 | self-improvement 시점 | F3에서 회귀 사례·지표와 함께 붙인다 [결정] | 지표와 holdout 사례 없이 스스로 고치면 개선인지 확인할 수 없다 |
@@ -538,6 +543,14 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D62 | 동시 실행 상한 | implementer wave와 research 에이전트는 한 번에 셋까지 띄운다. research 질문이 셋보다 많으면 가까운 질문을 한 에이전트에 묶거나 다음 묶음으로 나눈다 [결정 2026-11-05: 사람(plan gate)] | Claude Code의 기본 동시 한도는 20이지만 [외부: sub-agents 문서], 에이전트마다 토큰을 쓰고 결과가 메인 맥락에 들어온다. 문서는 3–5개로 시작하라고 권한다 [외부: agent-teams 문서 "Choose an appropriate team size"]. 이 상한은 스킬에만 있었고 research에는 없었다 |
 | D63 | 이어 쓸 수 없는 subagent 대체 | 승인된 분해안은 `/bake`가 brief 옆 `$BAKE_HOME/<project>/specs/<spec-id>/breakdown.md`에 쓴다(쓰는 쪽은 스킬 하나, D20. 무인 실행은 `<spec_status>/<spec-id>/breakdown.md`). 그다음 같은 tasker에 SendMessage로 보낸다. 그 tasker를 이어 쓸 수 없으면(다른 세션으로 넘김, 멈춘 에이전트) 새 `bake-tasker`를 spec 경로와 breakdown 경로로 dispatch하고, tasker는 그 분해안 그대로 task 파일을 쓴다. 재리뷰도 같은 reviewer를 이어 쓸 수 없으면 새 `bake-reviewer`를 HEAD에 dispatch한다. 넘겨받은 세션은 breakdown.md가 있고 `tasks/`가 비어 있으면 design-first step 4의 task 파일 쓰기부터 이어 간다 [결정 2026-11-05: 사람(plan gate)] | subagent resume은 같은 세션을 이어 열 때만 된다 [외부: sub-agents 문서 "Session persistence"]. D46은 specifier만 다뤘다. 분해안이 대화에만 있으면 넘겨받은 세션이 slice gate를 다시 물어야 한다 |
 | D64 | reviewer의 Bash | `bake-reviewer`는 `git diff`와 수용 근거 명령(D49)을 돌려야 해서 Bash를 둔다. 그래서 파일을 고치지 않는다는 규칙은 프롬프트로만 지켜진다. 남는 위험으로 §9에 적는다 [결정 2026-11-05: 사람(plan gate)] | Claude Code가 수정을 실제로 막는 것은 `tools`를 Read, Grep, Glob으로 좁힐 때다 [외부: best-practices "Know what subagents cost"]. Bash를 빼면 수용 근거 명령을 돌릴 수 없다 |
+| D65 | `/bake`의 위임 시점 | adapter에 `skill`이 있는 저장소에서 `/bake`는 읽기 전용 `bake doctor` 한 번을 부른 뒤, 첫 호출로 `Skill(<skill>)`을 부른다. 그 앞에 다른 도구 호출은 없다. 스킬 본문에 doctor 결과를 셸 치환으로 미리 넣는 방법은 쓰지 않는다 [결정 2026-11-10: 사람(spec gate 질문1)] | `bake doctor`는 어떤 `stage_map` 규칙에도 맞지 않아 단계와 작업에 영향이 없다. 셸 치환은 이 Claude Code 버전에서 확인하지 못했고, 틀리면 위임이 조용히 빠진다. 근거: `docs/specs/2026-11-09-skill-delegation/spec.md` |
+| D66 | doctor의 위임 지시 | adapter `skill`이 있고 `bake`가 아니면 `bake doctor`의 마지막 줄은 `→ 이 저장소는 /<skill> 흐름으로 진행한다. bake 절차를 쓰지 않는다.`다. `<skill>`은 adapter 값이다. `no adapter: /bake` 문구와 다른 줄은 그대로다 [결정 2026-11-10: 사람(spec gate)] | `skill` 줄이 다른 정보와 같은 무게로 보여 에이전트가 놓쳤다. core에 팀 스킬 이름을 쓰지 않는다(D14) |
+| D67 | 위임 흐름의 작업 | 위임 흐름의 bake 작업은 D57 자동 작업 하나다. `/bake`는 `bake task new`를 부르지 않고, intake에서 따로 작업을 만들지 않는다 [결정 2026-11-10: 사람(spec gate 질문2)] | 위임 뒤 에이전트는 bake 명령을 부르지 않는다. 질문이나 조사만 하고 끝난 실행에 작업이 남지 않는 것은 D57이 정한 동작이다 |
+| D68 | 프로젝트 산출물 연결 | adapter 선택 필드 `artifacts.spec`, `artifacts.tasks`(§4.9)에 맞는 파일을 이 세션이 잡은 열린 작업의 세션(서브에이전트 포함)이 쓰면, `stage.detect`가 작업 기록에 `artifact` 줄(`kind: spec`이면 그 경로, `kind: tasks`면 그 폴더)을 덧붙인다. 같은 종류의 마지막 줄과 경로가 같으면 덧붙이지 않는다. `foldRecord`는 마지막 줄로 `specPath`, `tasksDir`를 채우고 `bake task list`가 다음 줄에 `spec: <경로>  tasks: <폴더>`를 보인다. bake 자체 spec 폴더와 `spec` 줄은 만들지 않는다 [결정 2026-11-10: 사람(spec gate 질문3)] | 프로젝트 스킬은 `bake spec new`를 부르지 않아 hook이 spec 위치를 모른다. 팀 스킬을 고치지 않고(D2) 프로젝트별 값은 adapter에만 둔다(D14). 정규식은 `stage_map`과 같은 문법이다 |
+| D69 | 섞인 흐름 감지 | tasker·implementer 호출은 이름이 아니라 `stage_map` 결과로 센다: 메인 세션의 `Agent` 호출이 slice로 옮기면 slice 호출, implement로 옮기면 implement 호출이다. `effectiveAdapter`는 `skill` adapter에도 `BAKE_STAGE_MAP`의 `Agent` 규칙 네 개(`bake-specifier`, `bake-tasker`, `bake-implementer`, `bake-reviewer`)만 adapter 규칙 뒤에 덧붙인다. `bake stage` 규칙은 덧붙이지 않는다. 판정은 순수 모듈 `lib/mixedflow.ts`가 하고, 상태 `flow`는 상태 파일에 두며 reset에서 지운다. (a) 잡은 열린 작업이 있고 slice 호출 없이 implement 호출이 두 번째가 될 때, (b) spec 수정(D70) 뒤 slice 호출 없이 implement 호출이 올 때, inbox에 non-blocking `mixed-flow` 항목을 같은 실행의 같은 종류마다 한 건 쓴다. 무인 실행에서는 감지하지 않는다 [결정 2026-11-10: 사람(spec gate 질문4)] | core는 팀 스킬의 agent 이름을 모른다(D14). 단계로 세면 프로젝트의 agent 이름이 바뀌어도 코드가 그대로다. bake `Agent` 규칙이 없으면 프로젝트 세션의 `bake-implementer` 호출을 볼 수 없다. `bake stage` 규칙까지 넣으면 이중 기록이 되살아난다 |
+| D70 | 승인된 spec 수정의 판정 | "승인된 spec 수정"은 단계가 slice 이후일 때 `artifacts.spec`에 맞는 경로나 작업 `spec` 줄의 bake spec(`<specs>/<spec-id>/spec.md`)을 메인 세션이 수정한 것으로 본다. 승인 표시(`status.jsonl`)는 읽지 않는다 [결정 2026-11-10: 사람(spec gate 질문5)] | 프로젝트 스킬의 spec에는 승인 기록이 없다. 한 규칙으로 두면 테스트와 설명이 하나다. 대가는 단계 추정이 틀릴 때의 오탐이다(§9) |
+| D71 | 정리 필요 표시 | `needsCleanup`(`lib/taskrecord.ts`)은 열려 있고, `pushed`·`pr` 기록이 없고, 마지막 줄이 12시간보다 오래된 작업에 참이다. 단계는 보지 않는다. `bake task list`가 그 작업에 `정리 필요: bake task end <id> abandoned`를 보인다. `isOpen`은 바꾸지 않는다. 새 hook 이벤트(SessionEnd)는 등록하지 않는다 [결정 2026-11-10: 사람(spec gate 질문6, 질문7)] | 요구 문장("implement 이전")과 사례("implement에서 멈춤")가 달라 단계로 가르면 한쪽을 놓친다. hook은 세션이 끝났는지 모르고 Stop은 매 턴 온다 |
+| D72 | 위임 실패 | 위임 `Skill` 호출이 실패하면 `/bake`는 이유를 보고하고 멈춘다. bake 절차로 이어 가지 않는다 [결정 2026-11-10: 사람(spec gate 질문8)] | 조용히 bake 절차로 넘어간 것이 두 절차가 섞인 사례를 만들었다 |
 
 D17은 D6에 합쳤다.
 
@@ -567,7 +580,7 @@ bake의 hook은 Claude Code 이벤트 이름으로 부르지 않는다. `<area>.
 | hook 이름 | 하는 일 | Claude Code 이벤트 | 단계 |
 |---|---|---|---|
 | `run.record` | 끝난 서브에이전트 실행 기록을 `runs.jsonl`에 씀 | `SubagentStop` | F0 |
-| `stage.detect` | 도구 호출로 현재 단계를 판별해 상태 파일에 씀. 세션이 작업에 묶였으면 작업 이벤트 기록에 `stage` 줄을 덧붙임. `bake task` 출력으로 묶고 풂(D45). `AskUserQuestion`이 끝나면 대기 표시를 지움. 실패한 호출(`PostToolUseFailure`, 예: exit 2로 멈춘 `bake handoff`)의 출력도 읽음(D52) | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | F0 |
+| `stage.detect` | 도구 호출로 현재 단계를 판별해 상태 파일에 씀. 세션이 작업에 묶였으면 작업 이벤트 기록에 `stage` 줄을 덧붙임. `bake task` 출력으로 묶고 풂(D45). `AskUserQuestion`이 끝나면 대기 표시를 지움. 실패한 호출(`PostToolUseFailure`, 예: exit 2로 멈춘 `bake handoff`)의 출력도 읽음(D52). adapter `artifacts`에 맞는 파일 쓰기를 작업 기록의 `artifact` 줄로 남김(D68). 프로젝트 스킬 adapter에는 bake `Agent` 규칙 네 개를 덧붙여 판별하고(D69), 섞인 흐름이면 `mixed-flow` inbox 항목을 씀(D69, D70) | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | F0 |
 | `stage.prompt` | 사용자가 입력한 슬래시 명령(`/ship`, `/bake`)으로 intake 진입을 기록함 | `UserPromptSubmit` | F0 |
 | `review.record` | `bake-reviewer`가 끝나면 HEAD sha와 판정을 `reviews/<sha>`에 씀(D40). 판정이 아니면 `reviews/log.jsonl`에 남기고 3회째에 막는 항목을 만듦(§8). bake 데이터 디렉터리에 쓰는 도구 호출을 막음 | `SubagentStop`, `PreToolUse(SubagentHandback, Bash, Edit, Write)` | F1 |
 | `headless.guard` | 무인 세션에서 `AskUserQuestion`과 허용 목록 밖의 도구를 막고, inbox 항목을 쓰고, `asked`나 `needs_interactive` 이벤트를 덧붙인 뒤 세션을 멈춤. 그 뒤로 그 세션의 도구 호출을 모두 막음. `bake ask`·`bake handoff`는 sandbox 밖에서 직접 실행함(D41). 오류가 나면 막음 | `PreToolUse` | F1 |
@@ -658,6 +671,10 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 | spec 작성 중에 세션이 끝남 | 끝난 절과 뼈대의 미완 절이 spec.md에 남는다. 새 세션은 `bake task bind`의 `spec:` 줄로 spec 폴더를 찾고, brief와 spec.md로 첫 미완 절부터 이어 쓰기 dispatch를 한다. brief가 없으면 사람에게 다시 묻는다. 미완 절이 없으면 spec-review로 간다(D46) |
 | `bake gates accept interview` | D29 하한 오류로 거부하고 adapter와 `gates-enabled.json`을 쓰지 않는다. adapter `gates.auto_approve`에 이미 interview가 있어도 `gates check interview`는 `ask`이고, `gates revert interview`로 지울 수 있다(D47) |
 | 무인 실행에서 질문이나 허용 목록 밖의 도구가 필요함 | `headless.guard`가 막고 inbox 항목을 쓰고 세션을 멈춘다(D26, D31) |
+| 프로젝트 스킬 저장소에서 `/bake`의 위임 `Skill` 호출이 실패함 | 이유를 보고하고 멈춘다. bake 절차로 이어 가지 않는다(D72) |
+| 위임 지시를 무시하고 bake 절차와 프로젝트 절차가 섞임 | 막지 않는다. 조건에 맞으면 `mixed-flow` inbox 항목(막지 않음)을 같은 실행의 같은 종류마다 한 건 쓴다(D69, D70) |
+| adapter `artifacts`가 없거나 정규식이 잘못됨, 경로가 저장소 밖 | `artifact` 줄을 쓰지 않는다. hook은 작업을 막지 않는다(D68) |
+| 열린 작업이 push·PR 없이 12시간 넘게 변화 없음 | `bake task list`가 `정리 필요: bake task end <id> abandoned`를 보인다. 자동으로 닫지 않는다(D71) |
 
 ### 8.1 Task status (작업 상태 계산)
 
@@ -695,6 +712,12 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 30초까지 기다리며 잡는다. 그래서 둘이 같은 순간에 잠금을 건드려도 `run-task`가 실패하지 않는다. [리뷰]
 
 ## 9. What could be wrong (틀릴 수 있는 점)
+
+- 위임(D65)은 SKILL.md 문장과 doctor 줄로 유도할 뿐 강제하지 않는다. 실제 `claude`가 따르는지는 scratch 저장소에서 확인해 acceptance에
+  남긴다. `Skill` 입력에 요청 문장이 `args`로 들어가는지(D57의 가정)도 그때 본다.
+- 섞임 판정(D69, D70)은 추정 단계에 기댄다. 단계가 `?`이면 (b)가 잘못 울리거나 놓칠 수 있다. 프로젝트 adapter가 tasker를 slice가 아닌
+  단계로 옮기면 (a)가 오탐한다.
+- `needsCleanup`의 12시간(D71)은 감으로 정한 값이다. 오래 걸리는 작업이 정리 필요로 보일 수 있다.
 
 - `run.record`가 받는 `SubagentStop` 입력에는 토큰 사용량이 없다 [외부: hooks 문서]. 토큰 수는
   `claude -p --output-format json`의 결과 줄에 있다: `usage`(`input_tokens`, `output_tokens`, `cache_read_input_tokens`,
