@@ -163,6 +163,68 @@ test('task list: open tasks with stage, holder and last time; ended tasks are le
   assert.equal(lines[0], `${a}  implement  abcdef12  ${when}  alpha`)
 })
 
+test('task list: linked artifact paths go on an indented line after the first line (A-7, D68)', () => {
+  const w = world()
+  const a = idOf(w.bake('task', 'new', 'alpha').stdout)
+  const b = idOf(w.bake('task', 'new', 'beta').stdout)
+  const c = idOf(w.bake('task', 'new', 'gamma').stdout)
+  const add = (id: string, e: object) => fs.appendFileSync(path.join(w.tasks, id, 'events.jsonl'), JSON.stringify({ at: Date.now(), ...e }) + '\n')
+  add(a, { type: 'artifact', kind: 'spec', path: 'docs/specs/x/spec.md' })
+  add(a, { type: 'artifact', kind: 'tasks', path: 'docs/specs/x/tasks' })
+  add(b, { type: 'artifact', kind: 'spec', path: 'docs/specs/y/spec.md' })
+  const r = w.bake('task', 'list')
+  assert.equal(r.status, 0, r.stderr)
+  const lines = r.stdout.trimEnd().split('\n')
+  const at = (id: string) => lines.findIndex((l) => l.startsWith(`${id}  `))
+  // First line format unchanged.
+  assert.match(lines[at(a)], new RegExp(`^${a}  -  -  \\S+  alpha$`))
+  assert.equal(lines[at(a) + 1], '  spec: docs/specs/x/spec.md  tasks: docs/specs/x/tasks')
+  assert.equal(lines[at(b) + 1], '  spec: docs/specs/y/spec.md')
+  // No paths, no extra line: three first lines plus two path lines.
+  assert.ok(at(c) >= 0)
+  assert.equal(lines.length, 5)
+})
+
+test('task list: a left-behind task shows the cleanup line, implement and triage alike (A-12, D71)', () => {
+  const w = world()
+  const old = Date.now() - 13 * 60 * 60_000
+  // Tasks whose lines are 13 hours old, written as the hook and commands would.
+  const write = (title: string, stage: string, extra: object[] = []) => {
+    const id = `20260101-${title}-0000`
+    fs.mkdirSync(path.join(w.tasks, id), { recursive: true })
+    const evs: object[] = [
+      { type: 'created', at: old, mode: 'interactive', title, project: 'tool' },
+      { type: 'stage', at: old, session_id: 's1', stage, route: 'direct', done: [], waiting: false, uncertain: false, actor: null },
+      ...extra,
+    ]
+    fs.writeFileSync(path.join(w.tasks, id, 'events.jsonl'), evs.map((e) => JSON.stringify(e) + '\n').join(''))
+    return id
+  }
+  const impl = write('impl', 'implement', [{ type: 'artifact', at: old, kind: 'spec', path: 'docs/specs/z/spec.md' }])
+  const tri = write('tri', 'triage')
+  const pushed = write('pushed', 'implement', [{ type: 'pushed', at: old, branch: 'feat/x' }])
+  const fresh = idOf(w.bake('task', 'new', 'fresh').stdout)
+  const r = w.bake('task', 'list')
+  assert.equal(r.status, 0, r.stderr)
+  const out = r.stdout.trimEnd().split('\n')
+  const at = (id: string) => out.findIndex((l) => l.startsWith(`${id}  `))
+  // implement: first line, path line, then cleanup line.
+  assert.match(out[at(impl)], new RegExp(`^${impl}  implement  -  \\S+  impl$`))
+  assert.equal(out[at(impl) + 1], '  spec: docs/specs/z/spec.md')
+  assert.equal(out[at(impl) + 2], `  정리 필요: bake task end ${impl} abandoned`)
+  // triage: cleanup line right after the first line.
+  assert.equal(out[at(tri) + 1], `  정리 필요: bake task end ${tri} abandoned`)
+  // Pushed and fresh tasks are not flagged.
+  assert.ok(!r.stdout.includes(`bake task end ${pushed} abandoned`))
+  assert.ok(!r.stdout.includes(`bake task end ${fresh} abandoned`))
+  assert.equal(out.length, 7)
+})
+
+test('task list: hooks/hooks.json is unchanged by D71 (no new hook event)', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
+  assert.equal(Object.keys(hooks.hooks).includes('SessionEnd'), false)
+})
+
 test('spec new --task: appends a spec line to the task; unknown task fails before making a folder', () => {
   const w = world()
   const id = idOf(w.bake('task', 'new', 'five').stdout)

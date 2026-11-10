@@ -138,6 +138,24 @@ test('A95: a Skill call with no args takes the adapter skill name as the title',
   assert.equal(s.lines(id)[0].title, 'ship')
 })
 
+test('A-5: bake doctor changes no state and no task; a delegated Skill call then makes one task titled by its args', () => {
+  const s = sandbox()
+  const a = session(s, 'SA')
+  a.pre('Skill', { skill: 'ship', args: 'fix login\nmore detail' })
+  const stateFile = path.join(s.home, KEY, 'state', 'SA.json')
+  const before = fs.readFileSync(stateFile, 'utf8')
+  const doctor = 'skill: ship\n→ 이 저장소는 /ship 흐름으로 진행한다. bake 절차를 쓰지 않는다.\n'
+  assert.equal(a.bash('bake doctor', doctor).code, 0)
+  assert.equal(fs.readFileSync(stateFile, 'utf8'), before)
+  assert.deepEqual(s.ids(), [])
+  a.pre('Agent', { subagent_type: 'specifier', prompt: 'spec' })
+  assert.equal(s.state('SA').stage, 'spec')
+  const ids = s.ids()
+  assert.equal(ids.length, 1)
+  assert.equal(s.lines(ids[0])[0].title, 'fix login')
+  assert.equal(s.state('SA').task_id, ids[0])
+})
+
 test('A96: no task for the built-in /bake, an unattended run, a bound session, or an edit with no reset', () => {
   const builtin = sandbox(false)
   const b = session(builtin, 'SA')

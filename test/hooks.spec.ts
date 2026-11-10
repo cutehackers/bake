@@ -93,6 +93,37 @@ test('A4: unwritable BAKE_HOME or garbage input never blocks', () => {
   assert.equal(cmd.status, 0)
 })
 
+test('A-14: stage.detect exits 0 when the inbox or the state file cannot be written; hooks.json events unchanged', () => {
+  // Two implement calls with no slice call in a bound run give a mixed-flow warning (D69 (a)).
+  const run = (s: ReturnType<typeof sandbox>) => {
+    const env = { BAKE_HOME: s.home }
+    const base = { session_id: 'S1', cwd: s.repo }
+    const codes = [hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/ship 결제' }, env).code]
+    for (const agent of ['specifier', 'implementer', 'implementer']) {
+      const r = hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: agent } }, env)
+      codes.push(r.code)
+      assert.equal(r.out, '')
+    }
+    return codes
+  }
+  // The inbox folder is a file: the warning is lost, the state still records it.
+  const s = sandbox()
+  fs.mkdirSync(path.join(s.home, 'team-app'), { recursive: true })
+  fs.writeFileSync(path.join(s.home, 'team-app', 'inbox'), '')
+  assert.deepEqual(run(s), [0, 0, 0, 0])
+  const st = JSON.parse(fs.readFileSync(path.join(s.home, 'team-app', 'state', 'S1.json'), 'utf8'))
+  assert.equal(st.stage, 'implement')
+  assert.deepEqual(st.flow.warned, ['a'])
+  // The state folder is a file: nothing can be kept, every call still exits 0.
+  const t = sandbox()
+  fs.mkdirSync(path.join(t.home, 'team-app'), { recursive: true })
+  fs.writeFileSync(path.join(t.home, 'team-app', 'state'), '')
+  assert.deepEqual(run(t), [0, 0, 0, 0])
+  // No hook event was added (D71: no SessionEnd).
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
+  assert.deepEqual(Object.keys(cfg.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'Stop', 'SubagentStop', 'UserPromptSubmit'])
+})
+
 test('review.record: verdict from SubagentHandback on a clean tree; dirty tree records nothing; other writers denied', () => {
   const s = sandbox()
   const env = { BAKE_HOME: s.home }

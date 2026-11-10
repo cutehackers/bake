@@ -41,9 +41,25 @@ function sandbox() {
 
 type Box = ReturnType<typeof sandbox>
 
+// A project skill repo: the team-app fixture (skill "ship") as this repo's adapter, plus `extra` fields.
+const ARTIFACTS = { spec: '^docs/specs/[^/]+/spec\\.md$', tasks: '^docs/specs/[^/]+/tasks/[^/]+\\.md$' }
+function skillSandbox(extra: Record<string, unknown> = { artifacts: ARTIFACTS }) {
+  const s = sandbox()
+  const a = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/team-app.json'), 'utf8'))
+  fs.mkdirSync(path.join(s.home, 'adapters'), { recursive: true })
+  fs.writeFileSync(path.join(s.home, 'adapters', `${KEY}.json`), JSON.stringify({ ...a, project: KEY, match: { remote: 'github.com/me/my-tool' }, ...extra }))
+  const inbox = (): Record<string, unknown>[] => {
+    const dir = path.join(s.home, KEY, 'inbox')
+    return fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : []
+  }
+  const artifacts = (id = TASK) => s.lines(id).filter((l) => l.type === 'artifact').map((l) => [l.kind, l.path])
+  return { ...s, inbox, artifacts }
+}
+
 function hook(name: string, input: Record<string, unknown>, env: Record<string, string | undefined>) {
   const e: Record<string, string | undefined> = { ...process.env, BAKE_NO_NOTIFY: '1', ...env }
   delete e.BAKE_TASK_ID
+  delete e.BAKE_ADAPTERS_DIR
   if (env.BAKE_TASK_ID) e.BAKE_TASK_ID = env.BAKE_TASK_ID
   const r = spawnSync('node', [path.join(ROOT, 'hooks', `${name}.ts`)], { input: JSON.stringify(input), encoding: 'utf8', env: e as NodeJS.ProcessEnv })
   return { code: r.status, out: r.stdout, err: r.stderr }
@@ -55,6 +71,8 @@ function session(s: Box, sid: string, env: Record<string, string> = {}) {
   return {
     prompt: (text: string) => hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: text }, e),
     pre: (tool: string, input: Record<string, unknown>) => hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input }, e),
+    // A call made inside a subagent of this session.
+    sub: (tool: string, input: Record<string, unknown>) => hook('stage-detect', { ...base, agent_id: 'agent-1', hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input }, e),
     // A Bash call with both hook events; the result is what the command printed.
     bash: (command: string, stdout = '') => {
       hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }, e)
@@ -250,4 +268,173 @@ test('D52 R6: a stopped bake handoff exits 2 and arrives as PostToolUseFailure; 
   assert.equal(st.stage, 'handoff')
   assert.equal(st.waiting, true)
   assert.equal(st.blocked, 'not pushing bake/x: no verification ran for this commit')
+})
+
+test('A-6: a write to an artifacts path adds one artifact line to the held task; the same path adds none', () => {
+  const s = skillSandbox()
+  const a = session(s, 'SA')
+  a.prompt('/ship add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  const spec = path.join(s.repo, 'docs/specs/flag/spec.md')
+  a.pre('Write', { file_path: spec, content: 'x' })
+  a.pre('Edit', { file_path: spec, old_string: 'x', new_string: 'y' })
+  assert.deepEqual(s.artifacts(), [['spec', 'docs/specs/flag/spec.md']])
+  // A subagent (the tasker) writes the task files: linked to the same task, one line for the folder.
+  a.sub('Write', { file_path: path.join(s.repo, 'docs/specs/flag/tasks/1-a.md') })
+  a.sub('Write', { file_path: path.join(s.repo, 'docs/specs/flag/tasks/2-b.md') })
+  // A path relative to the session's folder is read from the repo root.
+  a.pre('MultiEdit', { file_path: 'docs/specs/other/spec.md', edits: [] })
+  // Other files and a path outside the repo add nothing.
+  a.pre('Write', { file_path: path.join(s.repo, 'src/x.ts') })
+  a.pre('Write', { file_path: path.join(path.dirname(s.repo), 'docs/specs/flag/spec.md') })
+  assert.deepEqual(s.artifacts(), [
+    ['spec', 'docs/specs/flag/spec.md'],
+    ['tasks', 'docs/specs/flag/tasks'],
+    ['spec', 'docs/specs/other/spec.md'],
+  ])
+  // No bake spec folder is made.
+  assert.ok(!fs.existsSync(path.join(s.home, KEY, 'specs')))
+})
+
+test('A-6: no artifact line without a task, without artifacts, or for a task this session does not hold', () => {
+  // No task: a session with no run never gets one.
+  const s = skillSandbox()
+  const a = session(s, 'SA')
+  assert.equal(a.pre('Write', { file_path: path.join(s.repo, 'docs/specs/flag/spec.md') }).code, 0)
+  assert.ok(!fs.existsSync(path.join(s.home, KEY, 'tasks')))
+
+  // An adapter with no artifacts field.
+  const n = skillSandbox({})
+  const b = session(n, 'SB')
+  b.prompt('/ship add a flag')
+  n.created()
+  b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  b.pre('Write', { file_path: path.join(n.repo, 'docs/specs/flag/spec.md') })
+  assert.deepEqual(n.artifacts(), [])
+
+  // Another session took the task over: the first session's writes are not linked.
+  const t = skillSandbox()
+  const c = session(t, 'SC')
+  const d = session(t, 'SD')
+  c.prompt('/ship add a flag')
+  t.created()
+  c.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  d.bash(`bake task bind ${TASK}`, `task: ${TASK}\n`)
+  c.pre('Write', { file_path: path.join(t.repo, 'docs/specs/flag/spec.md') })
+  assert.deepEqual(t.artifacts(), [])
+})
+
+test('D69: flow is kept in the state file, cleared by a reset, and a bind past slice starts at slice 1', () => {
+  const s = skillSandbox()
+  const a = session(s, 'SA')
+  a.prompt('/ship add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  a.pre('Agent', { subagent_type: 'implementer' })
+  assert.deepEqual(s.state('SA').flow, { slice: 0, implement: 1, spec_edited: false, warned: [] })
+  a.prompt('/ship something else')
+  assert.deepEqual(s.state('SA').flow, { slice: 0, implement: 0, spec_edited: false, warned: [] })
+
+  const T2 = '20261023-second-cd34'
+  s.created(T2)
+  a.bash('bake task new second', `task: ${T2}\n`)
+  a.pre('Agent', { subagent_type: 'tasker' })
+  assert.equal(s.state('SA').stage, 'slice')
+  const b = session(s, 'SB')
+  b.bash(`bake task bind ${T2}`, `task: ${T2}\n`)
+  assert.deepEqual(s.state('SB').flow, { slice: 1, implement: 0, spec_edited: false, warned: [] })
+  b.pre('Agent', { subagent_type: 'implementer' })
+  b.pre('Agent', { subagent_type: 'implementer' })
+  assert.equal(s.inbox().length, 0)
+})
+
+test('A-8: bake task new, a spec edit past slice, then an implement call -> one non-blocking mixed-flow item', () => {
+  const s = skillSandbox()
+  const a = session(s, 'SA')
+  a.prompt('/ship add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  a.pre('Agent', { subagent_type: 'tasker' })
+  a.pre('Edit', { file_path: path.join(s.repo, 'docs/specs/flag/spec.md') })
+  assert.equal(s.inbox().length, 0)
+  a.pre('Agent', { subagent_type: 'bake-implementer' })
+  const items = s.inbox()
+  assert.equal(items.length, 1)
+  assert.equal(items[0].kind, 'mixed-flow')
+  assert.equal(items[0].blocking, false)
+  assert.equal(items[0].task_id, TASK)
+  assert.match(String(items[0].body), /ship/)
+  a.pre('Agent', { subagent_type: 'bake-implementer' })
+  assert.equal(s.inbox().length, 1)
+
+  // The bake spec of the task's spec line counts too, with no artifacts field.
+  const n = skillSandbox({})
+  const b = session(n, 'SB')
+  b.prompt('/ship add a flag')
+  n.created()
+  b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  fs.appendFileSync(n.events(), JSON.stringify({ type: 'spec', at: Date.now(), spec_id: 'flag' }) + '\n')
+  b.pre('Agent', { subagent_type: 'tasker' })
+  b.pre('Write', { file_path: path.join(n.home, KEY, 'specs', 'flag', 'spec.md') })
+  b.pre('Agent', { subagent_type: 'bake-implementer' })
+  assert.deepEqual(n.inbox().map((i) => i.kind), ['mixed-flow'])
+
+  // A subagent's spec edit is linked but not counted.
+  const m = skillSandbox()
+  const c = session(m, 'SC')
+  c.prompt('/ship add a flag')
+  m.created()
+  c.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  c.pre('Agent', { subagent_type: 'tasker' })
+  c.sub('Edit', { file_path: path.join(m.repo, 'docs/specs/flag/spec.md') })
+  c.pre('Agent', { subagent_type: 'bake-implementer' })
+  assert.deepEqual(m.artifacts(), [['spec', 'docs/specs/flag/spec.md']])
+  assert.equal(m.inbox().length, 0)
+})
+
+test('A-9: two implement calls with no slice call -> one item; a slice call between, or no task -> none', () => {
+  const s = skillSandbox()
+  const a = session(s, 'SA')
+  a.prompt('/ship add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  a.pre('Agent', { subagent_type: 'bake-implementer' })
+  assert.equal(s.inbox().length, 0)
+  a.pre('Agent', { subagent_type: 'implementer' })
+  assert.deepEqual(s.inbox().map((i) => [i.kind, i.blocking]), [['mixed-flow', false]])
+  a.pre('Agent', { subagent_type: 'implementer' })
+  assert.equal(s.inbox().length, 1)
+
+  const t = skillSandbox()
+  const b = session(t, 'SB')
+  b.prompt('/ship add a flag')
+  t.created()
+  b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  b.pre('Agent', { subagent_type: 'implementer' })
+  b.pre('Agent', { subagent_type: 'tasker' })
+  b.pre('Agent', { subagent_type: 'implementer' })
+  assert.equal(t.inbox().length, 0)
+
+  // No run, so no task: (a) does not apply.
+  const u = skillSandbox()
+  const c = session(u, 'SC')
+  c.pre('Agent', { subagent_type: 'implementer' })
+  c.pre('Agent', { subagent_type: 'implementer' })
+  assert.equal(u.state('SC').task_id ?? null, null)
+  assert.equal(u.inbox().length, 0)
+})
+
+test('A-11: an unattended session (BAKE_TASK_ID) writes no artifact line and no warning', () => {
+  const s = skillSandbox()
+  s.created()
+  const u = session(s, 'SU', { BAKE_TASK_ID: TASK })
+  u.prompt('/ship add a flag')
+  u.pre('Agent', { subagent_type: 'tasker' })
+  u.pre('Write', { file_path: path.join(s.repo, 'docs/specs/flag/spec.md') })
+  u.pre('Agent', { subagent_type: 'bake-implementer' })
+  u.pre('Agent', { subagent_type: 'bake-implementer' })
+  assert.deepEqual(s.artifacts(), [])
+  assert.equal(s.inbox().length, 0)
+  assert.ok(s.lines().some((l) => l.type === 'stage' && l.stage === 'implement'))
 })
