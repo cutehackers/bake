@@ -1,5 +1,6 @@
 // stage.detect (PreToolUse, PostToolUse, PostToolUseFailure): tool event -> stage, written to state/<session-id>.json.
-// The end of an AskUserQuestion clears the waiting mark.
+// The end of an AskUserQuestion clears the waiting mark. A write to an adapter `artifacts` path adds an
+// `artifact` line to the session's task (D68); a mixed flow adds a non-blocking `mixed-flow` inbox item (D69, D70).
 
 import { runHook, toEvent } from '../lib/node/hookio.ts'
 import { resolveProject } from '../lib/node/project.ts'

@@ -11,8 +11,12 @@ import { foldRecord, seedState } from '../taskrecord.ts'
 import type { TaskView } from '../taskrecord.ts'
 import { gateRecords } from '../gates.ts'
 import { maskSecrets } from '../mask.ts'
+import { artifactMatches } from '../adapter.ts'
+import { afterSlice, emptyFlow, stepFlow } from '../mixedflow.ts'
+import type { Flow, FlowWarning } from '../mixedflow.ts'
 import { currentBranch } from './git.ts'
 import { appendJsonl, readJson, writeJsonAtomic } from './fsx.ts'
+import { createItem } from './inbox.ts'
 import type { Project } from './project.ts'
 import { rememberProject } from './project.ts'
 import { appendEvent, eventsFile, newTaskId, readRecord } from './tasks.ts'
@@ -22,6 +26,79 @@ export interface StateFile extends StageState {
   skill?: string
   // D57: the title of a project skill run that has no task yet; the task is made on its first work stage.
   pending_task?: string | null
+  // D69: mixed-flow counts of this run (project skill sessions only).
+  flow?: Flow
+}
+
+const EDIT_TOOL = /^(?:Edit|Write|MultiEdit|NotebookEdit)$/
+
+// The file a pre-call edit names, or null.
+function editedFile(ev: BakeEvent): string | null {
+  if (ev.kind !== 'tool' || ev.phase !== 'pre' || !EDIT_TOOL.test(ev.tool)) return null
+  const f = ev.input.file_path ?? ev.input.notebook_path
+  return typeof f === 'string' && f ? f : null
+}
+
+// The real path of a file that may not exist yet: the nearest existing folder is resolved
+// (macOS /var is /private/var, and git prints the resolved repo root).
+function realPath(file: string): string {
+  let dir = file
+  const rest: string[] = []
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(dir), ...rest)
+    } catch {
+      const up = path.dirname(dir)
+      if (up === dir) return file
+      rest.unshift(path.basename(dir))
+      dir = up
+    }
+  }
+}
+
+// D68: the path relative to the repo root with slashes, or null outside the repo or with no root.
+function repoRelative(p: Project, abs: string): string | null {
+  if (!p.repoRoot) return null
+  const rel = path.relative(realPath(p.repoRoot), abs)
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null
+  return rel.split(path.sep).join('/')
+}
+
+// D68: an `artifact` line per kind the path matches, unless the last line of that kind has the same path.
+// Only for an open task this session holds; a subagent's write counts for the session.
+function linkArtifacts(p: Project, taskId: string, sessionId: string, rel: string, now: number): void {
+  const a = p.adapter.artifacts
+  if (!a) return
+  const events = readRecord(p.key, taskId)
+  if (!events) return
+  const view = foldRecord(taskId, events)
+  if (view.ended || view.holder !== sessionId) return
+  if (artifactMatches(a.spec, rel) && view.specPath !== rel) appendEvent(p.key, taskId, { type: 'artifact', at: now, kind: 'spec', path: rel })
+  const dir = path.posix.dirname(rel)
+  if (artifactMatches(a.tasks, rel) && view.tasksDir !== dir) appendEvent(p.key, taskId, { type: 'artifact', at: now, kind: 'tasks', path: dir })
+}
+
+const WARNING_TITLE: Record<FlowWarning, string> = {
+  a: 'slice 호출 없이 implement 호출이 두 번 있었다',
+  b: 'slice 이후 spec을 고친 뒤 slice 호출 없이 implement 호출이 있었다',
+}
+
+// D69: one non-blocking item per run and kind; writeOnce on the fixed id keeps it one. A failed write is dropped.
+function warnMixedFlow(p: Project, sessionId: string, enteredAt: number | null, taskId: string | null, kind: FlowWarning): void {
+  const tag = createHash('sha256').update(`${sessionId}:${enteredAt ?? 0}`).digest('hex').slice(0, 4)
+  const sid = sessionId.replace(/[^A-Za-z0-9-]/g, '-').slice(0, 8)
+  try {
+    createItem(p.key, {
+      id: `mixed-flow-${sid}-${tag}-${kind}`,
+      kind: 'mixed-flow',
+      task_id: taskId,
+      title: WARNING_TITLE[kind],
+      body: `이 저장소의 흐름은 ${p.adapter.skill}, 설계 변경은 tasker부터`,
+      created_by: 'stage.detect',
+    })
+  } catch {
+    // The warning is lost; the hook never blocks (§8).
+  }
 }
 
 export function stateFile(p: Project, sessionId: string): string {
@@ -153,9 +230,45 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
     }
   }
 
+  // D68: a write to a project artifact path, linked to the task once its record lines are written.
+  const edited = envTask ? null : editedFile(ev)
+  const abs = edited ? realPath(path.resolve(p.cwd, edited)) : null
+  const rel = abs ? repoRelative(p, abs) : null
+  const link = () => {
+    if (rel && taskId) linkArtifacts(p, taskId, sessionId, rel, now)
+  }
+
+  // D69, D70: mixed-flow counts. Only where a project skill flow can mix with bake's, never unattended.
+  const flowOn = projectSkill && p.adapter.skill !== 'bake'
+  const prevFlow = cur.flow ?? emptyFlow()
+  let flow = prevFlow
+  let warning: FlowWarning | null = null
+  if (flowOn) {
+    if (r.rule?.reset) flow = emptyFlow()
+    // A session that takes over a task past slice already had its slice call.
+    if (bindTo) flow = { ...emptyFlow(), slice: afterSlice(bindTo.view.state?.stage ?? null) ? 1 : 0 }
+    const moved = ev.kind === 'tool' && ev.tool === 'Agent' && ev.phase === 'pre' && r.rule?.stage ? r.rule.stage : null
+    let view: TaskView | null = null
+    if (taskId && (moved || abs)) {
+      const events = readRecord(p.key, taskId)
+      view = events ? foldRecord(taskId, events) : null
+    }
+    // A task this event made gets its `bound` line below.
+    const held = Boolean(made) || Boolean(view && !view.ended && view.holder === sessionId)
+    const bakeSpec = view?.specId ? realPath(path.join(p.dirs.specs, view.specId, 'spec.md')) : null
+    const specEdit = Boolean(abs && ((rel && artifactMatches(p.adapter.artifacts?.spec, rel)) || (held && abs === bakeSpec)))
+    const step = stepFlow(flow, { moved, spec_edited: specEdit, stage: base.stage, has_task: held, subagent: isSubagentCall(ev) })
+    flow = step.flow
+    warning = step.warning
+  }
+  const flowChanged = JSON.stringify(flow) !== JSON.stringify(prevFlow)
+
   const stageChanged = r.changed || base !== cur
-  if (!stageChanged && taskId === before && !bindTo && !made && pending === (cur.pending_task ?? null)) return cur
-  const next: StateFile = { ...cur, ...r.state, task_id: taskId, skill: p.adapter.skill ?? 'bake', pending_task: pending }
+  if (!stageChanged && taskId === before && !bindTo && !made && pending === (cur.pending_task ?? null) && !flowChanged) {
+    link()
+    return cur
+  }
+  const next: StateFile = { ...cur, ...r.state, task_id: taskId, skill: p.adapter.skill ?? 'bake', pending_task: pending, ...(flowOn ? { flow } : {}) }
   if (bindTo || made) {
     const id = (bindTo?.id ?? made)!
     appendEvent(p.key, id, { type: 'bound', at: now, session_id: sessionId })
@@ -167,7 +280,9 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
       if (!view.ended && (view.holder === sessionId || !events.some((e) => e.type === 'bound'))) appendEvent(p.key, taskId, stageLine(sessionId, next, now))
     }
   }
+  link()
   writeJsonAtomic(stateFile(p, sessionId), next)
+  if (warning) warnMixedFlow(p, sessionId, next.entered_at, taskId, warning)
   if (stageChanged) {
     appendJsonl(p.dirs.stageLog, { at: now, session_id: sessionId, from: cur.stage, stage: next.stage, route: next.route, waiting: next.waiting, uncertain: next.uncertain, task_id: next.task_id ?? null })
   }

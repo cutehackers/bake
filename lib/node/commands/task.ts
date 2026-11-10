@@ -8,7 +8,7 @@ import { bakeHome, homeWritable, taskDir } from '../home.ts'
 import { resolveProject, rememberProject } from '../project.ts'
 import { appendEvent, newTaskId, readEvents, readRequest, taskIds } from '../tasks.ts'
 import { ensureDir } from '../fsx.ts'
-import { foldRecord, isOpen } from '../../taskrecord.ts'
+import { foldRecord, isOpen, needsCleanup } from '../../taskrecord.ts'
 import type { TaskView } from '../../taskrecord.ts'
 import { maskSecrets } from '../../mask.ts'
 import { CliError, flag, out } from '../cli.ts'
@@ -83,9 +83,11 @@ function end(a: Args): number {
 
 const time = (ms: number) => (ms > 0 ? new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z') : '-')
 
-// Open tasks of this project: id, stage, holding session (first 8 chars), last line time, title.
+// Open tasks of this project: id, stage, holding session (first 8 chars), last line time, title. Indented
+// lines follow: the linked project artifact paths (D68), then the cleanup hint for a left-behind task (D71).
 function list(): number {
   const p = resolveProject(process.cwd())
+  const now = Date.now()
   const rows: string[] = []
   for (const id of taskIds(p.key)) {
     if (!fs.existsSync(path.join(p.dirs.tasks, id))) continue
@@ -94,6 +96,9 @@ function list(): number {
     const stage = v.state?.stage ? v.state.stage + (v.state.uncertain ? '?' : '') : '-'
     const title = v.title ?? readRequest(p.key, id)?.title ?? ''
     rows.push(`${id}  ${stage}  ${v.holder ? v.holder.slice(0, 8) : '-'}  ${time(v.updatedAt)}  ${title}`)
+    const paths = [v.specPath ? `spec: ${v.specPath}` : '', v.tasksDir ? `tasks: ${v.tasksDir}` : ''].filter(Boolean)
+    if (paths.length) rows.push(`  ${paths.join('  ')}`)
+    if (needsCleanup(v, now)) rows.push(`  정리 필요: bake task end ${id} abandoned`)
   }
   out(rows.length ? rows.join('\n') : 'no open tasks')
   return 0
