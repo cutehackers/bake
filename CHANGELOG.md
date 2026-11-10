@@ -2,6 +2,13 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.0 (2026-11-10)
+
+- 바뀜: 프로젝트 스킬이 지정된 저장소(adapter에 `skill`이 있음)에서 `/bake`를 부르면 bake 절차를 진행하지 않고 그 프로젝트 스킬로 요청을 넘긴다. `bake doctor` 마지막 줄이 `→ 이 저장소는 /<skill> 흐름으로 진행한다.` 지시를 보인다. 위임 호출이 실패하면 보고하고 멈춘다.
+- 추가: adapter 선택 필드 `artifacts.spec`, `artifacts.tasks`. 프로젝트 스킬이 쓴 spec 파일과 작업 파일 폴더를 bake 작업에 연결하고, `bake task list`가 그 경로를 보인다.
+- 추가: 프로젝트 스킬 세션에서 bake 절차와 프로젝트 절차가 섞이면(tasker 없이 implementer 두 번, 승인 뒤 spec을 고치고 tasker 없이 구현) inbox에 막지 않는 `mixed-flow` 경고를 한 건 남긴다.
+- 추가: `bake task list`가 push·PR 없이 12시간 넘게 멈춘 열린 작업에 `정리 필요: bake task end <id> abandoned`를 보인다.
+
 ## 0.6.3 (2026-11-05)
 
 - 바뀜: `/bake`는 작업량에 맞춰 subagent를 쓴다. direct 경로와 작업이 하나뿐인 wave는 메인 세션이 직접 구현하고, 작업이 둘 이상인 wave만 implementer를 띄운다. implementer와 research 에이전트는 한 번에 셋까지 띄운다.
