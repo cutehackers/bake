@@ -8,13 +8,15 @@
 // events compares the record's mtime and reads it only when it changed. It never lists tasks/.
 // Factory floor view: while it is open, every 10 s it compares the mtimes of queue/, tasks/, inbox/,
 // state/, answers/ and each task's folder and events.jsonl across projects and redraws only when one
-// changed (D27).
+// changed (D27). Each task is drawn as a progress summary with its project's graph (adapter, else the built-in
+// one) and its spec title; spec.md is stat'd on each round and read only when its mtime moved, but its mtime is
+// not part of the redraw check (spec 2026-11-11-multi-spec-progress §4.4).
 // Desktop and VS Code draw an Svg; the terminal draws Box/Text lines (F1).
 
 import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
-import { copyNotice, paneModel, paneResources, renderFloorLines, renderFloorSvg, renderLines, renderSvg, resourceChip, specTitle } from '../lib/render.ts'
-import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, TermLine } from '../lib/render.ts'
+import { copyNotice, paneModel, paneResources, progressSummary, renderFloorLines, renderFloorSvg, renderLines, renderSvg, resourceChip, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
+import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
@@ -25,6 +27,10 @@ const PANE = 'bake'
 const FLOOR_MS = 10_000
 
 let adapter: Adapter | null = null
+// Every valid adapter read at start, so the floor draws each project with its own graph (§4.4).
+let adapters: Adapter[] = []
+// The floor's spec titles by spec.md path: the mtime when read and the title then.
+const floorTitles = new Map<string, { mtime: number; title: string | null }>()
 let skillName = 'bake'
 let state: StageState = emptyState('unknown', 'unknown', 0)
 let view: 'session' | 'floor' = 'session'
@@ -57,6 +63,12 @@ let ownAfterEnd = false
 let specPath = ''
 let specMtime = -2
 let specText: string | null = null
+// D73: the pick list, read only when the person calls /bake-pane (null before that), and when it was read.
+let pickList: ProgressSummary[] | null = null
+let pickReadAt = 0
+// D73: the task picked from that list, drawn view only: its record's mtime when last read, what was read, and
+// whether its folder is gone. Picking writes nothing and never changes taskId.
+let picked: { id: string; mtime: number; view: TaskView | null; archived: boolean; spec: string | null } | null = null
 // What was last drawn, so a read record that draws the same does not redraw.
 let drawnSig = ''
 // Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
@@ -122,7 +134,7 @@ async function loadProject($: any): Promise<void> {
   // Adapters are the person's data in $BAKE_HOME/adapters, as lib/node/project.ts reads them (D43).
   const override = await envText(() => $.env.get('BAKE_ADAPTERS_DIR'))
   const dir = override ? (override.startsWith('/') ? override : cwd + '/' + override) : home + '/adapters'
-  const adapters: Adapter[] = []
+  adapters = []
   for (const name of await listNames($, dir, 'file')) {
     if (!name.endsWith('.json')) continue
     const a = await readJson($, dir + '/' + name)
@@ -217,6 +229,10 @@ function specsRoot(a: Adapter): string {
 
 // D53: the bound task's resources. An archived task's folder is gone, so it has none.
 function resources(): PaneResource[] {
+  if (picked) {
+    if (!picked.view || picked.archived || !adapter) return []
+    return paneResources(picked.view, { taskDir: home + '/' + state.project + '/tasks/' + picked.id, specs: specsRoot(adapter), specStatus: home + '/' + state.project + '/specs' })
+  }
   if (!task || !taskId || taskArchived || !adapter) return []
   const own = home + '/' + state.project + '/specs'
   return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, specs: specsRoot(adapter), specStatus: own })
@@ -251,6 +267,7 @@ async function refreshSpec($: any): Promise<void> {
 // What the pane draws: the task record while bound (or just archived), this session's own state otherwise.
 // After the task ended, a stage this session moved to since is drawn instead of the frozen record (D52).
 function drawn(): { state: StageState; ctx?: PaneTaskContext } {
+  if (picked) return drawnPicked(picked)
   if (!task || (!taskId && !taskArchived)) return { state }
   const ctx: PaneTaskContext = {
     id: task.id,
@@ -263,6 +280,23 @@ function drawn(): { state: StageState; ctx?: PaneTaskContext } {
   }
   if (task.ended && ownAfterEnd) return { state, ctx }
   return { state: task.state ? { ...task.state, project: state.project } : state, ctx }
+}
+
+// D73: a picked task is drawn from its own record: never mine, held by whoever holds it.
+function drawnPicked(p: NonNullable<typeof picked>): { state: StageState; ctx: PaneTaskContext } {
+  const v = p.view
+  const ctx: PaneTaskContext = {
+    id: p.id,
+    title: v?.title ?? null,
+    holder: v?.holder ?? null,
+    mine: false,
+    ended: v?.ended?.reason ?? null,
+    archived: p.archived,
+    spec: v?.specId ? (p.spec ?? v.specId) : null,
+    picked: true,
+  }
+  const st = v?.state ? { ...v.state, project: state.project } : emptyState(sessionId, state.project, 0)
+  return { state: st, ctx }
 }
 
 async function redraw($: any): Promise<void> {
@@ -294,6 +328,8 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
       ownStateMtime = -2
     }
     const bind = unattended ? undefined : taskBinding(ev)
+    // D73: binding the picked task makes it this session's own; one task is not drawn in two views.
+    if (bind !== undefined && picked && bind === picked.id) picked = null
     if (bind !== undefined) {
       point(bind)
       awaitTask = false
@@ -304,7 +340,93 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
   await awaitAutoTask($)
   await refreshTask($)
   await refreshSpec($)
+  await refreshPicked($)
   await redraw($)
+}
+
+// The spec title of a task in this project, read from this session's specs root; null when unknown.
+async function readSpecTitle($: any, specId: string | null): Promise<string | null> {
+  if (!specId || !adapter) return null
+  return safe(async () => specTitle(String(await $.fs.read(specsRoot(adapter!) + '/' + specId + '/spec.md'))), null)
+}
+
+// D73: on /bake-pane only, list this project's tasks/ once and summarize every other open task. A record that
+// cannot be read is left out; a missing tasks/ gives an empty list.
+async function loadPickList($: any): Promise<void> {
+  if (!adapter) return
+  const root = home + '/' + state.project + '/tasks'
+  const list: ProgressSummary[] = []
+  for (const id of await listNames($, root, 'dir')) {
+    if (id === taskId) continue
+    let text: string
+    try {
+      text = String(await $.fs.read(root + '/' + id + '/events.jsonl'))
+    } catch {
+      continue
+    }
+    const v = foldRecord(id, parseEvents(text).events)
+    if (!isOpen(v)) continue
+    list.push(progressSummary(adapter.graph, v, { project: state.project, skill: skillName, specTitle: await readSpecTitle($, v.specId), fallbackTitle: null }))
+  }
+  pickList = sortSummaries(list)
+  pickReadAt = Date.now()
+}
+
+// D73: the picked record is read when picked, then on this session's own events only when its mtime moved
+// (D16, no timer). A missing folder means archived: keep what was read and stop reading.
+async function refreshPicked($: any): Promise<void> {
+  if (!picked || picked.archived) return
+  const path = home + '/' + state.project + '/tasks/' + picked.id + '/events.jsonl'
+  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
+  if (m === picked.mtime) return
+  if (m < 0) {
+    const folder = await safe(() => $.fs.exists(home + '/' + state.project + '/tasks/' + picked!.id), true)
+    if (!folder) picked.archived = true
+    return
+  }
+  try {
+    const v = foldRecord(picked.id, parseEvents(String(await $.fs.read(path))).events)
+    picked.view = v
+    picked.mtime = m
+    picked.spec = await readSpecTitle($, v.specId)
+  } catch {
+    // read error: try again on the next event
+  }
+}
+
+async function pick($: any, id: string): Promise<void> {
+  picked = { id, mtime: -2, view: null, archived: false, spec: null }
+  await refreshPicked($)
+  await redraw($)
+}
+
+async function unpick($: any): Promise<void> {
+  picked = null
+  await redraw($)
+}
+
+function clock(ms: number): string {
+  const d = new Date(ms)
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+}
+
+// D73: below the own view after /bake-pane: the pick list as buttons, my turn first. Each button is the
+// summary's first line, with its second line dim beneath.
+function pickTree($: any, el: any, terminal: boolean): unknown[] {
+  if (pickList === null) return []
+  const head = el.Text({ children: [pickList.length ? `Other open tasks · read ${clock(pickReadAt)}` : 'No other open tasks'], bold: true })
+  const rows = pickList.map((s, i) => {
+    const [first, second] = summaryLines(s, { project: false })
+    const onPress = () => pick($, s.id)
+    const button = terminal ? el.Button({ key: `pick-${i}`, onPress, children: [first.text] }) : el.Button({ key: `pick-${i}`, plain: true, label: first.text, onPress })
+    return el.Box({ key: `pick-row-${i}`, flexDirection: 'column', children: [button, el.Text({ dimColor: true, children: ['  ' + second.text], wrap: 'truncate-end' })] })
+  })
+  return [el.Box({ key: 'pick-list', flexDirection: 'column', marginTop: terminal ? 0 : 'md', children: [head, ...rows] })]
+}
+
+function backButton($: any, el: any, terminal: boolean): unknown {
+  const onPress = () => unpick($)
+  return terminal ? el.Button({ key: 'pick-back', onPress, children: ['← This session'] }) : el.Button({ key: 'pick-back', plain: true, label: '← This session', onPress })
 }
 
 function toolInput(e: Record<string, unknown>): Record<string, unknown> {
@@ -316,12 +438,47 @@ function toolInput(e: Record<string, unknown>): Record<string, unknown> {
   return out
 }
 
+// A spec title for the floor: stat spec.md, read it only when its path is new or its mtime moved. A missing
+// or unreadable file gives null (the spec id is drawn) and is looked at again next round.
+async function floorSpecTitle($: any, path: string): Promise<string | null> {
+  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
+  if (m < 0) {
+    floorTitles.delete(path)
+    return null
+  }
+  const known = floorTitles.get(path)
+  if (known && known.mtime === m) return known.title
+  try {
+    const title = specTitle(String(await $.fs.read(path)))
+    floorTitles.set(path, { mtime: m, title })
+    return title
+  } catch {
+    return null
+  }
+}
+
 async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
   const tasks: FloorTask[] = []
   const items: FloorItem[] = []
   const sig: number[] = []
   for (const project of await listNames($, home, 'dir')) {
     const root = home + '/' + project
+    const own = effectiveAdapter(adapters.find((a) => a.project === project) ?? null, project)
+    const skill = own.skill ?? 'bake'
+    // Where this project's spec folders are: specs_dir from its main worktree (project.json `repo`, read once
+    // per round and only when needed), else $BAKE_HOME/<project>/specs. Unknown: null, so the spec id is drawn.
+    let specsDir: string | null | undefined
+    const specsOf = async (): Promise<string | null> => {
+      if (specsDir !== undefined) return specsDir
+      const dir = own.specs_dir
+      if (!dir) specsDir = root + '/specs'
+      else if (dir.startsWith('/')) specsDir = dir
+      else {
+        const repo = (await readJson($, root + '/project.json'))?.repo
+        specsDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') + '/' + dir.replace(/^\.\//, '') : null
+      }
+      return specsDir
+    }
     for (const d of ['queue', 'tasks', 'inbox', 'state', 'answers']) sig.push(await mtime($, root + '/' + d))
     const answered = new Set((await listNames($, root + '/answers', 'file')).map((n) => n.replace(/\.json$/, '')))
     const ids = new Set<string>((await listNames($, root + '/queue', 'file')).map((n) => n.replace(/\.json$/, '')))
@@ -341,15 +498,33 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       // file of the last session that started the task.
       let stage: string | null = view.state?.stage ?? null
       let waiting = view.state?.waiting ?? false
+      let drawnView = view
       if (!view.state) {
         let session: string | null = null
         for (const ev of events) if (ev.type === 'started' && typeof ev.session_id === 'string') session = ev.session_id
         const ss = session ? await readJson($, root + '/state/' + session + '.json') : null
         stage = ss?.stage ?? null
         waiting = ss?.waiting === true
+        if (session && typeof ss?.stage === 'string') {
+          drawnView = {
+            ...view,
+            state: {
+              ...emptyState(session, project, 0),
+              stage: ss.stage,
+              route: typeof ss.route === 'string' ? ss.route : null,
+              done: Array.isArray(ss.done) ? ss.done : [],
+              waiting,
+              uncertain: ss.uncertain === true,
+              blocked: typeof ss.blocked === 'string' && ss.blocked ? ss.blocked : null,
+            },
+          }
+        }
       }
       const status = st?.status ?? (view.mode === 'interactive' ? 'manual' : 'pending')
-      tasks.push({ id, project, title: req?.title ?? view.title ?? id, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting })
+      const specs = view.specId ? await specsOf() : null
+      const title = specs ? await floorSpecTitle($, specs + '/' + view.specId + '/spec.md') : null
+      const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
+      tasks.push({ id, project, title: req?.title ?? view.title ?? id, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
     }
     for (const name of await listNames($, root + '/inbox', 'file')) {
       const id = name.replace(/\.json$/, '')
@@ -496,8 +671,15 @@ export function register(on: any): void {
     try {
       view = 'session'
       endFloor()
+      picked = null
       await safe(() => refreshTask($), undefined)
       await safe(() => refreshSpec($), undefined)
+      // D73: the only place the session view lists tasks/.
+      await safe(() => loadPickList($), undefined)
+      if (pickList === null) {
+        pickList = []
+        pickReadAt = Date.now()
+      }
       const res = await $.ui.open({ id: PANE, title: 'bake' })
       placed = Boolean(res && res.isPlaced)
       $.ui.invalidate('ui.render')
@@ -551,6 +733,7 @@ export function register(on: any): void {
       placed = false
       endFloor()
       view = 'session'
+      picked = null
     }
     return next(e)
   }).catch(passOn)
@@ -574,12 +757,15 @@ export function register(on: any): void {
     const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)
     const files = resources()
     const lines = renderLines(model, cols)
+    // D73: a picked task gets a way back on top; the own view gets the pick list below.
+    const top = picked ? [backButton($, el, !drawSvg)] : []
+    const below = picked ? [] : pickTree($, el, !drawSvg)
     if (drawSvg) {
       const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((f) => f.label).join(', ')}` : '')
       const svg = Svg({ source: renderSvg(model, width), alt })
-      if (!files.length) return svg
-      return Box({ flexDirection: 'column', children: [svg, ...resourceTree($, el, false, files)] })
+      if (!files.length && !top.length && !below.length) return svg
+      return Box({ flexDirection: 'column', children: [...top, svg, ...resourceTree($, el, false, files), ...below] })
     }
-    return Box({ flexDirection: 'column', children: [...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...resourceTree($, el, true, files)] })
+    return Box({ flexDirection: 'column', children: [...top, ...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...resourceTree($, el, true, files), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
   })
 }

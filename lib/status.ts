@@ -51,6 +51,8 @@ export type TaskEvent =
   | { type: 'spec'; at: number; spec_id: string }
   // D68: a project skill's spec file or tasks folder this task wrote (repo-relative path).
   | { type: 'artifact'; at: number; kind: 'spec' | 'tasks'; path: string }
+  // `bake task files`: the task file count in the spec's tasks folder and, with `--done`, one finished file name.
+  | { type: 'task-files'; at: number; total: number; done?: string }
   | { type: 'ended'; at: number; reason: 'pr' | 'abandoned'; branch?: string; pr?: string }
 
 export interface StatusFile {

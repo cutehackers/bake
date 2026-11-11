@@ -74,7 +74,9 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 ## 1. Intake
 
 1. `bake stage intake`, then `bake task new "<one-line title>"` and keep the id it prints
-   (`task: <task-id>`). An unattended run already has its task: skip this and every `bake task` command.
+   (`task: <task-id>`). An unattended run already has its task (the id after "bake unattended task" in
+   the prompt): skip this and every other `bake task` command, but run `bake task files` where this
+   document says so.
 2. Read CLAUDE.md, AGENTS.md and README at the repository root, and only the sections that apply.
 3. Read the `bake doctor` output from section 0 (run it now in an unattended run). If it says `no adapter: /bake` or the adapter status is `inferred`: run
    `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools),
@@ -113,7 +115,7 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
    dependencies: `bake stage plan`, then a gate with Files, Symbols, Connects to, Rejected.
 2. `bake stage implement`: run the TDD loop yourself (section 4). You already hold the context a fresh
    subagent would have to gather again (D59).
-3. Continue with section 5.
+3. Continue with section 5. This route has no task files: do not run `bake task files`.
 
 ### design-first
 
@@ -144,7 +146,9 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
    brief (D63; you are its only writer). Then send it back to the same tasker with SendMessage so it writes
    the task files in the spec folder's `tasks/`. When that tasker cannot be continued (another session, a
    stopped agent), dispatch a new `bake-tasker` with the spec path and the `breakdown.md` path, and tell it
-   to write the task files from that approved breakdown without breaking the spec down again.
+   to write the task files from that approved breakdown without breaking the spec down again. Once the
+   task files are written, run `bake task files <task-id>` once: it records how many there are. In an
+   unattended run add `--spec <spec-id>` to every `bake task files` call.
 5. Plan gate as in direct, when it applies.
 6. `bake stage implement`: work in waves. A wave is every task whose blockers are done (D59, D62).
    - A wave with one task: implement it yourself with the TDD loop (section 4), inside the task's `files`.
@@ -173,7 +177,9 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    wave of implementers, first run `git status --porcelain` and check that every changed or new path is in
    the `files` of every task finished so far (earlier waves are not committed yet) or of this wave, or in
    the spec folder (D58). Reject a result that wrote outside them. When such a file was
-   truly needed, accept it and say why in the report. Do not edit the task files. For a rejected result run
+   truly needed, accept it and say why in the report. Do not edit the task files. For each accepted
+   result of a task file, run `bake task files <task-id> --done <n>-<slug>.md` (the task file's name);
+   do not run it for a rejected result. For a rejected result run
    `bake stage implement` and fix it (or dispatch the implementer again), then accept again.
 2. `bake stage verify`: run `bake verify` once, here. It runs the adapter's verify command, counts the
    tests that ran, and records the result for this commit. When it fails, run `bake stage implement`, fix,

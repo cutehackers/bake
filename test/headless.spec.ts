@@ -1,7 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { commandParts, isAllowed, effectiveAllowed, explain, writesByRedirect } from '../lib/headless.ts'
 const DEFAULT_ALLOWED_TOOLS = effectiveAllowed(undefined)
+const ROOT = path.resolve(import.meta.dirname, '..')
 
 test('commandParts splits on operators outside quotes only', () => {
   assert.deepEqual(commandParts('git add a && git commit -m "x\n\nCo-Authored-By: y"'), ['git add a', 'git commit -m "x\n\nCo-Authored-By: y"'])
@@ -70,6 +75,32 @@ test('bake subcommands: only what an unattended run needs (D10)', () => {
     const v = explain(A, 'Bash', { command: c })
     assert.equal(v.ok, false, c)
   }
+})
+
+test('bake task: only `files` passes an unattended run (D76, A114)', () => {
+  const A = DEFAULT_ALLOWED_TOOLS
+  for (const c of ['bake task files T1 --done 1-a.md', 'bake task files T1 --spec 2026-11-11-x --done 1-a.md', 'bake task files T1 --spec 2026-11-11-x', 'bake task files T1']) assert.equal(isAllowed(A, 'Bash', { command: c }), true, c)
+  for (const c of [
+    'bake task new x', 'bake task bind T1', 'bake task unbind', 'bake task end T1 pr', 'bake task list', 'bake task',
+    // Quoting or chaining must not smuggle a blocked subcommand past the check.
+    "bake task 'files' && bake task new x", 'bake task files T1; bake task end T1 pr', 'bake task files T1 | bake task list',
+    'bake task files T1 $(bake task bind T1)', "bake task 'new x' files", 'bake task "files x" end', 'bake task "new" files',
+    'bake task files\nbake task list', 'bake task files T1 --command x',
+  ]) assert.equal(isAllowed(A, 'Bash', { command: c }), false, c)
+})
+
+test('bin/bake under BAKE_HEADLESS lets only `task files` through (D76)', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-headless-'))
+  const run = (...a: string[]) => spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...a], { cwd: home, encoding: 'utf8', env: { ...process.env, BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_HEADLESS: '1' } })
+  for (const a of [['task', 'new', 'x'], ['task', 'bind', 'T1'], ['task', 'end', 'T1', 'pr'], ['task', 'list'], ['task']]) {
+    const r = run(...a)
+    assert.equal(r.status, 3, a.join(' '))
+    assert.match(r.stderr, /not an unattended run/, a.join(' '))
+  }
+  const r = run('task', 'files', 'NOPE', '--spec', 's', '--done', '1-a.md')
+  assert.doesNotMatch(r.stderr, /not an unattended run/)
+  assert.notEqual(r.status, 3)
+  fs.rmSync(home, { recursive: true, force: true })
 })
 
 test('pushes: never forced, deleting, bulk, or to the base or a protected branch', () => {

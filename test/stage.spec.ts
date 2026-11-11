@@ -220,6 +220,11 @@ test('D45: bake task new|bind|unbind output binds or unbinds the session (postIn
   assert.equal(taskBinding(postBash('bake task bind nope', 'bake: no open task nope in this project\n')), undefined)
   // `bake task end` prints `task: <id> ended pr`; it is not a binding.
   assert.equal(taskBinding(postBash(`bake task end ${id} pr`, `task: ${id} ended pr\n`)), undefined)
+  // A113: `bake task files` prints `task-files: k of n`; it neither binds nor unbinds, alone or chained.
+  assert.equal(taskBinding(postBash(`bake task files ${id}`, 'task-files: 0 of 3\n')), undefined)
+  assert.equal(taskBinding(postBash(`bake task files ${id} --done 1-a.md`, { stdout: 'task-files: 1 of 3\n', stderr: '' })), undefined)
+  assert.equal(taskBinding(postBash(`node /x/bin/bake.ts task files ${id} --spec 2026-11-11-x --done 1-a.md`, 'task-files: 1 of 3\n')), undefined)
+  assert.equal(postInput({ command: `bake task files ${id}` }, 'task-files: 0 of 3\n')._task, undefined)
   // Quoted text inside another command is not a bake task command, even when the output has a task line.
   assert.equal(taskBinding(postBash(`echo "bake task bind ${id}"`, `bake task bind ${id}\n`)), undefined)
   assert.equal(taskBinding(postBash(`echo "task: ${id}"`, `task: ${id}\n`)), undefined)

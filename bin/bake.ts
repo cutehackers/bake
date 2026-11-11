@@ -1,7 +1,7 @@
 // bake command dispatcher. `bake` with no command prints help.
 
 import { CliError, err, out, parseArgs } from '../lib/node/cli.ts'
-import { HEADLESS_BAKE } from '../lib/headless.ts'
+import { headlessBakeAllowed } from '../lib/headless.ts'
 import * as f0 from '../lib/node/commands/f0.ts'
 import * as f1 from '../lib/node/commands/f1.ts'
 import { agentCmd } from '../lib/node/commands/launchd.ts'
@@ -98,7 +98,7 @@ async function main(): Promise<number> {
   const args = parseArgs(argv.slice(1), BOOLEANS)
   // An unattended run may not approve, answer, promote or install (D10), nor override checks.
   if (process.env.BAKE_HEADLESS === '1') {
-    if (!HEADLESS_BAKE.includes(cmd) && !(cmd === 'gates' && args._[0] === 'check')) throw new CliError(`bake ${cmd} is for the person, not an unattended run (D10)`, 3)
+    if (!headlessBakeAllowed(cmd, args._[0])) throw new CliError(`bake ${cmd} is for the person, not an unattended run (D10)`, 3)
     for (const k of ['command', 'base', 'project', 'remote']) delete args.flags[k]
   }
   return await COMMANDS[cmd](args)

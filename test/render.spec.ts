@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nodeStatus, paneModel, renderLines, renderSvg, renderFloorLines, renderFloorSvg, shortPath, copyNotice, resourceChip, specTitle } from '../lib/render.ts'
+import { nodeStatus, paneModel, renderLines, renderSvg, renderFloorLines, renderFloorSvg, shortPath, copyNotice, resourceChip, specTitle, progressSummary, sortSummaries, summaryLines } from '../lib/render.ts'
 import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
-import type { PaneTaskContext } from '../lib/render.ts'
+import type { PaneTaskContext, ProgressSummary } from '../lib/render.ts'
+import type { TaskView } from '../lib/taskrecord.ts'
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
@@ -176,27 +177,36 @@ test('D45 svg draws the task line and the other-session line', () => {
   assert.match(svg, />Continued in session abcdef01 · \/bake-floor</)
 })
 
+// A floor row is the task's progress summary (spec 2026-11-11-multi-spec-progress §4.4).
+function floorTask(id: string, title: string, status: string, stage: string, holder: string | null, mode: 'interactive' | 'unattended', turn: 'waiting' | 'stopped' | null, updatedAt: number) {
+  const summary = { id, project: 'p', title, stage, progress: 'Design-first · step 3 of 12', turn, files: null, holder, mode, updatedAt }
+  return { id, project: 'p', title, status, stage, holder, mode, waiting: turn !== null, summary }
+}
+
 test('D45 floor: interactive tasks show the holding session and waiting, unattended ones say so', () => {
   const f = {
     tasks: [
-      { id: 't1', project: 'p', title: 'fix', status: 'manual', stage: 'implement', holder: 'abcdef01', mode: 'interactive' as const, waiting: false },
-      { id: 't2', project: 'p', title: 'ask', status: 'manual', stage: 'spec-review', holder: '12345678', mode: 'interactive' as const, waiting: true },
-      { id: 't3', project: 'p', title: 'bot', status: 'running', stage: 'verify', holder: null, mode: 'unattended' as const, waiting: false },
+      floorTask('t1', 'fix', 'manual', 'Implementation', 'abcdef01', 'interactive', null, 3),
+      floorTask('t2', 'ask', 'manual', 'Spec review', '12345678', 'interactive', 'waiting', 1),
+      floorTask('t3', 'bot', 'running', 'Verification', null, 'unattended', null, 2),
     ],
     items: [],
   }
   const lines = renderFloorLines(f)
   const txt = lines.map((l) => l.text).join('\n')
-  assert.match(txt, /^ {2}p\/t1 {2}manual @ implement · session abcdef01 {2}fix$/m)
-  assert.match(txt, /^ {2}p\/t2 {2}manual @ spec-review · session 12345678 · waiting {2}ask$/m)
-  assert.match(txt, /^ {2}p\/t3 {2}running @ verify · unattended {2}bot$/m)
-  assert.equal(lines.find((l) => l.text.includes('p/t2'))?.color, 'yellow')
+  assert.match(txt, /^ {2}● Implementation · fix$/m)
+  assert.match(txt, /^ {4}.*p\/t1 · session abcdef01 · manual$/m)
+  assert.match(txt, /^ {2}⏸ YOUR TURN · Spec review · ask$/m)
+  assert.match(txt, /^ {4}.*p\/t3 · running · unattended$/m)
+  assert.equal(lines.find((l) => l.text.includes('YOUR TURN'))?.color, 'yellow')
+  // The waiting task comes first; the others by the latest line.
+  assert.ok(txt.indexOf('ask') < txt.indexOf('fix') && txt.indexOf('fix') < txt.indexOf('bot'))
   assert.match(renderFloorSvg(f), /session abcdef01/)
 })
 
 test('floor lists tasks and blocking items first', () => {
   const f = {
-    tasks: [{ id: 't1', project: 'p', title: 'fix', status: 'waiting', stage: 'spec-review', holder: null, mode: 'unattended' as const, waiting: true }],
+    tasks: [floorTask('t1', 'fix', 'waiting', 'Spec review', null, 'unattended', 'waiting', 1)],
     items: [
       { id: 'i2', project: 'p', kind: 'pr', blocking: false, title: 'PR ready' },
       { id: 'i1', project: 'p', kind: 'gate', blocking: true, title: 'Approve spec?' },
@@ -204,7 +214,8 @@ test('floor lists tasks and blocking items first', () => {
   }
   const lines = renderFloorLines(f)
   const txt = lines.map((l) => l.text).join('\n')
-  assert.match(txt, /p\/t1 {2}waiting @ spec-review · unattended · waiting/)
+  assert.match(txt, /⏸ YOUR TURN · Spec review · fix/)
+  assert.match(txt, /p\/t1 · waiting · unattended/)
   assert.match(txt, /1 blocking, 1 other/)
   assert.ok(txt.indexOf('Approve spec?') < txt.indexOf('PR ready'))
   assert.match(renderFloorSvg(f), /Approve spec\?/)
@@ -354,4 +365,126 @@ test('A-6 spec line: right above the Task line, one line cut with …, above Tas
   assert.deepEqual(taskText(s, taskCtx({ spec: null })), taskText(s, taskCtx()))
   assert.doesNotMatch(renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: null }))), /Spec:/)
   assert.doesNotMatch(renderSvg(paneModel(BAKE_GRAPH, s, 'bake')), /Spec:/)
+})
+
+const view = (over: Partial<TaskView>): TaskView => ({
+  id: 'a1b2c3', title: null, mode: 'interactive', state: null, holder: null, specId: null, specPath: null, tasksDir: null,
+  branch: null, pr: null, ended: null, taskFiles: null, updatedAt: 0, ...over,
+})
+const sumOpts = (over: Partial<{ project: string; skill: string; specTitle: string | null; fallbackTitle: string | null }> = {}) => ({
+  project: 'team-app', skill: 'bake', specTitle: null, fallbackTitle: null, ...over,
+})
+
+test('A115 progressSummary: stage and progress are the paneModel values for the same graph and state', () => {
+  const cases: StageState[] = [
+    state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true }),
+    state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'], uncertain: true }),
+    state({ stage: 'triage', route: 'design-first', done: ['intake'] }),
+    state({ stage: 'intake' }),
+  ]
+  for (const s of cases) {
+    const m = paneModel(BAKE_GRAPH, s, 'bake')
+    const sum = progressSummary(BAKE_GRAPH, view({ state: s }), sumOpts())
+    assert.equal(sum.stage, m.stage)
+    assert.equal(sum.progress, m.progress)
+  }
+  const first = progressSummary(BAKE_GRAPH, view({ state: cases[0] }), sumOpts())
+  assert.equal(first.stage, 'Spec review')
+  assert.equal(first.progress, 'Design-first · step 5 of 12')
+  // The uncertain mark stays on the label, the route arrow does not.
+  assert.equal(progressSummary(BAKE_GRAPH, view({ state: cases[1] }), sumOpts()).stage, 'Implementation ?')
+  assert.equal(progressSummary(BAKE_GRAPH, view({ state: cases[2] }), sumOpts()).stage, 'Triage')
+  // No stage line: no stage, no progress.
+  const none = progressSummary(BAKE_GRAPH, view({}), sumOpts())
+  assert.equal(none.stage, null)
+  assert.equal(none.progress, '')
+  assert.equal(none.turn, null)
+})
+
+test('A115 progressSummary: title order, turn, files cut to total, and the plain fields', () => {
+  const t = (v: Partial<TaskView>, o: Parameters<typeof sumOpts>[0] = {}) => progressSummary(BAKE_GRAPH, view(v), sumOpts(o)).title
+  const full = { specId: 'spec-x', title: 'Fix login' }
+  assert.equal(t(full, { specTitle: 'Login spec', fallbackTitle: 'Queued' }), 'Login spec')
+  assert.equal(t(full, { fallbackTitle: 'Queued' }), 'spec-x')
+  assert.equal(t({ title: 'Fix login' }, { fallbackTitle: 'Queued' }), 'Fix login')
+  assert.equal(t({}, { fallbackTitle: 'Queued' }), 'Queued')
+  assert.equal(t({}), 'a1b2c3')
+
+  const waiting = state({ stage: 'spec-review', route: 'design-first', waiting: true })
+  assert.equal(progressSummary(BAKE_GRAPH, view({ state: waiting }), sumOpts()).turn, 'waiting')
+  assert.equal(progressSummary(BAKE_GRAPH, view({ state: { ...waiting, blocked: 'checks failed' } }), sumOpts()).turn, 'stopped')
+  assert.equal(progressSummary(BAKE_GRAPH, view({ state: { ...waiting, waiting: false } }), sumOpts()).turn, null)
+
+  assert.equal(progressSummary(BAKE_GRAPH, view({}), sumOpts()).files, null)
+  assert.deepEqual(progressSummary(BAKE_GRAPH, view({ taskFiles: { total: 5, done: ['1-a.md', '2-b.md'] } }), sumOpts()).files, { done: 2, total: 5 })
+  assert.deepEqual(progressSummary(BAKE_GRAPH, view({ taskFiles: { total: 2, done: ['1-a.md', '2-b.md', '3-c.md'] } }), sumOpts()).files, { done: 2, total: 2 })
+
+  const s = progressSummary(BAKE_GRAPH, view({ holder: 'sess-1234567890', mode: 'unattended', updatedAt: 42 }), sumOpts({ project: 'p1' }))
+  assert.equal(s.id, 'a1b2c3')
+  assert.equal(s.project, 'p1')
+  assert.equal(s.holder, 'sess-1234567890')
+  assert.equal(s.mode, 'unattended')
+  assert.equal(s.updatedAt, 42)
+})
+
+const summary = (over: Partial<ProgressSummary>): ProgressSummary => ({
+  id: 'a1b2c3', project: 'team-app', title: 'Fix login', stage: 'Implementation', progress: 'Direct · step 4 of 8', turn: null,
+  files: null, holder: null, mode: 'interactive', updatedAt: 0, ...over,
+})
+
+test('A116 sortSummaries: stopped, then waiting, then the rest; most recent first inside each group', () => {
+  const list = [
+    summary({ id: 'rest-old', updatedAt: 1 }),
+    summary({ id: 'wait-old', turn: 'waiting', updatedAt: 2 }),
+    summary({ id: 'stop-old', turn: 'stopped', updatedAt: 3 }),
+    summary({ id: 'rest-new', updatedAt: 9 }),
+    summary({ id: 'wait-new', turn: 'waiting', updatedAt: 8 }),
+    summary({ id: 'stop-new', turn: 'stopped', updatedAt: 7 }),
+  ]
+  const before = list.map((s) => s.id)
+  assert.deepEqual(sortSummaries(list).map((s) => s.id), ['stop-new', 'stop-old', 'wait-new', 'wait-old', 'rest-new', 'rest-old'])
+  // The input is left as it was.
+  assert.deepEqual(list.map((s) => s.id), before)
+})
+
+test('A116 summaryLines: YOUR TURN only on my-turn rows, symbols with colour, the second line drops missing parts', () => {
+  const stop = summaryLines(summary({ stage: 'Review', turn: 'stopped' }), { project: true })
+  assert.equal(stop.length, 2)
+  assert.equal(stop[0].text, '⏸ YOUR TURN · Review stopped · Fix login')
+  assert.equal(stop[0].bold, true)
+  assert.equal(stop[0].color, 'yellow')
+  const wait = summaryLines(summary({ stage: 'Spec review', turn: 'waiting' }), { project: true })
+  assert.equal(wait[0].text, '⏸ YOUR TURN · Spec review · Fix login')
+  assert.equal(wait[0].color, 'yellow')
+  const now = summaryLines(summary({}), { project: true })
+  assert.equal(now[0].text, '● Implementation · Fix login')
+  assert.equal(now[0].bold, true)
+  assert.doesNotMatch(now[0].text, /YOUR TURN/)
+  assert.doesNotMatch(now[1].text, /YOUR TURN/)
+  const idle = summaryLines(summary({ stage: null, progress: '' }), { project: true })
+  assert.equal(idle[0].text, '○ Not started · Fix login')
+  assert.doesNotMatch(idle[0].text, /YOUR TURN/)
+
+  // Second line: progress · tasks · project/id · session, dim.
+  const full = summaryLines(summary({ files: { done: 2, total: 5 }, holder: 'abcdef1234567890' }), { project: true })
+  assert.equal(full[1].text, 'Direct · step 4 of 8 · tasks 2 of 5 · team-app/a1b2c3 · session abcdef12')
+  assert.equal(full[1].dim, true)
+  // No task-files: no tasks part. No holder: no session part.
+  assert.equal(now[1].text, 'Direct · step 4 of 8 · team-app/a1b2c3')
+  assert.doesNotMatch(now[1].text, /tasks/)
+  // The pick list leaves the project out.
+  assert.equal(summaryLines(summary({ files: { done: 0, total: 3 } }), { project: false })[1].text, 'Direct · step 4 of 8 · tasks 0 of 3 · a1b2c3')
+  assert.equal(idle[1].text, 'team-app/a1b2c3')
+})
+
+test('A119 a picked task says who holds it and that it is view only', () => {
+  const graph = BAKE_GRAPH
+  const st = { ...emptyState('s', 'p', 0), stage: 'spec-review' as const, route: 'design-first', waiting: true }
+  const ctx = { id: 'T1', title: 'x', holder: 'bbbb2222-session', mine: false, ended: null, archived: false, picked: true }
+  const held = paneModel(graph, st, 'bake', ctx)
+  assert.equal(held.elsewhere, 'Held by session bbbb2222 · view only')
+  assert.equal(held.card.body, 'Answer in the other session.')
+  assert.equal(paneModel(graph, st, 'bake', { ...ctx, holder: null }).elsewhere, 'No session holds it · view only')
+  // Without `picked`, another session's task keeps the D45 line.
+  assert.match(String(paneModel(graph, st, 'bake', { ...ctx, picked: false }).elsewhere), /^Continued in session bbbb2222/)
 })
