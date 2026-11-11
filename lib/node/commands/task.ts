@@ -1,4 +1,4 @@
-// `bake task new|bind|unbind|end|list` (D45). The first output line `task: <id>` (or `task: none`) is the
+// `bake task new|bind|unbind|end|list|files` (D45). The first output line `task: <id>` (or `task: none`) is the
 // contract lib/stage.ts postInput reads. Commands do not know the session id, so they never write `bound` or
 // `unbound`: the hook reads this output and writes those lines (D20).
 
@@ -6,15 +6,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { bakeHome, homeWritable, taskDir } from '../home.ts'
 import { resolveProject, rememberProject } from '../project.ts'
+import type { Project } from '../project.ts'
 import { appendEvent, newTaskId, readEvents, readRequest, taskIds } from '../tasks.ts'
 import { ensureDir } from '../fsx.ts'
 import { foldRecord, isOpen, needsCleanup } from '../../taskrecord.ts'
 import type { TaskView } from '../../taskrecord.ts'
 import { maskSecrets } from '../../mask.ts'
-import { CliError, flag, out } from '../cli.ts'
+import { isSpecId } from '../../spec.ts'
+import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
-const USAGE = 'bake task new <title> | bind <task-id> | unbind | end <task-id> pr|abandoned [--branch b] [--pr url] | list'
+const USAGE = 'bake task new <title> | bind <task-id> | unbind | end <task-id> pr|abandoned [--branch b] [--pr url] | list | files <task-id> [--spec <spec-id>] [--done <file>]'
+const FILES_USAGE = 'bake task files <task-id> [--spec <spec-id>] [--done <file>]'
 
 // The same characters lib/stage.ts accepts in `task: <id>`; no path separators.
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -104,6 +107,52 @@ function list(): number {
   return 0
 }
 
+// The same rule as `bake paths` `specs` (f0.ts specsRoot): the calling worktree with specs_dir, else $BAKE_HOME.
+function specsRoot(p: Project): string {
+  return p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
+}
+
+// Task files are `tasks/<n>-<slug>.md` in a spec folder (§4.4.2); nothing else counts.
+const TASK_FILE = /^\d+-.+\.md$/
+
+// `bake task files <task-id> [--spec <spec-id>] [--done <file>]` (D75): counts the task files in the calling
+// worktree's spec folder and appends one `task-files` line. Every check runs before the first write.
+function files(a: Args): number {
+  const p = resolveProject(process.cwd())
+  const v = openTask(p.key, a._[1] ?? '', 'bake task files')
+  if (has(a, 'spec') && !flag(a, 'spec')) throw new CliError(FILES_USAGE)
+  if (has(a, 'done') && !flag(a, 'done')) throw new CliError(FILES_USAGE)
+  const given = flag(a, 'spec')
+  if (v.specId && given && given !== v.specId) throw new CliError(`bake task files: task ${v.id} has spec ${v.specId}, not ${given}`)
+  const specId = v.specId ?? given
+  if (!specId) throw new CliError(`bake task files: no spec for task ${v.id}`)
+  if (!isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
+  const specDir = path.join(specsRoot(p), specId)
+  if (!fs.existsSync(specDir)) throw new CliError(`bake task files: no spec folder ${specDir}`)
+  const dir = path.join(specDir, 'tasks')
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    throw new CliError(`bake task files: no tasks folder ${dir}`)
+  }
+  const names = entries.filter((e) => e.isFile() && TASK_FILE.test(e.name)).map((e) => e.name)
+  const total = names.length
+  const done = flag(a, 'done')
+  if (done !== undefined && (/[/\\]/.test(done) || !names.includes(done))) throw new CliError(`bake task files: no task file ${done} in ${dir}`)
+  const known = v.taskFiles?.done ?? []
+  const count = (n: number) => out(`task-files: ${Math.min(n, total)} of ${total}`)
+  if (done !== undefined && known.includes(done) && v.taskFiles?.total === total) {
+    count(known.length)
+    return 0
+  }
+  if (!homeWritable()) throw new CliError(`bake task files: ${bakeHome()} is not writable; nothing was written`)
+  if (!v.specId) appendEvent(p.key, v.id, { type: 'spec', at: Date.now(), spec_id: specId })
+  appendEvent(p.key, v.id, { type: 'task-files', at: Date.now(), total, ...(done !== undefined ? { done } : {}) })
+  count(known.length + (done !== undefined && !known.includes(done) ? 1 : 0))
+  return 0
+}
+
 export function task(a: Args): number {
   switch (a._[0]) {
     case 'new':
@@ -117,6 +166,8 @@ export function task(a: Args): number {
       return end(a)
     case 'list':
       return list()
+    case 'files':
+      return files(a)
   }
   throw new CliError(USAGE)
 }

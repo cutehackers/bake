@@ -21,6 +21,8 @@ export interface TaskView {
   branch: string | null
   pr: string | null
   ended: { reason: 'pr' | 'abandoned'; pr?: string } | null
+  // `task-files` lines: `total` from the last line, `done` every finished name once. Null when there is none.
+  taskFiles: { total: number; done: string[] } | null
   // `at` of the last line, 0 when there is none.
   updatedAt: number
 }
@@ -40,7 +42,7 @@ function roundsOf(v: unknown): Record<string, number> {
 }
 
 export function foldRecord(id: string, events: TaskEvent[]): TaskView {
-  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, specPath: null, tasksDir: null, branch: null, pr: null, ended: null, updatedAt: 0 }
+  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, specPath: null, tasksDir: null, branch: null, pr: null, ended: null, taskFiles: null, updatedAt: 0 }
   let project = ''
   for (const e of events) {
     if (!e || typeof e !== 'object') continue
@@ -90,6 +92,13 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
         if (e.kind === 'spec') view.specPath = e.path
         else if (e.kind === 'tasks') view.tasksDir = e.path
         break
+      case 'task-files': {
+        if (typeof e.total !== 'number') break
+        const done = view.taskFiles?.done ?? []
+        if (isText(e.done) && !done.includes(e.done)) done.push(e.done)
+        view.taskFiles = { total: e.total, done }
+        break
+      }
       case 'ended':
         if (e.reason === 'pr' || e.reason === 'abandoned') view.ended = isText(e.pr) ? { reason: e.reason, pr: e.pr } : { reason: e.reason }
         if (isText(e.branch)) view.branch = e.branch

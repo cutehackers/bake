@@ -1,6 +1,7 @@
 // Drawing the workflow graph and the factory floor (D16, D21, D27). Pure: returns an SVG string
 // for Desktop and a list of styled lines for the terminal, from the same model.
 
+import { emptyState } from './types.ts'
 import type { Graph, GraphNode, StageState } from './types.ts'
 import type { TaskView } from './taskrecord.ts'
 
@@ -73,6 +74,8 @@ export interface PanePhase {
 
 export interface PaneModel {
   title: string
+  // The current stage label (with ` ?` when uncertain, without the route arrow), or null before a stage.
+  stage: string | null
   progress: string
   card: { kind: 'now' | 'you' | 'idle'; heading: string; body: string; next: string | null }
   phases: PanePhase[]
@@ -96,6 +99,8 @@ export interface PaneTaskContext {
   archived: boolean
   // D54: the spec title, or the spec id when the title is not known; null (or absent) when the task has no spec.
   spec?: string | null
+  // D73: drawn from the /bake-pane pick list, view only. This session neither holds nor binds it.
+  picked?: boolean
 }
 
 // D54: the spec title is the first `# ` line of spec.md, before the first `## ` line and outside code fences.
@@ -213,9 +218,77 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
   }
   const choices = state.route === null && !triagePassed && graph.routes.length ? `Next: ${joinOr(graph.routes.map((r) => r.label))}` : null
   const task = ctx ? taskLine(ctx) : null
-  const elsewhere = ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
+  const elsewhere = ctx?.picked
+    ? (ctx.holder ? `Held by session ${ctx.holder.slice(0, 8)} · view only` : 'No session holds it · view only')
+    : ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
   const spec = ctx?.spec ? `Spec: ${ctx.spec}` : null
-  return { title: `bake · ${state.project} · ${skill}`, progress, card, phases, choices, offRoute, task, elsewhere, spec }
+  return { title: `bake · ${state.project} · ${skill}`, stage: state.stage === null ? null : label, progress, card, phases, choices, offRoute, task, elsewhere, spec }
+}
+
+// Progress summary (spec 2026-11-11-multi-spec-progress §4.3): one open task as a floor row or a pick-list row.
+export interface ProgressSummary {
+  id: string
+  project: string
+  title: string
+  // Stage label and `step n of m` come from paneModel, so the pane and the floor never disagree.
+  stage: string | null
+  progress: string
+  // stopped: waiting with a handoff stop (blocked). waiting: a gate question or a merge wait.
+  turn: 'waiting' | 'stopped' | null
+  files: { done: number; total: number } | null
+  holder: string | null
+  mode: TaskView['mode']
+  updatedAt: number
+}
+
+export function progressSummary(
+  graph: Graph,
+  view: TaskView,
+  opts: { project: string; skill: string; specTitle: string | null; fallbackTitle: string | null },
+): ProgressSummary {
+  const state = view.state ?? emptyState(view.holder ?? '', opts.project, 0)
+  const m = paneModel(graph, state, opts.skill)
+  const turn = state.stage !== null && state.waiting ? (state.blocked ? 'stopped' : 'waiting') : null
+  const tf = view.taskFiles
+  return {
+    id: view.id,
+    project: opts.project,
+    title: opts.specTitle || view.specId || view.title || opts.fallbackTitle || view.id,
+    stage: m.stage,
+    progress: m.progress,
+    turn,
+    files: tf ? { done: Math.min(tf.done.length, tf.total), total: tf.total } : null,
+    holder: view.holder,
+    mode: view.mode,
+    updatedAt: view.updatedAt,
+  }
+}
+
+const TURN_RANK = { stopped: 0, waiting: 1 } as const
+
+// Stopped, then waiting, then the rest; the most recent first inside each group. Returns a new array.
+export function sortSummaries(list: ProgressSummary[]): ProgressSummary[] {
+  const rank = (s: ProgressSummary) => (s.turn ? TURN_RANK[s.turn] : 2)
+  return [...list].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
+}
+
+// Two lines: what stage and whose turn (bold), then where on the route and which task (dim). `project`
+// adds the project name to the id (the floor spans projects; the pick list does not).
+export function summaryLines(s: ProgressSummary, opts: { project: boolean }): TermLine[] {
+  const stage = s.stage ?? 'Not started'
+  const head =
+    s.turn === 'stopped'
+      ? { text: `⏸ YOUR TURN · ${stage} stopped · ${s.title}`, bold: true, color: 'yellow' }
+      : s.turn === 'waiting'
+        ? { text: `⏸ YOUR TURN · ${stage} · ${s.title}`, bold: true, color: 'yellow' }
+        : { text: s.stage === null ? `○ Not started · ${s.title}` : `● ${s.stage} · ${s.title}`, bold: true }
+  const parts = [
+    s.progress,
+    s.files ? `tasks ${s.files.done} of ${s.files.total}` : '',
+    opts.project ? `${s.project}/${s.id}` : s.id,
+    s.holder ? `session ${s.holder.slice(0, 8)}` : '',
+  ].filter(Boolean)
+  return [head, { text: parts.join(' · '), dim: true }]
 }
 
 // D53: what the task made, for the pane to link. Only what the record names; nothing is read here.
@@ -513,6 +586,8 @@ export interface FloorTask {
   holder: string | null
   mode: 'interactive' | 'unattended'
   waiting: boolean
+  // spec 2026-11-11-multi-spec-progress §4.4: the task's progress summary, which the row draws.
+  summary: ProgressSummary
 }
 
 export interface FloorItem {
@@ -531,10 +606,12 @@ export interface FloorModel {
 export function renderFloorLines(f: FloorModel): TermLine[] {
   const lines: TermLine[] = [{ text: 'factory floor', bold: true }]
   if (!f.tasks.length) lines.push({ text: '  no tasks', dim: true })
-  for (const t of f.tasks) {
-    const color = t.waiting || t.status === 'waiting' || t.status === 'interactive' || t.status === 'failed' ? 'yellow' : t.status === 'running' ? 'blue' : t.status === 'done' ? 'green' : undefined
-    const who = t.mode === 'unattended' ? ' · unattended' : t.holder ? ` · session ${t.holder}` : ''
-    lines.push({ text: `  ${t.project}/${t.id}  ${t.status}${t.stage ? ' @ ' + t.stage : ''}${who}${t.waiting ? ' · waiting' : ''}  ${t.title}`, color })
+  // Two lines each, stopped and waiting first across every project, then the status.
+  for (const s of sortSummaries(f.tasks.map((t) => t.summary))) {
+    const t = f.tasks.find((x) => x.summary === s)!
+    const [head, sub] = summaryLines(s, { project: true })
+    lines.push({ ...head, text: '  ' + head.text })
+    lines.push({ ...sub, text: `    ${sub.text} · ${t.status}${t.mode === 'unattended' ? ' · unattended' : ''}` })
   }
   const blocking = f.items.filter((i) => i.blocking)
   const other = f.items.filter((i) => !i.blocking)

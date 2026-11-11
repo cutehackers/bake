@@ -86,7 +86,10 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     }
     return { value: [...names].map(([name, kind]) => ({ name, kind, size: 0, mtimeMs: 1, isLink: false })) }
   })
-  on('fs.write', () => ({ value: undefined }))
+  on('fs.write', (_$: any, e: any) => {
+    w.log.push('write ' + e.path)
+    return { value: undefined }
+  })
   on('ui.open', () => w.open())
   on('ui.toast', (_$: any, e: any) => {
     w.toasts.push(e.text)
@@ -354,10 +357,10 @@ test('A26 the floor lists interactive tasks until they end, with stage, holding 
   await $.command.run({ command: 'bake-floor', args: '' })
   expect(w.everies).toBe(1)
   let t = await paneText($)
-  expect(t).toMatch(/repo\/T1 {2}manual @ implement · session bbbb2222 {2}Fix login/)
-  expect(t).toMatch(/repo\/T2 {2}manual @ spec-review · session aaaa1111 · waiting {2}Old work/)
+  expect(t).toMatch(/● Implementation · Fix login\n {4}Design-first · step 8 of 12 · repo\/T1 · session bbbb2222 · manual/)
+  expect(t).toMatch(/⏸ YOUR TURN · Spec review · Old work\n {4}Design-first · step 5 of 12 · repo\/T2 · session aaaa1111 · manual/)
   expect(t).not.toMatch(/T3/)
-  expect(t).toMatch(/repo\/T4 {2}running @ verify · unattended {2}Bot work/)
+  expect(t).toMatch(/● Verification · Bot work\n {4}Design-first · step 10 of 12 · repo\/T4 · running · unattended/)
   // A line appended to one record changes only that file's mtime; the next 10 s round redraws.
   w.append(record('repo', 'T1'), stageLine(B, 'verify'))
   const before = w.invalidations
@@ -365,8 +368,81 @@ test('A26 the floor lists interactive tasks until they end, with stage, holding 
   await new Promise((r) => setTimeout(r, 20))
   expect(w.invalidations).toBeGreaterThan(before)
   t = await paneText($)
-  expect(t).toMatch(/repo\/T1 {2}manual @ verify · session bbbb2222/)
+  expect(t).toMatch(/● Verification · Fix login\n {4}Design-first · step 10 of 12 · repo\/T1 · session bbbb2222 · manual/)
   expect(w.everies).toBe(2)
+})
+
+test('A-7 (A117) the floor draws two summary lines per task, stopped and waiting tasks first across projects; one 10 s timer', async ($: any, on: any) => {
+  const w = world(on)
+  // Project "other" has an adapter (its own graph, specs_dir in the repo named by project.json).
+  w.write('/h/adapters/other.json', JSON.stringify({
+    project: 'other',
+    match: { remote: 'github.com/acme/other' },
+    status: 'approved',
+    stage_map: [],
+    specs_dir: 'docs/specs',
+    graph: { nodes: [{ id: 'intake', label: 'Intake' }, { id: 'implement', label: 'Build' }, { id: 'verify', label: 'Check' }], routes: [] },
+  }))
+  w.write('/h/other/project.json', JSON.stringify({ repo: '/work/other' }))
+  const OTHER_SPEC = '/work/other/docs/specs/S-other/spec.md'
+  w.write(OTHER_SPEC, '# Other spec title\n\n## 1. Problem\n')
+  w.write('/h/repo/specs/S-repo/spec.md', '# Repo spec title\n')
+  // repo (no adapter): an old running task with task files, then a waiting one with a spec.
+  const t1 = record('repo', 'T1')
+  w.append(t1, { type: 'created', mode: 'interactive', title: 'Fix login', project: 'repo' })
+  w.append(t1, { type: 'bound', session_id: B })
+  w.append(t1, stageLine(B, 'implement'))
+  w.append(t1, { type: 'task-files', total: 4, done: '1-a.md' })
+  const t2 = record('repo', 'T2')
+  w.append(t2, { type: 'created', mode: 'interactive', title: 'Ask work', project: 'repo' })
+  w.append(t2, { type: 'bound', session_id: A })
+  w.append(t2, { type: 'spec', spec_id: 'S-repo' })
+  w.append(t2, stageLine(A, 'spec-review', { waiting: true }))
+  // other: a stopped task with a spec, then the most recent plain task.
+  const t5 = record('other', 'T5')
+  w.append(t5, { type: 'created', mode: 'interactive', title: 'Stop work', project: 'other' })
+  w.append(t5, { type: 'spec', spec_id: 'S-other' })
+  w.append(t5, stageLine('dddd4444', 'implement', { waiting: true, blocked: 'Review stopped' }))
+  const t6 = record('other', 'T6')
+  w.append(t6, { type: 'created', mode: 'interactive', title: 'Recent work', project: 'other' })
+  w.append(t6, stageLine('eeee5555', 'verify'))
+  // A task whose spec.md is missing is titled by its spec id.
+  const t7 = record('other', 'T7')
+  w.write(t7, JSON.stringify({ type: 'created', at: 1, mode: 'interactive', title: 'Lost spec', project: 'other' }) + '\n')
+  w.append(t7, { type: 'spec', spec_id: 'S-gone' })
+  w.write(t7, w.files.get(t7)!.replace(/"at":\d+/g, '"at":1'))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(w.everies).toBe(1)
+  const t = await paneText($)
+  expect(t).toMatch(/⏸ YOUR TURN · Build stopped · Other spec title\n {4}design-first · step 2 of 3 · other\/T5 · manual/)
+  expect(t).toMatch(/⏸ YOUR TURN · Spec review · Repo spec title\n {4}Design-first · step 5 of 12 · repo\/T2 · session aaaa1111 · manual/)
+  expect(t).toMatch(/● Check · Recent work\n {4}design-first · step 3 of 3 · other\/T6 · manual/)
+  expect(t).toMatch(/● Implementation · Fix login\n {4}Design-first · step 8 of 12 · tasks 1 of 4 · repo\/T1 · session bbbb2222 · manual/)
+  expect(t).toMatch(/○ Not started · S-gone\n {4}other\/T7 · manual/)
+  const at = (s: string) => t.indexOf(s)
+  expect(at('other/T5')).toBeLessThan(at('repo/T2'))
+  expect(at('repo/T2')).toBeLessThan(at('other/T6'))
+  expect(at('other/T6')).toBeLessThan(at('repo/T1'))
+  expect(at('repo/T1')).toBeLessThan(at('other/T7'))
+  // A spec.md edit alone does not redraw (A26), and an unchanged spec.md is not read again.
+  const reads = () => w.log.filter((l) => l === 'read ' + OTHER_SPEC).length
+  expect(reads()).toBe(1)
+  const before = w.invalidations
+  w.tick()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(reads()).toBe(1)
+  w.write(OTHER_SPEC, '# Renamed\n')
+  w.tick()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(w.invalidations).toBe(before)
+  expect(w.everies).toBe(3)
+  // The next change elsewhere redraws with the new title.
+  w.append(t6, stageLine('eeee5555', 'verify', { actor: 'x' }))
+  w.tick()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(w.invalidations).toBeGreaterThan(before)
+  expect(await paneText($)).toMatch(/Build stopped · Renamed/)
 })
 
 test('A49 (D53) a bound pane lists the task resources: PR link and path copy buttons on Desktop, file links in the terminal', async ($: any, on: any) => {
@@ -586,9 +662,11 @@ test('A-9 (D54) an unbound session never stats or reads specs/', async ($: any, 
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'bake' })
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(w.log.filter((l) => l.includes('/specs/')).length).toBe(0)
   await $.command.run({ command: 'bake-pane', args: '' })
   expect(await paneText($)).not.toMatch(/Spec:/)
-  expect(w.log.filter((l) => l.includes('/specs/')).length).toBe(0)
+  // D73: /bake-pane's pick list reads only the listed tasks' spec.md for their titles.
+  expect(w.log.filter((l) => l.includes('/specs/'))).toEqual(['read ' + SPEC_MD])
 })
 
 test('A-10 (D54) /bake-pane and /bake-floor answer one line: opened, waiting for room, or could not open', async ($: any, on: any) => {
@@ -604,4 +682,150 @@ test('A-10 (D54) /bake-pane and /bake-floor answer one line: opened, waiting for
   w.open = () => ({ deny: 'refused\nmore' })
   expect(String((await $.command.run({ command: 'bake-pane', args: '' }))?.text)).toMatch(/^bake pane could not open: [^\n]*$/)
   expect(String((await $.command.run({ command: 'bake-floor', args: '' }))?.text)).toMatch(/^bake floor could not open: [^\n]*$/)
+})
+
+// D73 (spec 2026-11-11-multi-spec-progress): the /bake-pane pick list and the picked task view.
+const C = 'cccc3333-session-C'
+
+function seedOthers(w: World): void {
+  const t1 = record('repo', 'T1')
+  w.append(t1, { type: 'created', mode: 'interactive', title: 'Ask spec', project: 'repo' })
+  w.append(t1, { type: 'bound', session_id: B })
+  w.append(t1, stageLine(B, 'spec-review', { waiting: true }))
+  const t2 = record('repo', 'T2')
+  w.append(t2, { type: 'created', mode: 'interactive', title: 'Build pane', project: 'repo' })
+  w.append(t2, { type: 'bound', session_id: C })
+  w.append(t2, stageLine(C, 'implement'))
+  w.append(t2, { type: 'task-files', total: 4, done: '1-a.md' })
+  const t3 = record('repo', 'T3')
+  w.append(t3, { type: 'created', mode: 'interactive', title: 'Old work', project: 'repo' })
+  w.append(t3, { type: 'ended', reason: 'abandoned' })
+}
+
+const listsTasks = (w: World) => w.log.filter((l) => l === 'list /h/repo/tasks').length
+
+test('A118 the pick list is read only on /bake-pane: other open tasks, my turn first, never re-read on own events', async ($: any, on: any) => {
+  const w = world(on)
+  seedOthers(w)
+  const t0 = record('repo', 'T0')
+  w.append(t0, { type: 'created', mode: 'interactive', title: 'Mine', project: 'repo' })
+  w.append(t0, { type: 'bound', session_id: A })
+  w.append(t0, stageLine(A, 'verify'))
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T0' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  // Before /bake-pane: no listing of tasks/ and no other record read.
+  expect(listsTasks(w)).toBe(0)
+  expect(w.log.some((l) => l.includes('/tasks/T1/') || l.includes('/tasks/T2/'))).toBe(false)
+  expect(await paneText($)).not.toMatch(/Other open tasks/)
+  await $.command.run({ command: 'bake-pane', args: '' })
+  expect(listsTasks(w)).toBe(1)
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect(await term.find({ type: 'Text', text: /^Other open tasks · read \d\d:\d\d$/ })).toBeDefined()
+  expect(await term.find({ key: 'pick-0', text: /⏸ YOUR TURN · Spec review · Ask spec/ })).toBeDefined()
+  expect(await term.find({ key: 'pick-1', text: /● Implementation · Build pane/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /tasks 1 of 4 · T2 · session cccc3333/ })).toBeDefined()
+  // This session's own task and the ended task are not listed.
+  expect(await term.find({ key: 'pick-2' })).toBeUndefined()
+  await term.unmount()
+  // Own events never read the list again.
+  w.append(record('repo', 'T2'), stageLine(C, 'verify'))
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  expect(listsTasks(w)).toBe(1)
+  // The floor does not draw the pick list.
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(await paneText($)).not.toMatch(/Other open tasks/)
+})
+
+test('A118 /bake-pane with no other open task says so', async ($: any, on: any) => {
+  const w = world(on)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.command.run({ command: 'bake-pane', args: '' })
+  expect(await paneText($)).toMatch(/No other open tasks/)
+  expect(w.everies).toBe(0)
+})
+
+test('A119 picking draws that task view only, writes nothing, keeps the binding; back returns', async ($: any, on: any) => {
+  const w = world(on)
+  seedOthers(w)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.tool.call({ tool: 'Bash', command: 'bake stage triage' })
+  await $.command.run({ command: 'bake-pane', args: '' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  await term.press({ key: 'pick-0' })
+  await term.unmount()
+  let t = await paneText($)
+  expect(t).toMatch(/YOUR TURN · Spec review/)
+  expect(t).toMatch(/Answer in the other session\./)
+  expect(t).toMatch(/Held by session bbbb2222 · view only/)
+  expect(t).toMatch(/Task: Ask spec/)
+  expect(t).not.toMatch(/Other open tasks/)
+  expect(w.log.filter((l) => l.startsWith('write ') && !l.endsWith('/render.log'))).toEqual([])
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  expect(await desk.find({ key: 'pick-back' })).toBeDefined()
+  await desk.press({ key: 'pick-back' })
+  await desk.unmount()
+  t = await paneText($)
+  // Back on this session: its own stage, no task line (it is still unbound), and the list again.
+  expect(t).toMatch(/● Now · Triage/)
+  expect(t).not.toMatch(/Task:/)
+  expect(t).toMatch(/Other open tasks/)
+})
+
+test('A120 a picked task redraws only on this session\'s own events and only when its record moved', async ($: any, on: any) => {
+  const w = world(on)
+  seedOthers(w)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.command.run({ command: 'bake-pane', args: '' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  await term.press({ key: 'pick-0' })
+  await term.unmount()
+  // Session B moves on; nothing happens here yet.
+  w.append(record('repo', 'T1'), stageLine(B, 'slice', { done: ['intake', 'triage', 'spec', 'spec-review'] }))
+  const before = w.invalidations
+  expect(await paneText($)).toMatch(/Spec review/)
+  expect(w.invalidations).toBe(before)
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(w.invalidations).toBeGreaterThan(before)
+  expect(await paneText($)).toMatch(/● Now · Task breakdown/)
+  const reads = w.log.filter((l) => l === 'read ' + record('repo', 'T1')).length
+  const after = w.invalidations
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  expect(w.log.filter((l) => l === 'read ' + record('repo', 'T1')).length).toBe(reads)
+  expect(w.invalidations).toBe(after)
+  expect(w.everies).toBe(0)
+})
+
+test('A121 a picked task that is archived, then bound here', async ($: any, on: any) => {
+  const w = world(on)
+  seedOthers(w)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  await $.command.run({ command: 'bake-pane', args: '' })
+  let term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  await term.press({ key: 'pick-1' })
+  await term.unmount()
+  expect(await paneText($)).toMatch(/Task: Build pane/)
+  // Archived: the folder is gone. The last picture stays, marked archived, and it is not read again.
+  w.remove('/h/repo/tasks/T2')
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(await paneText($)).toMatch(/archived/)
+  const looks = w.log.filter((l) => l.includes('/tasks/T2')).length
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  expect(w.log.filter((l) => l.includes('/tasks/T2')).length).toBe(looks)
+  // Picking T1, then binding it here: the view is this session's own again (the bound task).
+  await $.command.run({ command: 'bake-pane', args: '' })
+  term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  await term.press({ key: 'pick-0' })
+  await term.unmount()
+  expect(await paneText($)).toMatch(/view only/)
+  w.out.set('bake task bind T1', 'task: T1\nstage: spec-review')
+  await $.tool.call({ tool: 'Bash', command: 'bake task bind T1' })
+  const t = await paneText($)
+  expect(t).not.toMatch(/view only/)
+  expect(t).toMatch(/Task: Ask spec/)
+  // Closing the pane (ui.close forgets the pick) is not covered: the test harness has no way to raise ui.close.
 })

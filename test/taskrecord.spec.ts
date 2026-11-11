@@ -212,3 +212,26 @@ test('needsCleanup is false when the task is closed, pushed or has a PR (A-12)',
   const pushed = foldRecord(ID, [{ ...created, at: t0 }, { type: 'pushed', at: t0, branch: 'bake/x' }])
   assert.equal(needsCleanup(pushed, late), false)
 })
+
+test('task-files lines fold into taskFiles: last total, done names without duplicates (A-1, A111)', () => {
+  const v = foldRecord(ID, [
+    created,
+    { type: 'task-files', at: 1001, total: 3 },
+    { type: 'task-files', at: 1002, total: 3, done: '1-a.md' },
+    { type: 'task-files', at: 1003, total: 4, done: '2-b.md' },
+    { type: 'task-files', at: 1004, total: 4, done: '1-a.md' },
+  ])
+  assert.deepEqual(v.taskFiles, { total: 4, done: ['1-a.md', '2-b.md'] })
+  assert.equal(v.updatedAt, 1004)
+  assert.equal(foldRecord(ID, [created]).taskFiles, null)
+})
+
+test('task-files lines without a numeric total are ignored, an empty done is not a name (A-1)', () => {
+  const v = foldRecord(ID, [
+    created,
+    { type: 'task-files', at: 1001, total: 'x', done: '1-a.md' } as unknown as TaskEvent,
+    { type: 'task-files', at: 1002, total: 2, done: '' } as unknown as TaskEvent,
+  ])
+  assert.deepEqual(v.taskFiles, { total: 2, done: [] })
+  assert.equal(foldRecord(ID, [created, { type: 'task-files', at: 1, done: '1-a.md' } as unknown as TaskEvent]).taskFiles, null)
+})

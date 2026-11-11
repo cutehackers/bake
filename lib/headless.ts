@@ -27,7 +27,7 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'SubagentHandback',
   'Bash(git add:*)',
   'Bash(git commit:*)',
-  // Only the subcommands in HEADLESS_BAKE pass checkPart.
+  // Only the subcommands headlessBakeAllowed accepts pass checkPart.
   'Bash(bake:*)',
 ]
 
@@ -193,6 +193,16 @@ function toolMatches(ruleTool: string, tool: string): boolean {
 // person's (D10): an unattended run must not approve its own changes or answer its own gates.
 export const HEADLESS_BAKE = ['stage', 'route', 'ask', 'verify', 'handoff', 'doctor', 'paths', 'push-gate', 'help']
 
+// Commands with a second word an unattended run may call: `gates check`, and `task files` (D76), which
+// only appends a line to the task's record. Other `task` subcommands stay the person's (D38).
+const HEADLESS_BAKE_SUB: Record<string, string[]> = { gates: ['check'], task: ['files'] }
+
+// Whether an unattended run may call `bake <sub> <next> ...`. Used by headless.guard and bin/bake.
+export function headlessBakeAllowed(sub: string, next: string | undefined): boolean {
+  if (HEADLESS_BAKE.includes(sub)) return true
+  return next !== undefined && (HEADLESS_BAKE_SUB[sub] ?? []).includes(next)
+}
+
 const READ_GIT = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'rev-parse', 'branch', 'merge-base', 'blame', 'grep', 'cat-file'])
 
 // Options that make a reading git command write a file or run another program.
@@ -323,7 +333,7 @@ export function checkPart(part: string, ctx: PolicyContext): Verdict {
   if (/(^|\s|\/)\.\.(\/|\s|$)/.test(part) && /^(bash|sh|python3?|node|ruby|perl)\b/.test(w[0] ?? '')) return { ok: false, reason: '.. in a script path' }
   if (w[0] === 'bake' || /\/bake(\.ts)?$/.test(w[0] ?? '')) {
     const sub = w[1] ?? 'help'
-    if (!HEADLESS_BAKE.includes(sub) && !(sub === 'gates' && w[2] === 'check')) return { ok: false, reason: `bake ${sub} is for the person, not an unattended run (D10)` }
+    if (!headlessBakeAllowed(sub, w[2])) return { ok: false, reason: `bake ${sub} is for the person, not an unattended run (D10)` }
     if (w.some((x) => /^--(command|base|project|remote)(=|$)/.test(x))) return { ok: false, reason: `bake ${sub} with an override flag` }
     return { ok: true }
   }

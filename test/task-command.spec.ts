@@ -274,3 +274,133 @@ test('task is refused in an unattended run (D38 list unchanged)', () => {
   assert.notEqual(r.status, 0)
   assert.equal(fs.existsSync(w.tasks), false)
 })
+
+// A112 (spec 2026-11-11-multi-spec-progress A-2): `bake task files` counts `<n>-<name>.md` in the calling
+// worktree's `<specs>/<spec-id>/tasks/` and appends one `task-files` line; failures write nothing.
+test('task files: counts task files, appends task-files lines, --done once per name and total (A112)', () => {
+  const w = world()
+  const id = idOf(w.bake('task', 'new', 'files').stdout)
+  const s = JSON.parse(w.bake('spec', 'new', 'progress', '--task', id).stdout)
+  for (const f of ['1-a.md', '2-b.md', '10-c.md', 'notes.md', 'x-1.md', '3-d.txt']) fs.writeFileSync(path.join(s.tasks, f), '')
+  fs.mkdirSync(path.join(s.tasks, '4-dir.md'))
+  const r = w.bake('task', 'files', id)
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'task-files: 0 of 3\n')
+  let ev = w.events(id)
+  assert.equal(ev.length, 3)
+  assert.equal(ev[2].type, 'task-files')
+  assert.equal(ev[2].total, 3)
+  assert.equal('done' in ev[2], false)
+  assert.equal(typeof ev[2].at, 'number')
+  const d = w.bake('task', 'files', id, '--done', '2-b.md')
+  assert.equal(d.status, 0, d.stderr)
+  assert.equal(d.stdout, 'task-files: 1 of 3\n')
+  ev = w.events(id)
+  assert.equal(ev.length, 4)
+  assert.deepEqual({ type: ev[3].type, total: ev[3].total, done: ev[3].done }, { type: 'task-files', total: 3, done: '2-b.md' })
+  // Same name and same total: no new line, exit 0, current count.
+  const again = w.bake('task', 'files', id, '--done', '2-b.md')
+  assert.equal(again.status, 0, again.stderr)
+  assert.equal(again.stdout, 'task-files: 1 of 3\n')
+  assert.equal(w.events(id).length, 4)
+  // The total changed: the same name is appended again with the new total.
+  fs.writeFileSync(path.join(s.tasks, '5-e.md'), '')
+  const grown = w.bake('task', 'files', id, '--done', '2-b.md')
+  assert.equal(grown.stdout, 'task-files: 1 of 4\n')
+  assert.equal(w.events(id).length, 5)
+  assert.equal(w.bake('task', 'files', id, '--done', '1-a.md').stdout, 'task-files: 2 of 4\n')
+})
+
+test('task files: ended task, no spec, missing tasks folder, unknown or path-like --done exit 1 and write nothing (A112)', () => {
+  const w = world()
+  const id = idOf(w.bake('task', 'new', 'files').stdout)
+  const file = path.join(w.tasks, id, 'events.jsonl')
+  // No spec line and no --spec.
+  let before = fs.readFileSync(file, 'utf8')
+  const nospec = w.bake('task', 'files', id)
+  assert.equal(nospec.status, 1)
+  assert.match(nospec.stderr, new RegExp(`no spec for task ${id}`))
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+  const s = JSON.parse(w.bake('spec', 'new', 'progress', '--task', id).stdout)
+  fs.writeFileSync(path.join(s.tasks, '1-a.md'), '')
+  before = fs.readFileSync(file, 'utf8')
+  for (const bad of ['2-b.md', '../1-a.md', 'tasks/1-a.md', '..\\1-a.md', '']) {
+    const r = w.bake('task', 'files', id, '--done', bad)
+    assert.equal(r.status, 1, `--done ${JSON.stringify(bad)}`)
+    assert.equal(r.stdout, '')
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+  // Missing tasks/ folder.
+  fs.rmSync(s.tasks, { recursive: true })
+  assert.equal(w.bake('task', 'files', id).status, 1)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+  // Unknown and ended tasks.
+  assert.equal(w.bake('task', 'files', '20260101-nope-0000').status, 1)
+  assert.equal(w.bake('task', 'files').status, 1)
+  const gone = idOf(w.bake('task', 'new', 'gone').stdout)
+  w.bake('task', 'end', gone, 'abandoned')
+  const gf = path.join(w.tasks, gone, 'events.jsonl')
+  const gb = fs.readFileSync(gf, 'utf8')
+  assert.equal(w.bake('task', 'files', gone, '--spec', s.id).status, 1)
+  assert.equal(fs.readFileSync(gf, 'utf8'), gb)
+})
+
+test('task files --spec: adds the spec line when missing; must match an existing spec line (A112)', () => {
+  const w = world()
+  const a = JSON.parse(w.bake('spec', 'new', 'alpha').stdout)
+  const b = JSON.parse(w.bake('spec', 'new', 'beta').stdout)
+  fs.writeFileSync(path.join(a.tasks, '1-a.md'), '')
+  fs.writeFileSync(path.join(a.tasks, '2-b.md'), '')
+  const id = idOf(w.bake('task', 'new', 'unattended like').stdout)
+  const file = path.join(w.tasks, id, 'events.jsonl')
+  const before = fs.readFileSync(file, 'utf8')
+  // A --spec that names no spec folder, or is not a spec id, writes nothing.
+  assert.equal(w.bake('task', 'files', id, '--spec', '2026-01-01-nope').status, 1)
+  assert.equal(w.bake('task', 'files', id, '--spec', '../x').status, 1)
+  assert.equal(w.bake('task', 'files', id, '--spec').status, 1)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+  // No spec line: the spec line comes first, then task-files.
+  const r = w.bake('task', 'files', id, '--spec', a.id, '--done', '1-a.md')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'task-files: 1 of 2\n')
+  let ev = w.events(id)
+  assert.deepEqual(
+    ev.map((e) => e.type),
+    ['created', 'spec', 'task-files'],
+  )
+  assert.equal(ev[1].spec_id, a.id)
+  assert.equal(ev[2].total, 2)
+  assert.equal(ev[2].done, '1-a.md')
+  // A spec line exists: the same --spec is fine and adds no second spec line; a different one fails.
+  assert.equal(w.bake('task', 'files', id, '--spec', a.id, '--done', '2-b.md').stdout, 'task-files: 2 of 2\n')
+  ev = w.events(id)
+  assert.equal(ev.filter((e) => e.type === 'spec').length, 1)
+  const after = fs.readFileSync(file, 'utf8')
+  const other = w.bake('task', 'files', id, '--spec', b.id)
+  assert.equal(other.status, 1)
+  assert.equal(fs.readFileSync(file, 'utf8'), after)
+})
+
+test('task files: project mode counts the calling worktree, not the main one (A112)', () => {
+  const w = world()
+  fs.mkdirSync(path.join(w.home, 'adapters'), { recursive: true })
+  fs.writeFileSync(path.join(w.home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, specs_dir: 'docs/specs' }))
+  const g = (...a: string[]) => spawnSync('git', a, { cwd: w.repo, encoding: 'utf8' })
+  g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init')
+  const wt = path.join(path.dirname(w.repo), 'tool-wt')
+  assert.equal(g('worktree', 'add', '-q', '-b', 'side', wt).status, 0)
+  const inWt = (...args: string[]) =>
+    spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...args], { cwd: wt, encoding: 'utf8', env: { ...process.env, BAKE_HOME: w.home, BAKE_NO_NOTIFY: '1', BAKE_HEADLESS: '' } })
+  const id = idOf(inWt('task', 'new', 'wt').stdout)
+  const s = JSON.parse(inWt('spec', 'new', 'side spec', '--task', id).stdout)
+  assert.equal(fs.realpathSync(s.tasks), path.join(fs.realpathSync(wt), 'docs', 'specs', s.id, 'tasks'))
+  fs.writeFileSync(path.join(s.tasks, '1-a.md'), '')
+  fs.writeFileSync(path.join(s.tasks, '2-b.md'), '')
+  const r = inWt('task', 'files', id, '--done', '1-a.md')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'task-files: 1 of 2\n')
+  // The main worktree has no such spec folder, so the same call there fails and writes nothing.
+  const n = w.events(id).length
+  assert.equal(w.bake('task', 'files', id, '--done', '2-b.md').status, 1)
+  assert.equal(w.events(id).length, n)
+})
