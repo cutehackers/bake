@@ -271,3 +271,30 @@ adapter는 `test/fixtures/adapters/team-app.json`을 복사해 `project`·`match
 - 끝난 뒤 scratch 저장소와 scratch `BAKE_HOME`을 지웠다. 사용자 `~/.bake`에는 scratch 프로젝트가 생기지 않았다.
 - **확인하지 못한 것**: 대화형 세션과 Desktop pane은 보지 않았다. 위임 `Skill` 호출이 실패하는 경우(D72)와 섞인 흐름 경고(D69)는 실제
   `claude`로 돌리지 않았다(node 테스트만). 한 번의 실행이라 모델이 늘 0절을 따른다는 보장은 아니다.
+
+## D73–D76 실제 실행 확인(2026-11-11, A123)
+
+대화형 `claude` 2.1.322(Opus 5.5, node v26.13.0) 세 개를 tmux(200x60) 창 셋에서 이 변경의 checkout(`726f07d`)으로 열었다(`bake dev`,
+`PATH` 앞에 이 checkout의 `bin/`, scratch `BAKE_HOME`, `--permission-mode acceptEdits`, 허용 도구 `Bash(bake:*)`, `Write`, `Read`).
+저장소는 이미 신뢰된 경로에 새로 만든 scratch 저장소 `calc`(로컬 bare remote)와 그 worktree 둘(`wt-a`, `wt-b`)이다. adapter는
+`bake adapter approve --verify --specs user`로 만들었다. 세션 A(`wt-a`)와 B(`wt-b`)에는 단계 스크립트를 `tmux paste-buffer`로 넣었고,
+세션 C(주 worktree)는 묶이지 않은 채 floor와 pane을 봤다. 버튼은 SGR 마우스 이벤트(`ESC[<0;x;yM`)를 `tmux send-keys`로 보내 눌렀다.
+화면은 `tmux capture-pane`으로 읽었다.
+
+- **준비**: A는 design-first로 `bake spec new multiply`, spec-review에서 AskUserQuestion을 열어 둔 채 멈췄다. B는 `bake spec new divide`,
+  slice에서 task 파일 셋을 쓰고 `bake task files <id>`(`task-files: 0 of 3`), implement에서 `--done 1-divide.md`를 불렀다. B의 기록에
+  `task-files` 줄 둘(`total: 3`, 그다음 `done: "1-divide.md"`)이 남았다.
+- **floor(D74)**: C의 `/bake-floor`가 `⏸ YOUR TURN · Spec review · 곱하기 spec`과 `Design-first · step 5 of 12 · …`를 맨 위에,
+  그 아래 `● Implementation · 나누기 spec`과 `Design-first · step 8 of 12 · tasks 1 of 3 · …`를 그렸다. 제목은 spec.md의 첫 `# ` 줄이다.
+- **고르기 목록(D73)**: C의 `/bake-pane`이 자기 보기(`○ Not started`) 아래에 `Other open tasks · read 14:15`와 버튼 둘을 같은
+  순서로 그렸다.
+- **터미널 버튼 누르기**: 터미널 pane의 버튼은 마우스 클릭으로 눌렸다. B의 버튼을 누르자 `[ ← This session ]`, `Spec: 나누기 spec`,
+  `Task: 나누기 추가`, `Held by session 58c20737 · view only`, `● Now · Implementation`, Files가 그려졌다.
+- **고른 보기 갱신(D16 안)**: B가 `bake stage accept`를 부른 뒤에도 C는 자기 이벤트가 없는 동안 Implementation이었고, C에 프롬프트
+  하나를 보내자 `● Now · Acceptance`가 되었다.
+- **돌아가기, 대기 작업 고르기, 닫기**: `← This session`을 누르자 자기 보기와 목록으로 돌아왔다. A를 고르자 `⏸ YOUR TURN · Spec review`,
+  `Answer in the other session.`, `Held by session 8378bade · view only`. pane 오른쪽 위 `✕`로 닫고 `/bake-pane`으로 다시 열자 자기
+  보기와 새로 읽은 목록(`read 14:17`)이었다. `/bake-pane`도 고른 작업을 잊으므로 이 순서는 `ui.close`만의 동작을 따로 가르지는 않는다.
+- 끝난 뒤 scratch 저장소, worktree, bare remote, scratch `BAKE_HOME`을 지웠다. 사용자 `~/.bake`에는 scratch 프로젝트가 생기지 않았다.
+- **확인하지 못한 것**: Desktop Svg와 원격 화면의 버튼 목록. tmux는 터미널이라 `render.log`에 `surfaces: ["terminal"]`만 남았다.
+  키보드만으로 터미널 pane 버튼에 닿는 방법은 찾지 않았다(마우스로만 눌렀다). 무인 실행의 `bake task files --spec`은 node 테스트로만 확인했다.
