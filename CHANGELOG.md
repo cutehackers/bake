@@ -2,6 +2,12 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.2 (2026-11-11)
+
+- 추가: `bake doctor`가 이 저장소에서 bake가 켜져 있는지 `enabled` 줄로 보인다(`yes (user)`, `unset`, `NO: project settings turn off bake@bake`). 꺼져 있으면 `fix` 줄에 `claude plugin enable bake@bake --scope local`을 알려 준다. 팀 저장소 `settings.json`이 bake를 끄면 user 범위로 설치해도 hook과 pane이 돌지 않던 문제를 찾아 준다.
+- 추가: `.worktreeinclude`가 있는데 `.claude/settings.local.json`이 거기 없으면 `worktrees` 줄이 새 worktree가 bake 없이 시작한다고 알린다.
+- 바뀜: `/bake-setup`이 `enabled`가 `NO`이면 위 명령과 `/reload-plugins`를 사람에게 전한다. bake는 settings 파일을 읽기만 하고 쓰지 않는다.
+
 ## 0.7.1 (2026-11-11)
 
 - 추가: `/bake-pane`을 부르면 이 프로젝트에서 다른 세션이 돌리는 열린 작업이 버튼 목록(`Other open tasks`)으로 보인다. 내 차례인 작업이 맨 위에 온다. 하나를 누르면 그 작업의 workflow 그림을 보기 전용으로 보고, `← This session`으로 돌아온다. 고르기는 이 세션의 작업 묶음을 바꾸지 않는다.
