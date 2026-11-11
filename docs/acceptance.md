@@ -298,3 +298,17 @@ adapter는 `test/fixtures/adapters/team-app.json`을 복사해 `project`·`match
 - 끝난 뒤 scratch 저장소, worktree, bare remote, scratch `BAKE_HOME`을 지웠다. 사용자 `~/.bake`에는 scratch 프로젝트가 생기지 않았다.
 - **확인하지 못한 것**: Desktop Svg와 원격 화면의 버튼 목록. tmux는 터미널이라 `render.log`에 `surfaces: ["terminal"]`만 남았다.
   키보드만으로 터미널 pane 버튼에 닿는 방법은 찾지 않았다(마우스로만 눌렀다). 무인 실행의 `bake task files --spec`은 node 테스트로만 확인했다.
+
+## A125 (D77): bake 활성화 점검
+
+2026-11-11, node v26.13.0, 이 checkout의 `bin/bake doctor`(터미널). scratch 저장소(`git init`, `.claude/settings.json`에
+`bake@bake: false`, `.worktreeinclude`에 `config/dev.json`만)에서:
+
+- `enabled    NO: project settings turn off bake@bake`, `fix        claude plugin enable bake@bake --scope local`,
+  `worktrees  .worktreeinclude does not list .claude/settings.local.json: …`가 나왔다.
+- `.claude/settings.local.json`에 `bake@bake: true`를 넣자 `enabled    yes (local)`로 바뀌었다.
+- 실제 `sgp-981-app` 저장소에서는 `enabled    yes (local)`이었다.
+- 같은 날 `worktree.sh new`를 scratch 저장소에서 돌려, `.worktreeinclude`가 `.claude/settings.local.json`을 새 worktree로
+  복사함을 확인했다(`bake@bake: true` 그대로).
+- **확인하지 못한 것**: 실제 `claude` 세션에서 `enable` 명령을 실행한 뒤 pane이 여는 것까지. 원인 진단은 사람의 세션
+  `feat-jh-fg-record-details-jobs`에서 `/reload-plugins`와 `/bake-pane`이 `bake pane opened`를 낸 것으로 확인했다.

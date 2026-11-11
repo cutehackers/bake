@@ -16,6 +16,11 @@ When this session is in a git repository, continue with the adapter gate of `/ba
 run `bake doctor`, and if it says `no adapter: /bake` or the adapter is `inferred`, run
 `bake adapter infer`, ask the three questions, and run `bake adapter approve` with the answers.
 
+If the `bake doctor` output has an `enabled` line that starts with `NO`, tell the person the command on the
+`fix` line (`claude plugin enable bake@bake --scope local`) and that open sessions need `/reload-plugins`. A `worktrees`
+line means new worktrees will not copy `.claude/settings.local.json`: tell them to add it to `.worktreeinclude`. Do
+not edit their settings files or the team repository yourself.
+
 To run another project's tasks unattended, the person runs `bake agent install` in that project.
 
 ## Remove

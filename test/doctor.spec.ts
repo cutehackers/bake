@@ -102,3 +102,25 @@ test('bake doctor prints the plugin version on its first line', () => {
   assert.equal(r.stdout.split('\n')[0], `bake ${version}`)
   assert.match(r.stdout, /no adapter: \/bake/)
 })
+
+// D77: the enabled line. Without the new fields the output is unchanged (tests above).
+const baseInfo = { version: '0.7.2', root: '/opt/bake', home: '/data/bake', writable: true, node: 'v26', launcher: '/data/bake/bin/bake', project: 'p', adapter: 'p.json', skill: 'bake', remote: null, launchd: 'n/a', specs: '/data/bake/p/specs' }
+
+test('doctor text: enabled line says where bake is turned on or off', () => {
+  const yes = doctorText({ ...baseInfo, enable: { enabled: true, layer: 'user' } }, '/Users/me')
+  assert.match(yes, /^ {2}enabled {4}yes \(user\)$/m)
+  assert.doesNotMatch(yes, /^ {2}fix /m)
+  const unset = doctorText({ ...baseInfo, enable: { enabled: null, layer: null } }, '/Users/me')
+  assert.match(unset, /^ {2}enabled {4}unset/m)
+  const no = doctorText({ ...baseInfo, enable: { enabled: false, layer: 'project' } }, '/Users/me')
+  assert.match(no, /^ {2}enabled {4}NO: project settings turn off bake@bake$/m)
+  assert.match(no, /^ {2}fix {8}claude plugin enable bake@bake --scope local$/m)
+})
+
+test('doctor text: worktrees line only when the local file is not copied, and the delegate line stays last', () => {
+  const t = doctorText({ ...baseInfo, skill: 'ship', enable: { enabled: true, layer: 'local' }, worktreeIncludeMissing: true }, '/Users/me').split('\n')
+  assert.match(t.join('\n'), /^ {2}worktrees {2}\.worktreeinclude does not list \.claude\/settings\.local\.json/m)
+  assert.match(t[t.length - 1], /^→ /)
+  const none = doctorText({ ...baseInfo, enable: { enabled: true, layer: 'local' }, worktreeIncludeMissing: false }, '/Users/me')
+  assert.doesNotMatch(none, /worktrees/)
+})
