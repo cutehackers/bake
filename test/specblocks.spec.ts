@@ -9,6 +9,8 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
   formatIssue,
+  INDEX_START,
+  INDEX_END,
   parseSpec, parseTask, checkSpec, renderIndex, replaceIndex, closure, renderFragment, dependents, renderImpact,
   setEvidence, resolveRef, parseRef, utf8Length, blockHash, type ParsedSpec, type TaskFile,
 } from '../lib/specblocks.ts'
@@ -432,14 +434,12 @@ test('A5 a 2,001-byte Korean block warns, a 2,000-byte block does not, both exit
   assert.deepEqual(at.warnings, [])
 })
 
-test('A5 a 40,001-byte file warns with exit 0', () => {
-  const fresh = indexed(alphaText)
-  const pad = 40001 - utf8Length(fresh)
-  const big = fresh.replace('문제 문장.', '문제 문장. ' + 'b'.repeat(pad - 1))
+test('A5 a 40,001-byte research file warns with exit 0', () => {
+  const big = alphaFacts + '\n' + 'b'.repeat(40001 - utf8Length(alphaFacts) - 2) + '\n'
   assert.equal(utf8Length(big), 40001)
-  const r = checkSpec(alpha(big), { others: [beta(), gamma()] })
+  const r = checkSpec(alpha(indexed(alphaText, ALPHA, big), big), { others: [beta(), gamma()] })
   assert.equal(r.exitCode, 0)
-  assert.deepEqual(r.warnings.map((w) => `${w.file}:${w.line}: ${w.id}: ${w.reason}`), [`specs/${ALPHA}/spec.md:1: file: 40001 bytes > 40000`])
+  assert.deepEqual(r.warnings.filter((w) => w.id === 'file').map((w) => `${w.file}:${w.line}: ${w.id}: ${w.reason}`), [`specs/${ALPHA}/research/facts.md:1: file: 40001 bytes > 40000`])
 })
 
 // --- A6: 색인 ---
@@ -805,4 +805,29 @@ test('X blocks are allowed in §1 Problem and in research files, nowhere else in
   const inDesign = alphaText.replace('## 4. Design\n', '## 4. Design\n\n### X9. 설계 절 사실\n- source: todo.ts:1\n\n본문.\n')
   const bad = checkSpec(alpha(inDesign), { others: [beta(), gamma()] })
   assert.ok(bad.errors.some((i) => i.id === 'X9' && /자리와 맞지 않는 종류/.test(i.reason)), bad.errors.map(formatIssue).join('\n'))
+})
+
+// D4 (2026-11-12): the file-size warning measures what a person writes. The generated index between the markers
+// grows with the number of blocks and lets readers skip the body, so it is not counted.
+test('A5 the file-size warning counts bytes outside the index markers', () => {
+  const fresh = indexed(alphaText)
+  const idx = fresh.slice(fresh.indexOf(INDEX_START), fresh.indexOf(INDEX_END) + INDEX_END.length)
+  const outside = utf8Length(fresh) - utf8Length(idx)
+  const big = fresh.replace('문제 문장.', '문제 문장. ' + 'b'.repeat(40001 - outside - 1))
+  const r = checkSpec(alpha(big), { others: [beta(), gamma()] })
+  assert.deepEqual(r.warnings.map((w) => `${w.id}: ${w.reason}`), ['file: 40001 bytes outside the index > 40000'])
+  const under = fresh.replace('문제 문장.', '문제 문장. ' + 'b'.repeat(40000 - outside - 1))
+  assert.ok(utf8Length(under) > 40000, 'the whole file is over the limit')
+  assert.deepEqual(checkSpec(alpha(under), { others: [beta(), gamma()] }).warnings, [])
+})
+
+// Review note 4 (2026-11-12): an evidence value stays one inert line: no HTML comment opener that would hide the
+// rest of the spec when rendered, no line break that would add lines to the block.
+test('D8 setEvidence writes the value as one line with no HTML comment opener', () => {
+  const text = indexed(alphaText)
+  const a = alpha(text).blocks.find((b) => b.kind === 'A')!
+  const out = setEvidence(text, a.id, 'ok <!-- hidden\nsecond line -->')!
+  const line = out.split('\n').find((l) => l.startsWith('- evidence:') && l.includes('ok'))!
+  assert.equal(line, '- evidence: ok &lt;!-- hidden second line --&gt;')
+  assert.equal(out.split('\n').length, text.split('\n').length)
 })

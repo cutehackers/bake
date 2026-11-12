@@ -184,7 +184,7 @@ test('a SPEC without §4.4.2 fails with "SPEC §4.4.2 not found"', () => {
 test('the reviewer prompt checks evidence per criterion ID, reports it, and edits no file (D85)', () => {
   const r = read('agents/bake-reviewer.md').replace(/\s+/g, ' ')
   assert.match(r, /Do not edit files\./)
-  assert.match(r, /for every acceptance criterion block .*check its evidence and write one line in your report that starts with the criterion ID/)
+  assert.match(r, /for every acceptance criterion block .*check its evidence and write one line that starts with the criterion ID under a heading `## 수용 근거` in your report/)
   assert.match(r, /never write evidence into the spec/)
 })
 

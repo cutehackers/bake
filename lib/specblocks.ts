@@ -595,9 +595,13 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
     const n = utf8Length(b.text)
     if (n > BLOCK_BYTES) warnings.push({ file: b.file, line: b.line, id: b.id, reason: `${n} bytes > ${BLOCK_BYTES}` })
   }
+  // A file is measured without its generated index (D4, 2026-11-12): the warning is about what a person writes.
   for (const f of spec.files) {
-    const n = utf8Length(f.text)
-    if (n > FILE_BYTES) warnings.push({ file: f.path, line: 1, id: 'file', reason: `${n} bytes > ${FILE_BYTES}` })
+    const a = f.text.indexOf(INDEX_START)
+    const z = a < 0 ? -1 : f.text.indexOf(INDEX_END, a)
+    const counted = z < 0 ? f.text : f.text.slice(0, a) + f.text.slice(z + INDEX_END.length)
+    const n = utf8Length(counted)
+    if (n > FILE_BYTES) warnings.push({ file: f.path, line: 1, id: 'file', reason: `${n} bytes${z < 0 ? '' : ' outside the index'} > ${FILE_BYTES}` })
   }
 
   const byPlace = (a: Issue, b: Issue) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1)
@@ -650,7 +654,7 @@ export function closure(specs: ParsedSpec[], specId: string, refs: string[]): Fr
   }
 }
 
-/** 조각을 D6의 순서로 낸다: Intent, Non-goals, 전역 블록, 폐포, 요청한 블록, 덮는 수용 조건, 가리키는 블록(ID와 제목). */
+/** 조각을 D6의 순서로 낸다: Intent, Non-goals, 전역 블록, 폐포, 요청한 블록, 덮는 수용 조건. 가리키는 쪽(아래 방향)은 impact만 낸다. */
 export function renderFragment(f: Fragment): string {
   const out: string[] = f.notFound.map((r) => `${r}: not found`)
   const part = (title: string, blocks: Block[]) => {
@@ -723,6 +727,8 @@ export function setEvidence(text: string, aId: string, value: string): string | 
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') offsets.push(i + 1)
   const from = offsets[at]
   const to = from + s.lines[at].length
-  const v = value.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+  // One inert line (review 2026-11-12): line breaks become spaces and HTML comment markers are escaped, so the
+  // value can neither add lines to the block nor hide the rest of the spec when it is rendered.
+  const v = value.replace(/\s*[\r\n]+\s*/g, ' ').trim().replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;')
   return text.slice(0, from) + (v ? `- evidence: ${v}` : '- evidence:') + text.slice(to)
 }

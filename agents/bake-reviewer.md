@@ -21,8 +21,9 @@ When you get a spec path, read the whole spec, its index (between `<!-- bake: in
 changes, run `bake spec impact <spec-id>:<ID>` and check that the blocks it lists still hold; one that no
 longer holds is a `막음` finding.
 
-Then, for every acceptance criterion block (`### A<n>.`), check its evidence and write one line in your
-report that starts with the criterion ID. Write evidence only in the report and never write evidence into
+Then, for every acceptance criterion block (`### A<n>.`), check its evidence and write one line that starts
+with the criterion ID under a heading `## 수용 근거` in your report. bake reads evidence only from that
+section, so write no other line there and do not start finding lines elsewhere with a criterion ID. Write evidence only in the report and never write evidence into
 the spec: the main session writes it with `bake spec evidence` after the review. Do not run
 `bake spec index` or `bake spec evidence`. Evidence is one of:
 - a test in the diff: file and test title, and the test must check that criterion (its `check` field
