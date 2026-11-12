@@ -138,6 +138,12 @@ function trackedFiles(dir: string): string[] {
   return r.code === 0 ? r.stdout.split('\0').filter(Boolean) : []
 }
 
+// D92: origin when there is one, else the main worktree, so the repository selects the adapter it wrote.
+function matchFor(p: Project): Pick<Adapter, 'match'> {
+  if (p.remote) return { match: { remote: normalizeRemote(p.remote) } }
+  return p.mainWorktree ? { match: { path: p.mainWorktree } } : {}
+}
+
 export function inferAdapter(p: Project, inferred: InferredLayout = inferLayout(trackedFiles(p.repoRoot ?? p.cwd))): Adapter {
   const dir = p.repoRoot ?? p.cwd
   const tc = detectToolchain(dir)
@@ -145,7 +151,7 @@ export function inferAdapter(p: Project, inferred: InferredLayout = inferLayout(
   const first = verifyCmd.split(' ').slice(0, 2).join(' ')
   return {
     project: p.key,
-    ...(p.remote ? { match: { remote: normalizeRemote(p.remote) } } : {}),
+    ...matchFor(p),
     status: 'inferred',
     stage_map: [],
     graph: BAKE_GRAPH,
@@ -195,8 +201,10 @@ function namedDocs(a: Args, repoRoot: string): Record<string, string> {
   return named
 }
 
-function approvedAdapter(cur: Adapter, a: Args, repoRoot: string): { next: Adapter; removed: string[] } {
-  const next: Adapter = { ...cur, status: 'approved' }
+function approvedAdapter(cur: Adapter, a: Args, p: Project): { next: Adapter; removed: string[] } {
+  const repoRoot = p.repoRoot ?? p.cwd
+  // D92: an adapter written without match (older bake, no origin) gets one, or no repository would select it.
+  const next: Adapter = { ...cur, ...(cur.match ? {} : matchFor(p)), status: 'approved' }
   const command = flag(a, 'verify-command')?.trim()
   if (command) {
     next.verify = { ...cur.verify, command, approved: true }
@@ -284,7 +292,7 @@ export function adapterCmd(a: Args): number {
   if (sub === 'approve') {
     const cur = readJson<Adapter>(file)
     if (!cur) throw new CliError(`no adapter at ${file}`)
-    const { next, removed } = approvedAdapter(cur, a, p.repoRoot ?? p.cwd)
+    const { next, removed } = approvedAdapter(cur, a, p)
     const errs = validateAdapter(next)
     if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
     fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n')

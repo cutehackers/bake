@@ -139,11 +139,18 @@ function checkTemplate(value: unknown, at: string, required: Placeholder[]): Lay
     }
   }
   // The first segment is a fixed folder: otherwise the folders an unattended run may edit (layoutRoots) would be the
-  // whole repository (review 2026-11-12).
-  if (segs[0].includes('{')) return { path: at, message: 'must start with a fixed folder, not a placeholder' }
+  // whole repository (review 2026-11-12). `.` and empty segments name no folder (D93).
+  if (!hasFixedFolder(t)) return { path: at, message: segs[0].includes('{') ? 'must start with a fixed folder, not a placeholder' : 'must start with a fixed folder' }
   const missing = required.filter((r) => !t.includes(`{${r}}`))
   if (missing.length) return { path: at, message: `must contain ${missing.map((m) => `{${m}}`).join(' and ')}` }
   return null
+}
+
+// D93: after `.` and empty segments, the first segment is a name without a placeholder. `absolute` drops the same
+// segments, so this is the folder layoutRoots starts from.
+export function hasFixedFolder(p: string): boolean {
+  const first = p.split('/').find((x) => x !== '.' && x !== '')
+  return first !== undefined && !first.includes('{')
 }
 
 // F7: one error per bad field, with its path and reason.

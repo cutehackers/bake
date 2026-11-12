@@ -363,6 +363,31 @@ test('F7: a template whose first segment holds a placeholder is a validation err
   assert.deepEqual(validateLayout({ spec: 'docs/{id}.md', tasks: '.tasks/{id}/{n}-{slug}.md' }), [])
 })
 
+// D93: `.` and empty segments name no folder, so a template that starts with them has the same problem.
+test('D93: a template whose first folder is only "." or empty segments is a validation error', () => {
+  for (const [layout, at] of [
+    [{ spec: './{id}.md' }, 'layout.spec'],
+    [{ spec: './{id}/spec.md' }, 'layout.spec'],
+    [{ spec: '././/{id}.md' }, 'layout.spec'],
+    [{ spec: 'docs/{id}.md', tasks: './{id}/{n}-{slug}.md' }, 'layout.tasks'],
+  ] as const) {
+    const errs = validateLayout(layout)
+    assert.deepEqual(errs.map((e) => e.path), [at], JSON.stringify(layout))
+    assert.match(errs[0].message, /must start with a fixed folder/)
+  }
+  assert.deepEqual(validateLayout({ spec: './docs/{id}.md' }), [])
+})
+
+test('D93: specs_dir must name a folder: ".", "./" and "/" are validation errors', () => {
+  const v = (specs_dir: unknown) => validateAdapter({ ...builtinAdapter('tool'), specs_dir }).map((e) => `${e.path}: ${e.message}`)
+  for (const bad of ['.', './', './.', './/', '/', '']) assert.deepEqual(v(bad), ['specs_dir: must start with a fixed folder'], JSON.stringify(bad))
+  assert.deepEqual(v(3), ['specs_dir: must be a non-empty string'])
+  for (const ok of ['docs/specs', './docs/specs', 'docs/specs/', '/abs/specs']) assert.deepEqual(v(ok), [], ok)
+  // So no adapter reaches layoutRoots with the repository root as its edit scope.
+  const where = { repo: '/repo', homeSpecs: '/h/p/specs' }
+  assert.deepEqual(layoutRoots(adapter({ specs_dir: './docs/specs' }), where), ['/repo/docs/specs'])
+})
+
 test('layoutRoots lists a folder once whatever the template order', () => {
   const where = { repo: '/repo', homeSpecs: '/h/p/specs' }
   const a = layoutRoots({ layout: { spec: 'docs/specs/x/{id}.md', tasks: 'docs/{id}/{n}-{slug}.md' } } as never, where)

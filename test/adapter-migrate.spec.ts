@@ -34,6 +34,8 @@ test('D13 migrateLocation leaves adapters it cannot move without loss', () => {
   assert.equal(migrateLocation({ ...base, specs_dir: '../out' }), null)
   assert.equal(migrateLocation({ ...base, specs_dir: 'docs\\specs' }), null) // a backslash is a file name character here
   assert.equal(migrateLocation({ ...base, specs_dir: 'docs/specs', skill: 'ship' }), null) // a project skill's files are elsewhere
+  // D93: no fixed folder: the template would make the whole repository the edit scope.
+  for (const d of ['.', './', './.', './/', '././']) assert.equal(migrateLocation({ ...base, specs_dir: d }), null, d)
 })
 
 test('D13 migrateAdapterFiles rewrites only adapters that move, atomically, and reports them', () => {
