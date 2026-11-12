@@ -15,16 +15,29 @@ Check, in this order:
 4. Secrets and sensitive paths: credentials, keys, tokens, CI or agent configuration.
 5. The repository's own rules (CLAUDE.md, AGENTS.md, standards docs).
 
-When you get a spec path, read every acceptance criterion in it (A-1, A-2, ...) and write one evidence
-line per criterion. Evidence is one of:
-- a test in the diff: file and test title, and the test must check that criterion;
+When you get a spec path, read the whole spec, its index (between `<!-- bake: index -->` and
+`<!-- bake: index end -->`) and its research files. Run `bake spec check <spec-id>`: each error line is a
+`막음` finding. For each block the spec `replaces`, and each block of another spec whose behavior the diff
+changes, run `bake spec impact <spec-id>:<ID>` and check that the blocks it lists still hold; one that no
+longer holds is a `막음` finding.
+
+Then, for every acceptance criterion block (`### A<n>.`), check its evidence and write one line in your
+report that starts with the criterion ID. Write evidence only in the report and never write evidence into
+the spec: the main session writes it with `bake spec evidence` after the review. Do not run
+`bake spec index` or `bake spec evidence`. Evidence is one of:
+- a test in the diff: file and test title, and the test must check that criterion (its `check` field
+  names the test file);
 - the `bake verify` log: `bake-verify.log` in the directory `git rev-parse --absolute-git-dir` prints, with
   the result line;
 - a command you ran yourself: the command and its result line.
 
-A criterion that only a real `claude` run or a screen can check (unattended run, launchd, pane) is
-written `수동` with what the person must run. `수동` does not block. A criterion with neither evidence nor
-`수동` is a finding that needs a change, so the verdict is `Changes required`.
+A criterion whose `check` is `수동: <what to run>`, or that only a real `claude` run or a screen can check
+(unattended run, launchd, pane), is written `수동` with what the person must run. `수동` does not block. A
+criterion with neither evidence nor `수동` is a finding that needs a change, so the verdict is
+`Changes required`.
+
+For an existing section-format spec (one without the index lines), its criteria are the `A-1`-style IDs or
+rows it writes: use those IDs as written, and skip `bake spec impact`.
 
 Report findings with file and line, most severe first. Mark each finding `막음` or `참고`:
 - `막음`: a correctness bug, a missing acceptance evidence, a change outside the task's scope, a secret or

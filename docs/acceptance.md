@@ -312,3 +312,24 @@ adapter는 `test/fixtures/adapters/team-app.json`을 복사해 `project`·`match
   복사함을 확인했다(`bake@bake: true` 그대로).
 - **확인하지 못한 것**: 실제 `claude` 세션에서 `enable` 명령을 실행한 뒤 pane이 여는 것까지. 원인 진단은 사람의 세션
   `feat-jh-fg-record-details-jobs`에서 `/reload-plugins`와 `/bake-pane`이 `bake pane opened`를 낸 것으로 확인했다.
+
+## A139 (spec 2026-11-12-spec-format-units A14): 실제 bake-specifier가 쓴 블록 형식 spec이 check를 통과한다
+
+2026-11-12, Claude Code 2.1.322, node v26.13.0. scratch git 저장소(10줄짜리 todo CLI 하나, remote 없음, scratch `BAKE_HOME`)에서
+`claude -p --plugin-dir <이 checkout>`으로 메인 세션을 띄워 `bake:bake-specifier`를 dispatch했다. 주제는 "add에 `--due`, list에 마감일과
+지난 항목 표시"이고 brief만 손으로 썼다. spec은 손대지 않았다.
+
+- **첫 실행(고치기 전 프롬프트)**: dispatch가 brief와 spec 경로만 넘겼다. specifier는 블록 31개(D 9, A 7, F 8, I 3, O 2, R 2)를 블록 형식으로
+  썼지만 사실 블록을 `research/` 대신 spec 옆 `research.md`에 두었다. `bake spec index` 뒤 `bake spec check`는 exit 1, "풀리지 않는 참조: X…"
+  11줄이었다. 원인은 dispatch에 research 위치가 없고 프롬프트가 "this spec's research files"라고만 적은 것이다.
+- **고친 것**: `/bake`가 dispatch에 `bake spec new`의 `research` 경로를 넘기고, specifier는 그곳에만 research 파일을 쓰며, 위치가 없으면(research 틀
+  없는 배치) 사실 블록을 §1 Problem에 둔다. 검사기도 §1의 X를 받는다(spec D1, D7).
+- **둘째 실행(고친 프롬프트, research 경로 포함)**: 블록 34개(D 9, A 7, F 9, I 3, O 3, R 3), 사실은 `research/todo-cli.md`. `bake spec index`
+  뒤 `bake spec check` exit 0, 오류·경고 없음.
+- 이 저장소의 `docs/specs/2026-11-12-spec-format-units`는 `layout`(`docs/specs/{id}/spec.md`, `named.main: docs/SPEC.md`)을 둔 scratch
+  adapter로 index와 check를 돌려 exit 0이었다(경고: 파일 47,754 bytes 중 색인 9,127 bytes, D8 2,120 bytes). `test/spec-docs.spec.ts`가 같은
+  검사를 `npm run check`에서 한다.
+- **확인하지 못한 것(A140, spec A15)**: 결정 다섯 개 이상인 spec의 design-first 실제 실행에서 implementer가 `bake spec show`만 읽고 spec 전체를
+  Read하지 않는지. 사용자 adapter(`~/.bake/adapters/bake.json`)에 `layout`을 적는 일은 배포 뒤로 미뤘다. 설치본 0.7.2는 모르는 필드를
+  거부하지 않고 무시하므로(`git show 24998a7:lib/adapter.ts`의 `validateAdapter`), `approve`가 `specs_dir`을 지우면 설치본의 spec 위치가
+  `$BAKE_HOME`으로 바뀐다.

@@ -119,20 +119,23 @@ function guard(input: HookInput): string | void {
     return stop(`bake: ${p.adapter.skill} needs a person; handed over as an interactive task`)
   }
 
-  // `bake ask` and `bake handoff` write bake data and push, which the sandbox forbids; the guard runs them
+  // `bake ask` and `bake handoff` write bake data and push, and `bake spec evidence <spec>` reads review records,
+  // which the sandbox forbids; the guard runs them
   // here, outside it, from an argv array (no shell). The tool call itself does not run (D41).
   if (tool === 'Bash') {
     const priv = privilegedBake(String(ti.command ?? ''))
     if (priv) {
       // Well under the hook's own 900 s limit, so a slow push never leaves the hook cut off midway.
-      const r = spawnSync(process.execPath, [path.join(BAKE_ROOT, 'bin', 'bake.ts'), priv.sub, ...priv.args], { cwd: input.cwd ?? process.cwd(), encoding: 'utf8', env: process.env, timeout: 12 * 60_000 })
+      const argv = priv.sub === 'spec-evidence' ? ['spec', 'evidence', ...priv.args] : [priv.sub, ...priv.args]
+      const r = spawnSync(process.execPath, [path.join(BAKE_ROOT, 'bin', 'bake.ts'), ...argv], { cwd: input.cwd ?? process.cwd(), encoding: 'utf8', env: process.env, timeout: 12 * 60_000 })
       const said = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(0, 1500)
       if (priv.sub === 'ask') {
         // Only a question that reached the inbox ends the session; a malformed one is the model's to fix.
         if (r.status !== 0) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `bake ask failed: ${said}` } })
         return stop(`bake ask: ${said || 'question sent'}. The session ends here; the answer resumes it.`)
       }
-      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `bake handoff ran outside the sandbox (exit ${r.status}): ${said}` } })
+      const name = priv.sub === 'spec-evidence' ? 'bake spec evidence' : 'bake handoff'
+      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${name} ran outside the sandbox (exit ${r.status}): ${said}` } })
     }
     if (/(^|[\s;&|(])bake\s+(ask|handoff)\b/.test(String(ti.command ?? ''))) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Run bake ask or bake handoff alone, with plain quotes (no $, backticks or pipes).' } })
   }

@@ -7,8 +7,13 @@ import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable } from '../home.ts'
 import { resolveProject, loadAdapters, rememberProject } from '../project.ts'
 import type { Project } from '../project.ts'
-import { appendJsonl } from '../fsx.ts'
-import { SPEC_STATUSES, isSpecId, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
+import { appendJsonl, writeTextAtomic } from '../fsx.ts'
+import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths, specRoot, specTemplate, taskFileTemplate } from '../specs.ts'
+import type { LoadedSpecs } from '../specs.ts'
+import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
+import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
+import { ignoredLocationFields } from '../../speclayout.ts'
+import { SPEC_STATUSES, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
 import type { SpecStatusLine } from '../../spec.ts'
 import { writeCorrection } from '../corrections.ts'
 import { buildCorrection, serializeCorrection } from '../../correction.ts'
@@ -19,6 +24,8 @@ import type { Args } from '../cli.ts'
 import { agentStatus } from './launchd.ts'
 import { launcherPath } from './setup.ts'
 import { openTask } from './task.ts'
+import { readReview } from '../reviews.ts'
+import { headSha } from '../git.ts'
 import { appendEvent } from '../tasks.ts'
 import { pluginEnabled } from '../../plugins.ts'
 import type { PluginEnabled } from '../../plugins.ts'
@@ -159,59 +166,217 @@ export function checkCore(): number {
   return 1
 }
 
-function specsRoot(p: Project): string {
-  return p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
-}
-
 // Paths the skills need, as JSON. spec_status is where status.jsonl lives, always in $BAKE_HOME (D44).
+// `specs` is the folder that holds the specs the layout finds (spec 2026-11-12 D9).
 export function paths(): number {
   const p = resolveProject(process.cwd())
-  out(JSON.stringify({ bake_root: BAKE_ROOT, bake_home: bakeHome(), project: p.key, project_dir: p.dirs.root, specs: specsRoot(p), spec_status: p.dirs.specs, corrections: p.dirs.corrections, retro: path.join(p.dirs.root, 'retro'), holdout: p.dirs.holdout }, null, 2))
+  out(JSON.stringify({ bake_root: BAKE_ROOT, bake_home: bakeHome(), project: p.key, project_dir: p.dirs.root, specs: specRoot(p), spec_status: p.dirs.specs, corrections: p.dirs.corrections, retro: path.join(p.dirs.root, 'retro'), holdout: p.dirs.holdout }, null, 2))
   return 0
 }
 
-// `bake spec new <slug> [--task <task-id>]`: makes specs/<YYYY-MM-DD>-<slug>/ (-2, -3 when taken) with research/ and
-// tasks/, and prints its paths. `brief` is always $BAKE_HOME/<project>/specs/<spec-id>/brief.md, even with specs_dir;
-// the /bake skill writes it, this command does not make it (D46).
+const SPEC_USAGE =
+  'bake spec new <slug> [--task <task-id>] | mark <spec-id> <status> [--branch b] [--pr url] | list | show <spec> <ref>... | check <spec> | impact [<spec>] <ref>... | index <spec> | evidence <spec> [<A-id> <text>]'
+
+// F1: the layout found no such spec. Nothing is written; the template and the adapter files that were not
+// read (validation failed) are printed one per line.
+function specNotFound(p: Project, id: string): number {
+  out(`${id}: spec not found`)
+  out(`searched: ${specTemplate(p)}`)
+  for (const r of rejectedAdapters()) out(`adapter not read (invalid): ${r.file}`)
+  return 1
+}
+
+// The spec `id` among the parsed specs, its absolute file, and its task files (only with a task template).
+function findSpec(p: Project, id: string): { loaded: LoadedSpecs; spec: ParsedSpec; file: string; tasks: ParsedTask[] | undefined } | null {
+  const loaded = readSpecs(p)
+  const spec = loaded.specs.find((s) => s.id === id)
+  if (!spec) return null
+  const file = loaded.entries.find((e) => e.id === id)?.spec ?? path.resolve(loaded.base, spec.file)
+  const tasks = loaded.tasks && id in loaded.tasks ? loaded.tasks[id] : undefined
+  return { loaded, spec, file, tasks }
+}
+
+// `bake spec new <slug> [--task <task-id>]`: makes the folders the layout names for <YYYY-MM-DD>-<slug> (-2, -3
+// when the spec file, spec folder, tasks or research folder is taken) and prints its paths; keys whose template
+// the layout lacks are left out (F6). The spec file itself is the specifier's. `brief` is always
+// $BAKE_HOME/<project>/specs/<spec-id>/brief.md; the /bake skill writes it, this command does not (D46).
 // With --task it appends a `spec` line to that task's record (D45).
-// `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
-// `bake spec list`: each spec with its status; files from before D44 show "-".
-export function spec(a: Args): number {
-  const sub = a._[0]
-  const p = resolveProject(process.cwd())
-  const root = specsRoot(p)
-  if (sub === 'new') {
-    const slug = specSlug(a._.slice(1).join(' '))
-    if (!slug) throw new CliError('bake spec new <slug> [--task <task-id>]')
-    // --task links the spec to an open task record (D45); checked before the folder is made.
-    const taskId = flag(a, 'task')
-    if (has(a, 'task') && !taskId) throw new CliError('bake spec new <slug> --task <task-id>')
-    if (taskId) openTask(p.key, taskId, 'bake spec new')
-    const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
-    fs.mkdirSync(root, { recursive: true })
-    for (let n = 1; ; n++) {
-      const id = n === 1 ? base : `${base}-${n}`
-      const dir = path.join(root, id)
+function specNew(p: Project, a: Args): number {
+  const slug = specSlug(a._.slice(1).join(' '))
+  if (!slug) throw new CliError('bake spec new <slug> [--task <task-id>]')
+  // --task links the spec to an open task record (D45); checked before any folder is made.
+  const taskId = flag(a, 'task')
+  if (has(a, 'task') && !taskId) throw new CliError('bake spec new <slug> --task <task-id>')
+  if (taskId) openTask(p.key, taskId, 'bake spec new')
+  const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? base : `${base}-${n}`
+    const sp = specPaths(p, id)
+    const idPath = specIdPath(p, id)
+    if ([sp.spec, sp.tasksDir, sp.researchDir, idPath].some((x) => x !== undefined && fs.existsSync(x))) continue
+    const dir = path.dirname(sp.spec)
+    if (idPath !== sp.spec) {
+      // Folder layout: making the spec's own folder claims the id.
+      fs.mkdirSync(path.dirname(idPath), { recursive: true })
       try {
-        fs.mkdirSync(dir)
+        fs.mkdirSync(idPath)
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
         throw e
       }
-      // Sub-folders first: on failure the command fails with no `spec` line and no JSON; the spec folder stays.
-      const research = path.join(dir, 'research')
-      const tasks = path.join(dir, 'tasks')
-      fs.mkdirSync(research)
-      fs.mkdirSync(tasks)
-      if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
-      out(JSON.stringify({ id, dir, spec: path.join(dir, 'spec.md'), research, tasks, brief: path.join(p.dirs.specs, id, 'brief.md'), status: path.join(p.dirs.specs, id, 'status.jsonl') }, null, 2))
+    }
+    // Sub-folders first: on failure the command fails with no `spec` line and no JSON.
+    fs.mkdirSync(dir, { recursive: true })
+    if (sp.researchDir) fs.mkdirSync(sp.researchDir, { recursive: true })
+    if (sp.tasksDir) fs.mkdirSync(sp.tasksDir, { recursive: true })
+    if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
+    const taskFile = sp.tasksDir ? taskFileTemplate(p) : undefined
+    out(
+      JSON.stringify(
+        {
+          id,
+          dir,
+          spec: sp.spec,
+          ...(sp.researchDir ? { research: sp.researchDir } : {}),
+          ...(sp.tasksDir ? { tasks: sp.tasksDir } : {}),
+          ...(taskFile ? { task_file: taskFile } : {}),
+          brief: path.join(p.dirs.specs, id, 'brief.md'),
+          status: path.join(p.dirs.specs, id, 'status.jsonl'),
+        },
+        null,
+        2,
+      ),
+    )
+    return 0
+  }
+}
+
+// `bake spec list`: each spec the layout finds with its status. Without adapter `layout`, flat `.md` files in
+// the specs folder (from before D44) show "-".
+function specList(p: Project): number {
+  const rows: [string, string][] = []
+  for (const e of specFiles(p)) {
+    let text = ''
+    try {
+      text = fs.readFileSync(path.join(p.dirs.specs, e.id, 'status.jsonl'), 'utf8')
+    } catch {
+      // draft
+    }
+    rows.push([e.id, specStatus(text)])
+  }
+  if (layoutOf(p).source !== 'layout') {
+    let names: fs.Dirent[] = []
+    try {
+      names = fs.readdirSync(specRoot(p), { withFileTypes: true })
+    } catch {
+      // no specs yet
+    }
+    for (const e of names) if (e.isFile() && e.name.endsWith('.md')) rows.push([e.name, '-'])
+  }
+  for (const [name, status] of rows.sort((x, y) => x[0].localeCompare(y[0]))) out(`${name}  ${status}`)
+  return 0
+}
+
+// `bake spec show|check|impact|index|evidence` (spec 2026-11-12 D4–D6, D8, F1, F2, F4): read the specs the layout
+// finds and call the pure functions in lib/specblocks.ts. Only index and evidence write, and only the spec file.
+function specRead(p: Project, sub: string, a: Args): number {
+  const [id, ...rest] = a._.slice(1)
+  if (sub === 'impact') {
+    if (!id) throw new CliError('bake spec impact [<spec>] <ref>...')
+    const home = parseRef(id) ? null : id
+    const refs = home ? rest : [id, ...rest]
+    if (!refs.length) throw new CliError('bake spec impact [<spec>] <ref>...')
+    const loaded = readSpecs(p)
+    if (!loaded.specs.length || (home && !loaded.specs.some((s) => s.id === home))) return specNotFound(p, home ?? id)
+    const imp = dependents(loaded.specs, home, refs, loaded.tasks ?? {})
+    out(renderImpact(imp))
+    return imp.notFound.length ? 1 : 0
+  }
+  if (!id) throw new CliError(`bake spec ${sub} <spec>${sub === 'show' ? ' <ref>...' : sub === 'evidence' ? ' [<A-id> <text>]' : ''}`)
+  if (sub === 'show' && !rest.length) throw new CliError('bake spec show <spec> <ref>...')
+  if (sub === 'evidence' && rest.length && (rest.length < 2 || !rest.slice(1).join(' ').trim())) throw new CliError('bake spec evidence <spec> [<A-id> <text>]')
+  const found = findSpec(p, id)
+  if (!found) return specNotFound(p, id)
+  const { loaded, spec, file, tasks } = found
+  if (sub === 'show') {
+    const f = closure(loaded.specs, id, rest)
+    out(renderFragment(f))
+    return f.notFound.length ? 1 : 0
+  }
+  if (sub === 'check') {
+    const r = checkSpec(spec, { others: loaded.specs, tasks, exists: (rel) => fs.existsSync(path.resolve(loaded.base, rel)) })
+    if (r.lines.length) out(r.lines.join('\n'))
+    return r.exitCode
+  }
+  const text = fs.readFileSync(file, 'utf8')
+  if (sub === 'index') {
+    if (spec.format === 'sections') {
+      out('format: sections')
       return 0
     }
+    const next = replaceIndex(text, renderIndex(spec, tasks))
+    if (next === null) throw new CliError(`bake spec index: no index markers in ${spec.file}`)
+    if (next !== text) writeTextAtomic(file, next)
+    out(`${spec.file}: index ${next === text ? 'unchanged' : 'written'}`)
+    return 0
   }
+  if (!rest.length) return evidenceFromReview(p, spec, file, text)
+  // evidence <spec> <A-id> <text>: one line by hand.
+  const [aId, ...words] = rest
+  const next = setEvidence(text, aId, words.join(' '))
+  if (next === null) {
+    out(`${aId}: no acceptance criterion with an evidence line in ${spec.file}`)
+    return 1
+  }
+  if (next !== text) writeTextAtomic(file, next)
+  out(`${spec.file}: ${aId} evidence written`)
+  return 0
+}
+
+// `bake spec evidence <spec>` (D8): every acceptance criterion's `evidence` line from the review record of HEAD
+// (the reviewer's per-criterion lines). Only those lines change. No record with evidence: nothing is written,
+// exit 1. Criteria the record lacks are named and left as they are, exit 1.
+function evidenceFromReview(p: Project, spec: ParsedSpec, file: string, text: string): number {
+  if (spec.format === 'sections') {
+    out('format: sections')
+    return 0
+  }
+  const sha = headSha(p.cwd)
+  const rec = sha ? readReview(p.dirs, sha) : null
+  const evidence = rec?.evidence ?? {}
+  if (!sha || !Object.keys(evidence).length) {
+    out(`no review record with evidence for ${sha ? sha.slice(0, 8) : 'HEAD'}; dispatch bake-reviewer on the committed HEAD first`)
+    return 1
+  }
+  let next = text
+  const missing: string[] = []
+  let written = 0
+  for (const b of spec.blocks) {
+    if (b.kind !== 'A' || b.file !== spec.file || !b.fields.some((f) => f.name === 'evidence')) continue
+    const value = evidence[b.id]
+    const changed = value === undefined ? null : setEvidence(next, b.id, value)
+    if (changed === null) {
+      missing.push(b.id)
+      continue
+    }
+    next = changed
+    written++
+  }
+  if (next !== text) writeTextAtomic(file, next)
+  out(`${spec.file}: evidence written for ${written} criteria from the review of ${sha.slice(0, 8)}`)
+  for (const m of missing) out(`${m}: no evidence in the review record`)
+  return missing.length ? 1 : 0
+}
+
+// `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
+export function spec(a: Args): number {
+  const sub = a._[0]
+  const p = resolveProject(process.cwd())
+  if (sub === 'new') return specNew(p, a)
   if (sub === 'mark') {
     const [id, status] = [a._[1] ?? '', a._[2] ?? '']
     if (!isSpecStatus(status)) throw new CliError(`bake spec mark <spec-id> <${SPEC_STATUSES.join('|')}> [--branch b] [--pr url]`)
-    if (!isSpecId(id) || !fs.existsSync(path.join(root, id))) throw new CliError(`bake spec mark: no spec folder ${path.join(root, id)}`)
+    if (!specFiles(p, id).length) throw new CliError(`bake spec mark: no spec ${id} at ${specTemplate(p)}`)
     const branch = flag(a, 'branch')
     const pr = flag(a, 'pr')
     const line: SpecStatusLine = { at: new Date().toISOString(), status, ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) }
@@ -219,27 +384,9 @@ export function spec(a: Args): number {
     out(`${id}: ${status}`)
     return 0
   }
-  if (sub === 'list' || sub === undefined) {
-    let names: fs.Dirent[] = []
-    try {
-      names = fs.readdirSync(root, { withFileTypes: true })
-    } catch {
-      // no specs yet
-    }
-    for (const e of names.sort((x, y) => x.name.localeCompare(y.name))) {
-      if (e.isDirectory() && isSpecId(e.name)) {
-        let text = ''
-        try {
-          text = fs.readFileSync(path.join(p.dirs.specs, e.name, 'status.jsonl'), 'utf8')
-        } catch {
-          // draft
-        }
-        out(`${e.name}  ${specStatus(text)}`)
-      } else if (e.isFile() && e.name.endsWith('.md')) out(`${e.name}  -`)
-    }
-    return 0
-  }
-  throw new CliError('bake spec new <slug> | mark <spec-id> <status> [--branch b] [--pr url] | list')
+  if (sub === 'list' || sub === undefined) return specList(p)
+  if (sub === 'show' || sub === 'check' || sub === 'impact' || sub === 'index' || sub === 'evidence') return specRead(p, sub, a)
+  throw new CliError(SPEC_USAGE)
 }
 
 export interface DoctorInfo {
@@ -258,6 +405,8 @@ export interface DoctorInfo {
   // D77: left out, the lines are not drawn.
   enable?: PluginEnabled
   worktreeIncludeMissing?: boolean
+  // F10 warning and F7 errors: whole lines, after the rows.
+  adapterNotes?: string[]
 }
 
 // Version first, then this machine and this project. The skills read `no adapter: /bake`, so that text stays.
@@ -294,6 +443,7 @@ export function doctorText(d: DoctorInfo, userHome: string): string {
     row('remote', d.remote ?? 'none'),
     row('launchd', d.launchd),
     row('specs', short(d.specs)),
+    ...(d.adapterNotes ?? []),
     ...delegate,
   ].join('\n')
 }
@@ -320,7 +470,11 @@ export function doctor(): number {
       skill: p.adapter.skill ?? 'bake',
       remote: p.remote,
       launchd: process.platform === 'darwin' ? (agentStatus(p.key).loaded ? 'loaded' : 'not loaded') : 'n/a',
-      specs: specsRoot(p),
+      specs: specRoot(p),
+      adapterNotes: [
+        ...(ignoredLocationFields(p.selected).length ? [`adapter: layout이 있어 무시함: ${ignoredLocationFields(p.selected).join(', ')}`] : []),
+        ...rejectedAdapters().flatMap((r) => r.errors.map((e) => `adapter: ${path.basename(r.file)}: ${e}`)),
+      ],
       enable: pluginEnabled(readPluginLayers(p.repoRoot)),
       worktreeIncludeMissing: p.repoRoot ? worktreeIncludeMissing(p.repoRoot) : false,
     },

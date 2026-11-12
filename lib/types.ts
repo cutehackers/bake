@@ -101,6 +101,17 @@ export interface Adapter {
   monitor?: { sources: MonitorSource[] }
   // D68: regexes over repo-relative paths (slash separated) of the project skill's spec file and task files.
   artifacts?: { spec?: string; tasks?: string }
+  // Where spec, task and research files live (spec 2026-11-12 D9). Overrides specs_dir and artifacts.
+  layout?: SpecLayout
+}
+
+// Path templates relative to the repo root. Placeholders {id}, {n}, {slug}, {topic} each fill one segment.
+export interface SpecLayout {
+  spec: string
+  tasks?: string
+  research?: string
+  // Alias -> file for documents without a spec id.
+  named?: Record<string, string>
 }
 
 export type GateKind = 'interview' | 'triage' | 'spec-review' | 'slice' | 'plan'

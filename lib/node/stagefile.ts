@@ -12,6 +12,7 @@ import type { TaskView } from '../taskrecord.ts'
 import { gateRecords } from '../gates.ts'
 import { maskSecrets } from '../mask.ts'
 import { artifactMatches } from '../adapter.ts'
+import { artifactPatterns } from '../speclayout.ts'
 import { afterSlice, emptyFlow, stepFlow } from '../mixedflow.ts'
 import type { Flow, FlowWarning } from '../mixedflow.ts'
 import { currentBranch } from './git.ts'
@@ -65,10 +66,11 @@ function repoRelative(p: Project, abs: string): string | null {
 }
 
 // D68: an `artifact` line per kind the path matches, unless the last line of that kind has the same path.
-// Only for an open task this session holds; a subagent's write counts for the session.
+// Only for an open task this session holds; a subagent's write counts for the session. The patterns come from
+// adapter `layout` when it has one (spec 2026-11-12 D9), else from `artifacts`.
 function linkArtifacts(p: Project, taskId: string, sessionId: string, rel: string, now: number): void {
-  const a = p.adapter.artifacts
-  if (!a) return
+  const a = artifactPatterns(p.adapter)
+  if (!a.spec && !a.tasks) return
   const events = readRecord(p.key, taskId)
   if (!events) return
   const view = foldRecord(taskId, events)
@@ -256,7 +258,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
     // A task this event made gets its `bound` line below.
     const held = Boolean(made) || Boolean(view && !view.ended && view.holder === sessionId)
     const bakeSpec = view?.specId ? realPath(path.join(p.dirs.specs, view.specId, 'spec.md')) : null
-    const specEdit = Boolean(abs && ((rel && artifactMatches(p.adapter.artifacts?.spec, rel)) || (held && abs === bakeSpec)))
+    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && abs === bakeSpec)))
     const step = stepFlow(flow, { moved, spec_edited: specEdit, stage: base.stage, has_task: held, subagent: isSubagentCall(ev) })
     flow = step.flow
     warning = step.warning

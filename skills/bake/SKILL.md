@@ -79,18 +79,23 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
    document says so.
 2. Read CLAUDE.md, AGENTS.md and README at the repository root, and only the sections that apply.
 3. Read the `bake doctor` output from section 0 (run it now in an unattended run). If it says `no adapter: /bake` or the adapter status is `inferred`: run
-   `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools),
+   `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools,
+   and `layout` when infer found where the repository already keeps its specs and tasks),
    and ask the adapter gate as three questions in one AskUserQuestion call:
    - Verify command: "Does `<detected command>` run this repository's tests?" Options: it is right
      (Recommended), or the person types the command. With no detected command, ask for it.
-   - Spec location: user (Recommended), specs in `$BAKE_HOME/<project>/specs/`, never committed; or
-     project, specs in `docs/specs/` of the repository, so they go into the pull request with the change
-     (in a team repository, agree on it with the team first).
+   - Spec location, when the draft has a `layout`: adopt it (Recommended), specs and tasks where the
+     repository already keeps them, shown as the `layout` paths; or user, specs in
+     `$BAKE_HOME/<project>/specs/`, never committed.
+   - Spec location, without a `layout` in the draft: user (Recommended), specs in
+     `$BAKE_HOME/<project>/specs/`, never committed; or project, specs in `docs/specs/` of the repository,
+     so they go into the pull request with the change (in a team repository, agree on it with the team first).
    - Unattended runs: turn them on (launchd runs queued tasks), or not now.
    Then run `bake adapter approve` once with the answers: `--verify` when the detected command is right,
-   or `--verify-command "<cmd>"`; `--specs user` or `--specs project` (`--specs-dir <path>` when the
-   person named another folder); `--unattended` when they turned it on. Report what it prints. The
-   person never edits the adapter JSON.
+   or `--verify-command "<cmd>"`; no `--specs` flag when the person adopted the drafted `layout`,
+   otherwise `--specs user` or `--specs project` (`--specs-dir <path>` when the person named another
+   folder); `--unattended` when they turned it on. Report what it prints, including the old fields it
+   removed. The person never edits the adapter JSON.
 4. If the current branch is the base branch, create a feature branch now:
    `git switch -c bake/<short-slug>`. Never commit on the base branch.
 
@@ -125,37 +130,54 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
    one gate. AskUserQuestion takes at most 4 questions per call: with more, ask them over several calls.
    Interview answers always come from the person; there is no `bake gates check` for this gate.
 2. `bake stage spec`: run `bake spec new <slug> --task <task-id>` once per change; when research-first already made the
-   folder, reuse it. It makes the spec folder with its `research/` and `tasks/` folders and prints its `id`,
-   `spec` path, `research`, `tasks` and `brief` paths. In an unattended run `bake spec` is not available: use
-   the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip every `bake spec mark`.
+   folder, reuse it. It makes the spec's folder, with its research and tasks folders when the layout has
+   them, and prints its `id`, `spec` path, `research`, `tasks` and `brief` paths. In an unattended run
+   `bake spec new` and `bake spec mark` are not available (`show`, `check`, `impact`, `index` and
+   `evidence` are): use the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip
+   every `bake spec mark`.
    Before any dispatch, Write the brief at the `brief` path (always under `$BAKE_HOME`, even when the spec
    folder is in the repository; unattended: `<spec_status>/<spec-id>/brief.md` from `bake paths`): the task
    id, the targets, the rules you read as references, the person's answers in their words, and your
    assumptions. Company documents as link and summary, secrets masked. You are the only writer of the brief.
    Then look at the spec path:
-   - No `spec.md`: dispatch `bake-specifier` with the brief path and the spec path.
+   - No `spec.md`: dispatch `bake-specifier` with the brief path, the spec path, and the `research` path
+     `bake spec new` printed (leave it out when it printed none).
    - `spec.md` with a `<!-- bake: pending -->` line left: resume dispatch, with the brief path, the spec
-     path, and "keep the finished sections; continue from the first pending section".
-   - `spec.md` with no `<!-- bake: pending -->` line: do not dispatch; go to step 3.
+     path, the `research` path when there is one, and "keep the finished sections; continue from the first pending section".
+   - `spec.md` with no `<!-- bake: pending -->` line: do not dispatch; run the check below.
    - `spec.md` but no brief (a spec from before briefs): ask the person again for the targets and answers,
      Write the brief, then resume dispatch.
-3. `bake stage spec-review`: spec gate with the summary, what could be wrong, and each open decision.
-   Rewrite the passages the answers change. When the person approves, run `bake spec mark <id> approved`.
-4. `bake stage slice`: dispatch `bake-tasker` with the spec path; it returns a breakdown and writes
-   nothing. Slice gate: approve, merge, or split. Write the approved breakdown to `breakdown.md` beside the
+   When the spec has no `<!-- bake: pending -->` line left, run `bake spec index <spec-id>`, then
+   `bake spec check <spec-id>`. When check exits 1, do not open the spec gate: dispatch `bake-specifier`
+   again with the brief path, the spec path and the check output, then run index and check again. Warning
+   lines (block or file size) do not block: keep them for the gate summary. An existing section-format spec
+   prints `format: sections` and passes.
+3. `bake stage spec-review`: spec gate with the summary, the check warning lines, what could be wrong, and
+   each open decision. Rewrite the blocks the answers change (`by` with the person's answer, `status:
+   decided`), then run `bake spec index <spec-id>` and `bake spec check <spec-id>` again and fix what it
+   lists before you continue. When the person approves, run `bake spec mark <id> approved`.
+4. `bake stage slice`: dispatch `bake-tasker` with the spec path, and the `tasks` and `task_file` values
+   from the `bake spec new` JSON (`task_file` is the task file name pattern); it returns a breakdown and writes nothing. Slice gate: approve, merge, or split. Write the approved breakdown to `breakdown.md` beside the
    brief (D63; you are its only writer). Then send it back to the same tasker with SendMessage so it writes
-   the task files in the spec folder's `tasks/`. When that tasker cannot be continued (another session, a
+   the task files in the spec's tasks folder. When that tasker cannot be continued (another session, a
    stopped agent), dispatch a new `bake-tasker` with the spec path and the `breakdown.md` path, and tell it
    to write the task files from that approved breakdown without breaking the spec down again. Once the
    task files are written, run `bake task files <task-id>` once: it records how many there are. In an
-   unattended run add `--spec <spec-id>` to every `bake task files` call.
+   unattended run add `--spec <spec-id>` to every `bake task files` call. Then run
+   `bake spec check <spec-id>` again: it now checks the task files too. When it exits 1, send its output to
+   the tasker (or a new `bake-tasker` with the spec path and the task file paths) to fix the task files, and
+   do not start implement until it passes.
 5. Plan gate as in direct, when it applies.
 6. `bake stage implement`: work in waves. A wave is every task whose blockers are done (D59, D62).
    - A wave with one task: implement it yourself with the TDD loop (section 4), inside the task's `files`.
+     Read its part of the spec with `bake spec show <spec-id> <units>` (the task's `units`).
    - A wave with two or more tasks that write disjoint files: dispatch one `bake-implementer` per task in
-     one message, at most three at once. Put the task's goal in one line in each implementer dispatch (a
-     task file without `goal`, from before D51: leave the line out). You review and integrate; you do not
-     implement those tasks yourself.
+     one message, at most three at once. Each dispatch gives the task file path, the task's goal in one
+     line (a task file without `goal`, from before D51: leave the line out), the command
+     `bake spec show <spec-id> <units>` with the task's `units`, the write scope (the task's `files`), its
+     `checks`, and the stop condition. Do not paste spec text into the dispatch. For a task of an existing
+     section-format spec without `units`, put the IDs from its `acceptance` field in the command. You review
+     and integrate; you do not implement those tasks yourself.
 7. Continue with section 5.
 
 ### research-first
@@ -163,7 +185,9 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 `bake stage research`: dispatch one research agent per explicit question in one message (Explore for
 repository evidence, general-purpose for external sources), at most three at once (D62). With more
 questions, put closely related ones in one agent or dispatch the rest after the first three return.
-Make the spec folder first (design-first step 2) and write each answer to its `research/<topic>.md`, then
+Make the spec folder first (design-first step 2) and write each answer to `<research>/<topic>.md` (the
+`research` path `bake spec new` printed), its facts as `X` blocks in the format the `bake-specifier` prompt
+gives, so the spec's blocks can cite them in `basis`; then
 continue with design-first and decide the technology at the spec gate. A research answer about a company document holds its source link and a
 summary, not its text. Pass this rule to each research agent.
 
@@ -198,9 +222,16 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    with the base branch, the spec path, and the previous findings (D63). After three, stop:
    bake makes it a blocking inbox item. Ask the person how to continue in a gate question (fix by hand,
    drop the change, or another round after they resolve the item) and report.
-5. `bake stage handoff`: run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
+5. `bake stage handoff`: when this change has a spec with the `<!-- bake: index -->` line, first run
+   `bake spec evidence <spec-id>`: it writes every acceptance criterion's `evidence` line from the
+   reviewer's lines that bake recorded for HEAD. When it exits 1 (no record, or a criterion the reviewer
+   did not write), report its message. `bake spec evidence <spec-id> <A-id> "<text>"` only corrects one
+   line by hand. When the spec file is in the repository, commit only that file. Do not run the review or
+   the verification again: `bake handoff` uses the previous commit's review and verify records when the
+   new commit changes only `evidence` lines.
+   Then run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
    quotes; do not write a body file). When this change has a spec folder and the spec lives in
-   `$BAKE_HOME` (user mode, no adapter `specs_dir`), the body carries a spec summary so reviewers see
+   `$BAKE_HOME` (user mode, no adapter `specs_dir` or `layout`), the body carries a spec summary so reviewers see
    the design without the spec file, in this order: the problem in one or two sentences; the Intent in
    one or two sentences when the spec has an Intent section (older specs do not); the decisions
    with their reasons, marking which the person decided and which are `[ê°€ì •]`; each acceptance
@@ -208,7 +239,7 @@ Failing test, observed failure, pass, refactor. Run the focused test each iterat
    the person); one line for verification and one for review. Name the spec by its id only, never a
    `$BAKE_HOME` or home absolute path. Company documents appear only as a link and a summary in your
    own words (D44), and code only as references `path:line-range@sha` (D32). In project mode
-   (`specs_dir`) the spec file is in the pull request: give its path in the repository and keep the
+   (`specs_dir` or `layout`) the spec file is in the pull request: give its path in the repository and keep the
    summary short (D48). `bake handoff` checks the
    branch, the verification (D25), the review record, the push gate and the remote, then pushes and
    opens the pull request. When it stops, report its message: the inbox has the reason. Never merge.
@@ -233,10 +264,11 @@ When the person moves the work to another session, write a handover note whose f
 this session. `/bake-floor` shows the task's stage and which session holds it.
 
 The receiving session runs `bake task bind <task-id>`. When it prints a second line `spec: <spec-id>`,
-the spec folder is `<specs>/<spec-id>/` (`specs` from `bake paths`) and the brief is
-`<spec_status>/<spec-id>/brief.md`. Read the brief and `spec.md` and continue from design-first step 2:
+the spec file is `<specs>/<spec-id>/spec.md` (`specs` from `bake paths`), or the adapter's `layout.spec`
+path with `<spec-id>` in place of `{id}`, and the brief is
+`<spec_status>/<spec-id>/brief.md`. Read the brief and the spec file and continue from design-first step 2:
 sections without `<!-- bake: pending -->` stay as they are. When `breakdown.md` is beside the brief and the
-spec folder's `tasks/` is empty, the slice gate is already answered: continue at design-first step 4 by
+spec's tasks folder is empty, the slice gate is already answered: continue at design-first step 4 by
 dispatching a new `bake-tasker` with that breakdown. When a session ended with no handover note and
 the person asks to continue the work, find the task with `bake task list` and bind it the same way.
 

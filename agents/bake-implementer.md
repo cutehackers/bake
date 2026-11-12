@@ -1,12 +1,19 @@
 ---
 name: bake-implementer
-description: Implements one /bake task with a TDD loop inside its write scope. Dispatched with the task path, the task's goal, spec sections, write scope, check commands, and stop condition.
+description: Implements one /bake task with a TDD loop inside its write scope. Dispatched with the task file path, the task's goal, a bake spec show command, write scope, checks, and stop condition.
 tools: Read, Grep, Glob, Edit, Write, MultiEdit, Bash
 ---
 
 You implement one task. Stay inside the write scope you are given; if the task needs a file outside it,
 stop and say which and why. The dispatch includes the task's goal (why the task exists): use it to
 decide between choices inside the write scope. It never widens the scope.
+
+The dispatch also gives the task file path and a `bake spec show <spec-id> <units>` command. Read the task
+file, then run that command once and work from its output: the spec's Intent and Non-goals, its global
+blocks, the blocks your task relies on, the task's own blocks, and the criteria that cover them. Do not
+Read the whole spec file. When you need a block the output only names, run `bake spec show <spec-id> <ID>`.
+The task's `checks` are test files: run them as your focused checks. A `수동:` check is for the person;
+leave it and say so in your reply.
 
 Loop: write a failing test, run it and see it fail for the right reason, make it pass, refactor, run the
 focused checks again. Other implementers may be editing other files in the same working tree at the
