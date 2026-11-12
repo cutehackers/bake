@@ -167,7 +167,8 @@ test('A46: stage lines carry rework, rounds and blocked; a receiving session sta
 })
 
 test('A48: paneResources lists the task folder, spec files, branch and PR from the record only', () => {
-  const roots = { taskDir: '/h/p/tasks/T', specs: '/h/p/specs', specStatus: '/h/p/specs' }
+  const folder = (root: string) => (id: string) => ({ spec: `${root}/${id}/spec.md`, tasks: `${root}/${id}/tasks`, research: `${root}/${id}/research` })
+  const roots = { taskDir: '/h/p/tasks/T', locate: folder('/h/p/specs'), specStatus: '/h/p/specs' }
   const bare = foldRecord('T', [{ type: 'created', at: 1, mode: 'interactive', title: 't', project: 'p' }])
   assert.deepEqual(paneResources(bare, roots), [{ label: 'Task record', kind: 'path', target: '/h/p/tasks/T' }])
   const full = foldRecord('T', [
@@ -184,10 +185,15 @@ test('A48: paneResources lists the task folder, spec files, branch and PR from t
     { label: 'Pull request', kind: 'url', target: 'https://github.com/a/b/pull/3' },
   ])
   // Project mode: spec and tasks in the repository, the brief always in $BAKE_HOME.
-  const project = paneResources(full, { ...roots, specs: '/repo/docs/specs' })
+  const project = paneResources(full, { ...roots, locate: folder('/repo/docs/specs') })
   assert.equal(project[1].target, '/repo/docs/specs/2026-10-27-x/spec.md')
   assert.equal(project[2].target, '/h/p/specs/2026-10-27-x/brief.md')
   assert.equal(project[3].target, '/repo/docs/specs/2026-10-27-x/tasks')
+  // A flat layout (spec 2026-11-12 D9): the spec file and the task folder are where the layout puts them; an unknown
+  // place is left out instead of guessed.
+  const flat = paneResources(full, { ...roots, locate: (id: string) => ({ spec: `/repo/docs/design/specs/${id}.md`, tasks: `/repo/.tasks/${id}`, research: null }) })
+  assert.deepEqual(flat.slice(1, 4).map((r) => r.target), ['/repo/docs/design/specs/2026-10-27-x.md', '/h/p/specs/2026-10-27-x/brief.md', '/repo/.tasks/2026-10-27-x'])
+  assert.deepEqual(paneResources(full, { ...roots, locate: () => null }).map((r) => r.label), ['Task record', 'Brief', 'Branch bake/x', 'Pull request'])
   // A pushed branch and a PR line before the end count too.
   const pushed = foldRecord('T', [{ type: 'pushed', at: 1, branch: 'bake/y' }, { type: 'pr', at: 2, url: 'https://github.com/a/b/pull/4' }])
   assert.deepEqual(paneResources(pushed, roots).slice(1), [

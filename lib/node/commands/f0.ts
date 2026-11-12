@@ -12,7 +12,7 @@ import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths
 import type { LoadedSpecs } from '../specs.ts'
 import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
-import { ignoredLocationFields } from '../../speclayout.ts'
+import { ignoredLocationFields, isFolderLayout } from '../../speclayout.ts'
 import { SPEC_STATUSES, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
 import type { SpecStatusLine } from '../../spec.ts'
 import { writeCorrection } from '../corrections.ts'
@@ -264,7 +264,8 @@ function specList(p: Project): number {
     }
     rows.push([e.id, specStatus(text)])
   }
-  if (layoutOf(p).source !== 'layout') {
+  // Loose .md files beside spec folders are specs from before D44; in a flat layout the files are the specs.
+  if (isFolderLayout(layoutOf(p))) {
     let names: fs.Dirent[] = []
     try {
       names = fs.readdirSync(specRoot(p), { withFileTypes: true })

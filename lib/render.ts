@@ -302,8 +302,8 @@ export interface PaneResource {
 export interface ResourceRoots {
   // tasks/<task-id>/ in $BAKE_HOME.
   taskDir: string
-  // Where spec folders are: adapter specs_dir, or $BAKE_HOME/<project>/specs.
-  specs: string
+  // Where one spec's files are, from the adapter layout (lib/speclayout.ts specLocation); null when unknown.
+  locate: (specId: string) => { spec: string; tasks: string | null } | null
   // $BAKE_HOME/<project>/specs, where the brief always is (D46).
   specStatus: string
 }
@@ -311,9 +311,10 @@ export interface ResourceRoots {
 export function paneResources(task: TaskView, roots: ResourceRoots): PaneResource[] {
   const out: PaneResource[] = [{ label: 'Task record', kind: 'path', target: roots.taskDir }]
   if (task.specId) {
-    out.push({ label: 'Spec', kind: 'path', target: `${roots.specs}/${task.specId}/spec.md` })
+    const at = roots.locate(task.specId)
+    if (at) out.push({ label: 'Spec', kind: 'path', target: at.spec })
     out.push({ label: 'Brief', kind: 'path', target: `${roots.specStatus}/${task.specId}/brief.md` })
-    out.push({ label: 'Tasks', kind: 'path', target: `${roots.specs}/${task.specId}/tasks` })
+    if (at?.tasks) out.push({ label: 'Tasks', kind: 'path', target: at.tasks })
   }
   if (task.branch) out.push({ label: `Branch ${task.branch}`, kind: 'copy', target: task.branch })
   if (task.pr) out.push({ label: 'Pull request', kind: 'url', target: task.pr })

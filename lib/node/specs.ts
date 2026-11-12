@@ -132,7 +132,8 @@ export function specFiles(p: SpecProject, id?: string): SpecEntry[] {
   for (const found of glob(id === undefined ? prefix : fillId(prefix, id), !isLast)) {
     const v = matchLayout(prefix, found)
     if (!v?.id || (id !== undefined && v.id !== id)) continue
-    if (l.source !== 'layout' && !isSpecId(v.id)) continue
+    // One rule for every layout (review 2026-11-12): a spec id is YYYY-MM-DD-<slug>, so a moved adapter finds the same specs.
+    if (!isSpecId(v.id)) continue
     if (!ids.includes(v.id)) ids.push(v.id)
   }
   return ids.sort().map((sid) => ({

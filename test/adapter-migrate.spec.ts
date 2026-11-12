@@ -32,6 +32,8 @@ test('D13 migrateLocation leaves adapters it cannot move without loss', () => {
   assert.equal(migrateLocation({ ...base, specs_dir: 'docs/specs', artifacts: { spec: '^x$' } }), null) // a layout would silence artifacts
   assert.equal(migrateLocation({ ...base, specs_dir: '/abs/specs' }), null) // a layout template cannot be absolute
   assert.equal(migrateLocation({ ...base, specs_dir: '../out' }), null)
+  assert.equal(migrateLocation({ ...base, specs_dir: 'docs\\specs' }), null) // a backslash is a file name character here
+  assert.equal(migrateLocation({ ...base, specs_dir: 'docs/specs', skill: 'ship' }), null) // a project skill's files are elsewhere
 })
 
 test('D13 migrateAdapterFiles rewrites only adapters that move, atomically, and reports them', () => {
@@ -62,8 +64,73 @@ test('D13 setup.refresh migrates adapters on session start, silently, even befor
   fs.mkdirSync(path.join(home, 'adapters'))
   const a = path.join(home, 'adapters', 'a.json')
   fs.writeFileSync(a, JSON.stringify({ ...base, project: 'a', specs_dir: 'docs/specs' }))
-  const r = spawnSync('node', [path.join(ROOT, 'hooks', 'setup-refresh.ts')], { input: '{}', encoding: 'utf8', env: { ...process.env, BAKE_HOME: home, CLAUDE_PLUGIN_ROOT: ROOT } })
+  const env: NodeJS.ProcessEnv = { ...process.env, BAKE_HOME: home, CLAUDE_PLUGIN_ROOT: ROOT }
+  delete env.BAKE_ADAPTERS_DIR
+  delete env.BAKE_DEV
+  const r = spawnSync('node', [path.join(ROOT, 'hooks', 'setup-refresh.ts')], { input: '{}', encoding: 'utf8', env })
   assert.equal(r.status, 0)
   assert.equal(r.stdout, '')
   assert.deepEqual(JSON.parse(fs.readFileSync(a, 'utf8')).layout, { spec: 'docs/specs/{id}/spec.md' })
+})
+
+// Review 2026-11-12 (blocking): every place that locates spec files reads one function, so a moved adapter
+// behaves exactly as before. These compare the old adapter with its moved form, field by field.
+import { artifactPatterns, layoutRoots, specLocation } from '../lib/speclayout.ts'
+const where = { repo: '/repo', homeSpecs: '/home/p/specs' }
+const cases: Adapter[] = [
+  { ...base, specs_dir: 'docs/specs' },
+  { ...base, specs_dir: './design/specs/' },
+  { ...base, specs_dir: 'docs/specs', skill: 'bake' },
+]
+test('D13 a moved adapter locates specs, tasks, research, edit roots and artifacts exactly as before', () => {
+  for (const before of cases) {
+    const after = migrateLocation(before)!.next
+    assert.deepEqual(specLocation(after, '2026-11-12-x', where), specLocation(before, '2026-11-12-x', where), JSON.stringify(before))
+    assert.deepEqual(layoutRoots(after, where), layoutRoots(before, where))
+    assert.deepEqual(artifactPatterns(after), artifactPatterns(before))
+  }
+  assert.deepEqual(specLocation(cases[0], '2026-11-12-x', where), { spec: '/repo/docs/specs/2026-11-12-x/spec.md', tasks: '/repo/docs/specs/2026-11-12-x/tasks', research: '/repo/docs/specs/2026-11-12-x/research' })
+  assert.deepEqual(layoutRoots(cases[0], where), ['/repo/docs/specs'])
+})
+
+test('specLocation and layoutRoots follow a flat layout and the home default', () => {
+  const flat = { ...base, skill: 'ship', layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' } } as Adapter
+  assert.deepEqual(specLocation(flat, '2026-11-12-x', where), { spec: '/repo/docs/design/specs/2026-11-12-x.md', tasks: '/repo/.tasks/2026-11-12-x', research: null })
+  assert.deepEqual(layoutRoots(flat, where), ['/repo/docs/design/specs', '/repo/.tasks'])
+  assert.deepEqual(specLocation(base, '2026-11-12-x', where)!.spec, '/home/p/specs/2026-11-12-x/spec.md')
+  assert.deepEqual(layoutRoots(base, where), ['/home/p/specs'])
+  // A repository template with no known repository: unknown, never a guess.
+  assert.equal(specLocation(flat, '2026-11-12-x', { repo: null, homeSpecs: '/home/p/specs' }), null)
+  // Artifact regexes come from a layout only for a project skill (main:D68); /bake knows its spec from the task record.
+  assert.deepEqual(artifactPatterns({ ...flat, skill: undefined }), {})
+  assert.ok(artifactPatterns(flat).spec)
+})
+
+// Review note (2026-11-12): a `bake dev` session loads this checkout while an older version stays installed. The
+// older version does not know `layout`, so the move waits for the installed version (BAKE_DEV marks a dev session).
+test('D13 setup.refresh does not move adapters in a bake dev session', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-migrate-dev-'))
+  fs.mkdirSync(path.join(home, 'adapters'))
+  const a = path.join(home, 'adapters', 'a.json')
+  const text = JSON.stringify({ ...base, project: 'a', specs_dir: 'docs/specs' })
+  fs.writeFileSync(a, text)
+  const env: NodeJS.ProcessEnv = { ...process.env, BAKE_HOME: home, CLAUDE_PLUGIN_ROOT: ROOT, BAKE_DEV: '1' }
+  delete env.BAKE_ADAPTERS_DIR
+  const r = spawnSync('node', [path.join(ROOT, 'hooks', 'setup-refresh.ts')], { input: '{}', encoding: 'utf8', env })
+  assert.equal(r.status, 0)
+  assert.equal(fs.readFileSync(a, 'utf8'), text)
+})
+
+test('D13 adapters that do not move stay byte for byte on disk', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-migrate-keep-'))
+  const keep: Record<string, string> = {
+    'layout.json': JSON.stringify({ ...base, project: 'l', specs_dir: 'docs/specs', layout: { spec: 'a/{id}.md' } }, null, 2),
+    'artifacts.json': JSON.stringify({ ...base, project: 'r', specs_dir: 'docs/specs', artifacts: { spec: '^x$' } }, null, 2),
+    'abs.json': JSON.stringify({ ...base, project: 'b', specs_dir: '/abs/specs' }, null, 2),
+    'up.json': JSON.stringify({ ...base, project: 'u', specs_dir: '../out' }, null, 2),
+    'ship.json': JSON.stringify({ ...base, project: 's', skill: 'ship', specs_dir: 'docs/specs' }, null, 2),
+  }
+  for (const [n, t] of Object.entries(keep)) fs.writeFileSync(path.join(dir, n), t)
+  assert.deepEqual(migrateAdapterFiles(dir), [])
+  for (const [n, t] of Object.entries(keep)) assert.equal(fs.readFileSync(path.join(dir, n), 'utf8'), t, n)
 })
