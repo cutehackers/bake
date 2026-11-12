@@ -11,7 +11,7 @@ import { ensureDir } from '../fsx.ts'
 import { git, run } from '../git.ts'
 import { CliError, err, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
-import { rememberProject, resolveProject } from '../project.ts'
+import { migrateAdapterFiles, rememberProject, resolveProject } from '../project.ts'
 import { agentsDir, installAgent, uninstallAgentFile } from './launchd.ts'
 
 export const MARKETPLACE = 'bake'
@@ -83,6 +83,7 @@ function ownLink(file: string): boolean {
 
 export function setup(a: Args): number {
   const launcher = ensureLauncher()
+  for (const m of migrateAdapterFiles()) out(`adapter ${path.basename(m.file)}: ${m.changes.join(', ')}`)
   const link = linkPath()
   if (ownLink(link)) {
     out(`terminal command: ${link} (already set up)`)

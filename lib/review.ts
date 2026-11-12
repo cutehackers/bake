@@ -24,8 +24,13 @@ export function parseVerdict(message: string | null | undefined): Verdict | null
   let evidence: string | null = null
   const lines: string[] = []
   const evidenceById: Record<string, string> = {}
+  // Evidence lines count only under the `## 수용 근거` heading, up to the next heading or verdict line, so a
+  // finding that starts with a criterion ID cannot replace them (review 2026-11-12).
+  let inEvidence = false
   for (const raw of message.split('\n')) {
-    const e = EVIDENCE.exec(raw)
+    if (/^\s*#{1,6}\s/.test(raw)) inEvidence = /^\s*#{1,6}\s*수용 근거\s*$/.test(raw)
+    else if (LINE.test(raw)) inEvidence = false
+    const e = inEvidence ? EVIDENCE.exec(raw) : null
     if (e) evidenceById[e[1]] = e[2]
     const m = LINE.exec(raw)
     if (!m) continue

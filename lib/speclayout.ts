@@ -172,3 +172,18 @@ export function ignoredLocationFields(a: Pick<Adapter, 'layout' | 'specs_dir' | 
     ...(a.artifacts?.tasks !== undefined ? ['artifacts.tasks'] : []),
   ]
 }
+
+/**
+ * spec 2026-11-12 D13: the lossless move of an adapter's spec location from `specs_dir` to `layout.spec`, or null
+ * when there is nothing to move or the move would lose something: an existing `layout` (it already wins, D9),
+ * `artifacts` regexes (a layout would silence them), or a `specs_dir` that is absolute or leaves the repository.
+ */
+export function migrateLocation(a: Adapter): { next: Adapter; changes: string[] } | null {
+  if (typeof a.specs_dir !== 'string' || a.layout !== undefined || a.artifacts !== undefined) return null
+  const dir = a.specs_dir.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')
+  if (!dir || dir.startsWith('/') || /^[A-Za-z]:/.test(dir) || dir.split('/').includes('..')) return null
+  const spec = `${dir}/{id}/spec.md`
+  if (validateLayout({ spec }).length) return null
+  const { specs_dir: _gone, ...rest } = a
+  return { next: { ...rest, layout: { spec } }, changes: [`specs_dir: ${a.specs_dir} -> layout.spec: ${spec}`] }
+}

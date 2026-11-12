@@ -11,15 +11,17 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | D1 | 결정·불변 조건·조건·실패·위험·사실·질문은 각각 블록이다 | decided | basis X1, X3 | A1, A11, A14 | global, format | b081a1d6 | 2-specblocks-lib.md, 5-spec-doc.md |
 | D2 | 같은 spec은 맨 ID, 다른 spec은 spec id 전체, 별칭은 spec id 없는 문서에만 | decided | basis X3, X4; depends D9 | A1, A4 | global, refs | 003cbbe9 | 2-specblocks-lib.md |
 | D3 | 관계는 다섯 필드에만 두고, 대체는 대체하는 쪽만 적는다 | decided | basis X4; depends D1 | A2, A14 | global, format | 409b5f30 | 2-specblocks-lib.md |
-| D4 | 검사기는 쓰인 관계가 필드에서 빠지면 통과시키지 않는다 | proposed | basis X1, X4; depends D1, D2, D3, D8 | A2, A3, A5, A11, A14 | global, checker | 372ec8a5 | 2-specblocks-lib.md |
+| D4 | 검사기는 쓰인 관계가 필드에서 빠지면 통과시키지 않는다 | proposed | basis X1, X4; depends D1, D2, D3, D8 | A2, A3, A5, A11, A14 | global, checker | 39508f5a | 2-specblocks-lib.md |
 | D5 | 색인은 도구가 만들고, 바뀐 블록에 기대는 것을 다시 확인시킨다 | decided | basis X3; depends D3, D9 | A6 | index | 254b7200 | 2-specblocks-lib.md |
 | D6 | 역할마다 읽는 범위를 정하고, 조각은 관계로 닫는다 | decided | basis X1, X3; depends D3 | A7, A8, A15 | global, reading | d61c45d8 | 2-specblocks-lib.md, 6-agents-skills.md |
 | D7 | 큰 참고 자료는 사실 블록으로, 새 작업 라운드는 새 spec으로 | decided | basis X2; depends D2, D3 | A4, A8 | format | 92d72dc0 | 2-specblocks-lib.md |
-| D8 | task 파일은 ID만 들고, 수용 근거는 리뷰 기록에서 명령이 채운다 | decided | basis X7, main:D19, main:D25, main:D41, main:D44, main:D49, main:D51, main:D70; depends D4 | A11, A21 | tasks | 05743775 | 4-spec-commands.md, 5-spec-doc.md, 8-evidence-commit.md |
+| D8 | task 파일은 ID만 들고, 수용 근거는 리뷰 기록에서 명령이 채운다 | decided | basis X7, main:D41, main:D49, main:D51, main:D70; depends D4 | A11, A21 | tasks | 106af138 | 4-spec-commands.md, 5-spec-doc.md, 8-evidence-commit.md |
+| D14 | 근거 값만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 | decided | basis main:D19, main:D25, main:D44; depends D4, D8 | A21 | tasks | 467920c6 | 9-adapter-migrate.md |
 | D9 | 문서 위치는 adapter `layout` 하나가 정하고, 옛 필드와 겹치면 `layout`이 이긴다 | decided | basis X5, X6, I1, I2, main:D14, main:D68 | A9, A10, A16, A17, A18, A20 | global, layout | c18bbc67 | 1-layout-model.md, 5-spec-doc.md |
 | D10 | 기존 문서는 옮기지 않고, 형식은 파일마다 알아본다 | decided | basis X1, I2, main:D51; depends D2 | A12 | global, compat | a992757f | 2-specblocks-lib.md |
 | D11 | check 오류는 bake의 /bake 흐름에서 spec gate와 구현 시작을 막고, 프로젝트 스킬은 스스로 정한다 | decided | basis main:D38, main:D66, main:D76; depends D4 | A13, A14, A15 | global, workflow | 9261cf31 | 6-agents-skills.md |
 | D12 | `bake adapter infer`가 기존 파일 모양으로 `layout` 초안을 만들고, 사람은 확인만 한다 | decided | basis I1, main:D44; depends D9 | A17, A19 | layout | 13971cfa | 3-layout-stage-adapter.md, 8-evidence-commit.md |
+| D13 | 새 버전이 실리면 adapter의 `specs_dir`을 `layout`으로 스스로 옮긴다 | decided | basis I2, main:D42, main:D43; depends D9, D12 | A22 | layout | cbf88478 | 9-adapter-migrate.md |
 | F1 | 배치로 spec을 찾지 못한다 |  | basis D9 | A9 |  | 2204f097 | 4-spec-commands.md |
 | F2 | 참조가 풀리지 않는다 |  | basis D2, D4 | A4 |  | 40fc6063 | 4-spec-commands.md |
 | F3 | 관계에 순환이 있다 |  | basis D6 | A7 |  | 5927cdfc | 2-specblocks-lib.md |
@@ -28,7 +30,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | F6 | 평평한 틀에서 `bake spec new`를 부른다 |  | basis D9 | A20 |  | e339dfa4 | 4-spec-commands.md |
 | F7 | adapter `layout` 값이 잘못됐다 |  | basis D9, F1 | A9 |  | 835a43ca | 1-layout-model.md |
 | F8 | 무인 실행이 막힌 `bake spec` 하위 명령을 부른다 |  | basis D11 | A13 |  | cbfae492 | 6-agents-skills.md |
-| F9 | 파일이나 블록이 크다 |  | basis D4 | A5 |  | 321e4ee3 | 2-specblocks-lib.md |
+| F9 | 파일이나 블록이 크다 |  | basis D4 | A5 |  | 7c48f192 | 2-specblocks-lib.md |
 | F10 | `layout`과 옛 위치 필드를 함께 적었다 |  | basis D9, D12 | A17 |  | d8df6c21 | 3-layout-stage-adapter.md |
 | F11 | `bake adapter infer`가 배치를 알아보지 못한다 |  | basis D12 | A19 |  | 1653c4f2 | 3-layout-stage-adapter.md |
 | R1 | 아무 데도 쓰지 않은 관계는 검사기가 모른다 |  | basis D4, D5 |  |  | 18d784e1 |  |
@@ -45,7 +47,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | A2 | 문장에만 있는 관계를 거부한다 |  | covers D3, D4 |  |  | 93bd51f2 | 2-specblocks-lib.md |
 | A3 | 덮지 않은 결정과 덮는 것 없는 조건을 거부한다 |  | covers D4 |  |  | 28a7ec12 | 2-specblocks-lib.md |
 | A4 | 끊긴 참조와 대체된 참조를 거부한다 |  | covers D2, D7, F2 |  |  | c5c0e02e | 2-specblocks-lib.md |
-| A5 | 크기는 바이트로 경고만 한다 |  | covers D4, F9 |  |  | 8f1eda14 | 2-specblocks-lib.md |
+| A5 | 크기는 바이트로 경고만 한다 |  | covers D4, F9 |  |  | 8aa0053d | 2-specblocks-lib.md, 9-adapter-migrate.md |
 | A6 | 색인을 다시 만들고 바뀐 블록의 기대는 쪽을 보인다 |  | covers D5, F5 |  |  | 47127f12 | 2-specblocks-lib.md |
 | A7 | show가 관계로 닫힌 조각을 낸다 |  | covers D6, F3 |  |  | 37e0a97a | 2-specblocks-lib.md |
 | A8 | impact가 다른 spec까지 찾는다 |  | covers D6, D7 |  |  | fc8e9a20 | 2-specblocks-lib.md |
@@ -61,7 +63,8 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | A18 | `layout` 없는 adapter는 지금과 같다 |  | covers D9, I2 |  |  | 6e657fa3 | 1-layout-model.md |
 | A19 | `bake adapter infer`가 기존 파일에서 `layout` 초안을 만든다 |  | covers D12, F11, I1 |  |  | 6901a767 | 3-layout-stage-adapter.md, 8-evidence-commit.md |
 | A20 | 평평한 틀에서 `bake spec new`가 spec 자리를 만든다 |  | covers D9, F6 |  |  | 5a58fc4b | 4-spec-commands.md |
-| A21 | 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 |  | covers D8 |  |  | 5a984671 | 8-evidence-commit.md |
+| A21 | 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 |  | covers D8, D14 |  |  | 77641a54 | 8-evidence-commit.md, 9-adapter-migrate.md |
+| A22 | 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다 |  | covers D13 |  |  | 79d1c046 | 9-adapter-migrate.md |
 | O1 | spec과 task 위치를 adapter에 어떻게 적게 할까? |  | decides D9, D12 |  |  | 0cfe0422 |  |
 | O2 | `docs/SPEC.md`와 기존 spec을 새 형식으로 옮길까? |  | decides D10 |  |  | 339fc6a2 |  |
 | O3 | 검사 오류가 무엇을 막을까? |  | decides D11 |  |  | 3673dfd0 |  |
@@ -123,7 +126,7 @@ spec은 전체를 읽기에는 너무 크고(X1, X2), 일부만 읽으면 결정
 ### 4.2 찾아보기
 
 블록과 필드(D1), 참조(D2), 관계와 대체(D3), 검사(D4), 색인(D5), 조각과 영향(D6), 사실과 새 라운드(D7), task와 수용 근거(D8),
-adapter 배치(D9), 기존 문서(D10), 강제 범위(D11), infer와 approve(D12).
+adapter 배치(D9), 기존 문서(D10), 강제 범위(D11), infer와 approve(D12), adapter 이동(D13), 근거 커밋(D14).
 
 ### 4.3 건드리는 파일
 
@@ -214,7 +217,8 @@ A 블록의 `evidence` 줄은 근거 글이라 (1)(2)에서 세지 않는다(해
 블록을 가리킨다. (4) 결정이나 불변 조건을 덮는 수용 조건이 없다. (5) 수용 조건이 아무것도 덮지 않는다. 실패 행에 기대는 결정이나 덮는
 조건이 없다. 위험에 `basis`, 질문에 `decides`가 없다. (6) 필수 필드 누락, 모르는 필드나 값, 순서 어긋남, 중복 ID, 자리와 맞지 않는
 종류. (7) 색인 오래됨. (8) task 파일이 있으면: `units`가 풀리지 않거나, 어느 task에도 없는 수용 조건이 있거나, `checks` 경로가
-저장소와 그 task의 `files`에 모두 없다. 경고(exit 0): 블록 2,000 bytes, 파일 40,000 bytes 초과(UTF-8). 이유: (1)이 문장에만 쓴 관계를
+저장소와 그 task의 `files`에 모두 없다. 경고(exit 0): 블록 2,000 bytes, 파일 40,000 bytes 초과(UTF-8). 파일 크기는 색인 표시 줄 사이를 빼고 잰다: 사람이 쓰는 양을 묶는 경고이고,
+생성된 색인은 블록 수에 비례하며 본문을 다 읽지 않게 해 주는 쪽이다(2026-11-12 사람: 나머지 일 개선). 이유: (1)이 문장에만 쓴 관계를
 막고 (4)(5)(8)이 결정에서 테스트와 task까지 잇는다. 한 줄이 5 KB인 문서가 있어 바이트로 잰다.
 
 ### D5. 색인은 도구가 만들고, 바뀐 블록에 기대는 것을 다시 확인시킨다
@@ -258,26 +262,33 @@ implementer는 결정을 바꾸지 않는다). `bake spec impact <ref>`는
 않는다. 이유: 승인된 문서를 다시 쓰지 않고 spec 크기를 묶어 둔다.
 
 ### D8. task 파일은 ID만 들고, 수용 근거는 리뷰 기록에서 명령이 채운다
-- by: 사람 (brief 합의 8; spec gate 2026-11-12, O4; 근거 줄 커밋 2026-11-12), 가정 (해시에서 `evidence` 줄 제외)
+- by: 사람 (brief 합의 8; spec gate 2026-11-12, O4; 근거 줄 커밋 2026-11-12)
 - status: decided
 - area: tasks
-- basis: X7, main:D19, main:D25, main:D41, main:D44, main:D49, main:D51, main:D70
+- basis: X7, main:D41, main:D49, main:D51, main:D70
 - depends: D4
 
 task 항목은 `id`, `title`, `goal`, `units`, `files`, `blockers`, `checks`, `done-when`이고 `units`(맡는 블록 ID)가 `acceptance`를 대신한다.
 spec 값을 복사하지 않는다. `checks`와 수용 조건의 `check`는 테스트 파일 경로이고, 실제 실행으로만 볼 조건은 `수동: <할 일>`이다. 셸
-명령은 쓰지 않는다. `evidence`는 spec gate에서 비어 있다. reviewer는 파일을 고치지 않고 조건 ID마다 근거 한 줄을 보고서에 쓴다. bake는
-리뷰 기록을 남길 때 그 줄들을 커밋별 리뷰 기록에 함께 저장한다. handoff 전에 `/bake`가 `bake spec evidence <spec>`을 부르면 HEAD의
-리뷰 기록에서 모든 `evidence` 줄을 채운다(`<A-id> <text>` 꼴은 한 줄씩 손으로 고칠 때만). 그 결과를 커밋한다. `bake handoff`와 verify
-기록 확인은 HEAD에 기록이 없어도, 부모 커밋에 Ready 리뷰와 통과한 verify 기록이 있고 HEAD의 변경이 배치가 찾는 spec 파일의 `evidence` 줄뿐이면
-(두 버전에서 A 블록 `evidence` 줄의 값만 비우면 바이트가 같고, 다른 파일 변경이 없으면. 줄을 더하거나 빼거나 옮기면 해당하지 않는다) 부모의 기록을 쓴다. verify와 리뷰는 따로 보아, HEAD에
-자기 기록이 있으면 통과든 실패든 그것을 쓰고 없을 때만 부모 것을 쓴다. `evidence` 값은 check의 오류 규칙과 해시 어디에도 들지 않으므로
-값만 바꾼 커밋은 check의 오류와 exit를 바꿀 수 없다. 크기 경고만 근거 길이만큼 달라질 수 있다(리뷰 2026-11-12에서 근거 줄 안의 ID, 더하거나
-옮긴 근거 줄이 check를 깨뜨린 것을 보고 정했다). `수용 근거: k/n`은 그대로다.
-무인 실행에서는 sandbox가 리뷰 기록을 숨기므로 `headless.guard`가 `bake spec evidence <spec>`을 `bake ask`·`bake handoff`처럼 sandbox
-밖에서 대신 실행한다(main:D41). 기록 정리는 task 브랜치 HEAD가 근거 줄만 바꾼 커밋이면 그 부모의 기록도 지킨다(main:D44).
-이유: reviewer가 읽기 전용으로 남고, 근거를 옮겨 적는 손이 없으며, 근거 커밋 하나 때문에 리뷰와 검증을 다시 돌리지 않는다. Bash 명령은
-승인 뒤 spec 수정 판정(Edit)에 걸리지 않는다.
+명령은 쓰지 않는다. `evidence`는 spec gate에서 비어 있다. reviewer는 파일을 고치지 않고 보고서의 `## 수용 근거` 제목 아래에 조건 ID마다
+근거 한 줄을 쓴다. bake는 그 절의 줄만 커밋별 리뷰 기록에 저장한다. handoff 전에 `/bake`가 `bake spec evidence <spec>`을 부르면 HEAD의 리뷰
+기록으로 모든 `evidence` 줄을 채우고(`<A-id> <text>` 꼴은 한 줄씩 손으로 고칠 때만), 값은 줄바꿈을 공백으로, HTML 주석 표시를 `&lt;!--`·
+`--&gt;`로 바꾼 한 줄이다. 무인 실행에서는 sandbox가 리뷰 기록을 숨기므로 `headless.guard`가 이 명령을 sandbox 밖에서 대신 실행한다
+(main:D41). `수용 근거: k/n`은 그대로다. 이유: reviewer가 읽기 전용으로 남고 근거를 옮겨 적는 손이 없다. Bash 명령은 승인 뒤 spec
+수정 판정(Edit)에 걸리지 않는다.
+
+### D14. 근거 값만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다
+- by: 사람 (근거 줄 커밋 2026-11-12), 가정 (리뷰 지적 2026-11-12로 조건을 좁힘)
+- status: decided
+- area: tasks
+- basis: main:D19, main:D25, main:D44
+- depends: D4, D8
+
+`bake handoff`와 verify 기록 확인은 부모 커밋에 Ready 리뷰와 통과한 verify 기록이 있고, HEAD의 변경이 배치가 찾는 spec 파일의 A 블록
+`evidence` 값뿐이면(두 버전에서 그 값만 비우면 바이트가 같고 다른 파일 변경이 없다. 줄을 더하거나 빼거나 옮기면 해당하지 않는다) 부모의
+기록을 쓴다. verify와 리뷰는 따로 보아, HEAD에 자기 기록이 있으면 통과든 실패든 그것을 쓰고 없을 때만 부모 것을 쓴다. `evidence` 값은
+check의 오류 규칙과 해시에 들지 않으므로 이런 커밋은 check의 오류와 exit를 바꿀 수 없고, 크기 경고만 근거 길이만큼 달라질 수 있다. 기록
+정리는 task 브랜치 HEAD가 이런 커밋이면 그 부모의 기록도 지킨다(main:D44). 이유: 근거 커밋 하나 때문에 리뷰와 검증을 다시 돌리지 않는다.
 
 ### D9. 문서 위치는 adapter `layout` 하나가 정하고, 옛 필드와 겹치면 `layout`이 이긴다
 - by: 사람 (spec gate 2026-11-12, O1; 충돌 처리 2026-11-12)
@@ -334,6 +345,20 @@ infer는 `git ls-files`의 markdown 파일 모양만 본다. spec 후보: 날짜
 알 수 없으므로 `--named <alias>=<path>`(여러 번)로 적고, 그 경로는 저장소 안의 있는 파일이어야 한다. 이유: core는 이름이 아니라 모양만 알고, 사람은 JSON을
 고치지 않는다.
 
+### D13. 새 버전이 실리면 adapter의 `specs_dir`을 `layout`으로 스스로 옮긴다
+- by: 사람 (2026-11-12: "layout은 설치시 다 정리되어야")
+- status: decided
+- area: layout
+- basis: I2, main:D42, main:D43
+- depends: D9, D12
+
+`setup.refresh`(SessionStart)와 `bake setup`이 `$BAKE_HOME/adapters/*.json`마다 `specs_dir`을 `layout.spec: <specs_dir>/{id}/spec.md`로
+옮기고 `specs_dir`을 지운다. 같은 위치를 가리키므로 잃는 것이 없다. 이미 `layout`이 있거나(D9대로 이미 이긴다), `artifacts`가 있거나
+(`layout`이 생기면 `artifacts`가 무시된다), `specs_dir`이 절대 경로이거나 저장소 밖이면 옮기지 않는다. 바꿀 것이 없으면 쓰지 않고, 읽지
+못하는 파일은 그대로 두며, 실패해도 세션을 막지 않는다. 쓰기는 임시 파일과 rename이다. adapter의 쓰는 쪽은 `bake adapter approve`와 이
+이동 둘이고, 둘 다 같은 규칙(D9, D12)으로 같은 값을 만든다. `layout.named` 별칭은 모양으로 알 수 없어 `approve --named`로 적는다. 이유: 위치가
+한 필드에만 있어야 hook과 명령이 같은 파일을 보고, 사람이 JSON을 고치지 않는다.
+
 ## 6. Failure and boundary behavior
 
 ### F1. 배치로 spec을 찾지 못한다
@@ -385,7 +410,8 @@ adapter는 지금처럼 읽지 않으므로(`lib/node/project.ts:26`) hook과 �
 ### F9. 파일이나 블록이 크다
 - basis: D4
 
-check는 `<ID>: <n> bytes > 2000` 또는 `file: <n> bytes > 40000` 경고를 내고, 다른 오류가 없으면 exit 0이다.
+check는 `<ID>: <n> bytes > 2000` 또는 `file: <n> bytes > 40000`(색인이 있는 spec 파일은 `file: <n> bytes outside the index > 40000`) 경고를
+내고, 다른 오류가 없으면 exit 0이다.
 
 ### F10. `layout`과 옛 위치 필드를 함께 적었다
 - basis: D9, D12
@@ -501,6 +527,7 @@ spec의 결정을 `replaces`하면 첫째 파일을 고치지 않아도 그 결�
 - evidence:
 
 node 테스트: 한글 본문 2,001 bytes 블록(문자 수 2,000 미만)과 40,001 bytes 파일에 F9의 경고와 exit 0, 2,000 bytes 블록에는 경고가 없다.
+색인 표시 줄 밖이 40,001 bytes면 `outside the index` 경고, 전체는 40,000 bytes를 넘어도 색인 밖이 40,000 bytes 이하면 경고가 없다.
 
 ### A6. 색인을 다시 만들고 바뀐 블록의 기대는 쪽을 보인다
 - covers: D5, F5
@@ -629,8 +656,8 @@ node 테스트: 평평한 `layout.spec`의 임시 저장소에서 `bake spec new
 같은 날 다시 부르면 id에 `-2`가 붙고, 그 id로 `bake spec mark`와 `list`가 동작한다.
 
 ### A21. 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다
-- covers: D8
-- check: test/evidence-handoff.spec.ts, test/prune.spec.ts
+- covers: D8, D14
+- check: test/evidence-handoff.spec.ts, test/prune.spec.ts, test/specblocks.spec.ts
 - evidence:
 
 node 테스트: (1) 조건별 근거 줄이 있는 reviewer 보고서를 기록하면 그 커밋의 리뷰 기록에 조건 ID별 근거가 남는다. (2) `bake spec evidence
@@ -638,7 +665,17 @@ node 테스트: (1) 조건별 근거 줄이 있는 reviewer 보고서를 기록�
 커밋은 handoff 확인을 통과한다. (4) 같은 커밋에 `evidence` 밖 한 글자, 다른 파일 하나, 배치 밖 파일의 변경이 섞이면 각각 지금처럼 "기록 없음"으로
 막힌다. (5) 부모에 기록이 없으면 막힌다. (6) `privilegedBake`가 인자 하나인 `bake spec evidence <spec>`만 guard 실행 대상으로 고른다.
 (7) `liveBranchShas`가 근거 줄만 바꾼 HEAD의 부모를 함께 돌려준다. (8) 근거 줄에 ID가 든 변경 앞뒤로 check
-출력이 같다. (9) HEAD의 실패한 verify 기록은 부모 기록으로 덮이지 않고, HEAD의 통과한 verify 기록은 부모의 리뷰와 함께 쓰인다. (10) 근거 줄을 더하거나 옮긴 커밋은 근거 줄만 바뀐 커밋으로 보지 않는다.
+출력이 같다. (9) HEAD의 실패한 verify 기록은 부모 기록으로 덮이지 않고, HEAD의 통과한 verify 기록은 부모의 리뷰와 함께 쓰인다. (10) 근거 줄을 더하거나 옮긴 커밋은 근거 줄만 바뀐 커밋으로 보지 않는다. (11) `## 수용 근거` 밖의 ID로 시작하는 줄은
+근거가 아니다. (12) 근거 값의 줄바꿈과 HTML 주석 표시는 한 줄의 무해한 글자가 된다.
+
+### A22. 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다
+- covers: D13
+- check: test/adapter-migrate.spec.ts
+- evidence:
+
+node 테스트: (1) `specs_dir`만 있는 adapter는 `layout.spec: <dir>/{id}/spec.md`가 되고 `specs_dir`이 없어지며 다른 필드는 그대로다. (2) `layout`이
+있거나, `artifacts`가 있거나, 절대 경로·`..` 경로인 adapter, 읽지 못하는 파일은 바이트 하나 바뀌지 않는다. (3) 두 번 돌려도 더 바뀌지 않는다.
+(4) `setup.refresh`를 `bake setup` 전에 돌려도 옮기고, 아무것도 출력하지 않는다.
 
 ## 9. Open decisions
 

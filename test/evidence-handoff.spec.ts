@@ -38,6 +38,7 @@ Body two.
 
 const REPORT = [
   '리뷰 끝.',
+  '## 수용 근거',
   '- A1: test/a.spec.ts "one works" passes',
   '**A2** — bake-verify.log: 3 pass',
   '',
@@ -55,7 +56,7 @@ test('A21 (1): parseVerdict keeps one evidence line per criterion ID; the verdic
   assert.equal(v.ready, true)
   assert.deepEqual(parseVerdict('판정: Ready to merge')!.evidence, {})
   // A section-format ID is kept as written.
-  assert.deepEqual(parseVerdict('A-3: 수동: run it\n판정: Changes required')!.evidence, { 'A-3': '수동: run it' })
+  assert.deepEqual(parseVerdict('## 수용 근거\nA-3: 수동: run it\n판정: Changes required')!.evidence, { 'A-3': '수동: run it' })
 })
 
 test('D8: blankEvidence empties only the value of evidence field lines of acceptance blocks', () => {
@@ -197,7 +198,7 @@ test('A21 (2): a criterion the record lacks is named, the others are written, ex
   w.g('switch', '-q', '-c', 'bake/part')
   fs.writeFileSync(path.join(w.repo, 'a.txt'), 'a\n')
   commitAll(w, 'feat: a')
-  w.review('A1: only one\n판정: Changes required')
+  w.review('## 수용 근거\nA1: only one\n판정: Changes required')
   const r = w.bake(['spec', 'evidence', SPEC_ID])
   assert.equal(r.status, 1)
   assert.match(r.stdout, /A2: no evidence in the review record/)
@@ -310,4 +311,24 @@ test('D8: a passing verify run again on the evidence commit keeps the parent rev
   const h = w.bake(['handoff'])
   assert.doesNotMatch(h.stdout, /no verification ran|no bake-reviewer Ready record/)
   assert.equal(w.remoteHas('bake/reverify'), true)
+})
+
+// Review note 3 (2026-11-12): only lines under the report's `## 수용 근거` heading are evidence, so a finding line
+// that starts with a criterion ID can never replace it.
+test('D8 parseVerdict reads evidence only under the 수용 근거 heading', () => {
+  const report = [
+    '## 수용 근거',
+    '- A1: test/a.spec.ts "one"',
+    '- A2: 수동: run it',
+    '',
+    '## 발견',
+    '- A1: this finding line must not replace the evidence',
+    '',
+    '판정: Ready to merge',
+    '민감 변경: 없음',
+    '수용 근거: 2/2',
+  ].join('\n')
+  assert.deepEqual(parseVerdict(report)!.evidence, { A1: 'test/a.spec.ts "one"', A2: '수동: run it' })
+  // Without the heading there is no evidence: `bake spec evidence` then names every criterion and exits 1.
+  assert.deepEqual(parseVerdict('- A1: x\n판정: Ready to merge\n민감 변경: 없음\n수용 근거: 1/1')!.evidence, {})
 })

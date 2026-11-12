@@ -6,7 +6,8 @@ import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '..
 import type { Adapter } from '../types.ts'
 import { bakeHome, projectDirs } from './home.ts'
 import type { ProjectDirs } from './home.ts'
-import { listFiles, readJson } from './fsx.ts'
+import { listFiles, readJson, writeJsonAtomic } from './fsx.ts'
+import { migrateLocation } from '../speclayout.ts'
 import { mainWorktree, remoteUrl, topLevel } from './git.ts'
 
 // Adapters are the person's data, not plugin code: the plugin folder is replaced on every update (D43).
@@ -24,6 +25,22 @@ export function loadAdapters(dir = adaptersDir()): LoadedAdapter[] {
   for (const file of listFiles(dir)) {
     const a = readJson<Adapter>(file)
     if (a && validateAdapter(a).length === 0) out.push({ file, adapter: a })
+  }
+  return out
+}
+
+// spec 2026-11-12 D13: moves every adapter's `specs_dir` into `layout` when that loses nothing (migrateLocation).
+// Unreadable files and adapters that do not move are left byte for byte. Returns what changed.
+export function migrateAdapterFiles(dir = adaptersDir()): { file: string; changes: string[] }[] {
+  const out: { file: string; changes: string[] }[] = []
+  for (const file of listFiles(dir)) {
+    if (!file.endsWith('.json')) continue
+    const a = readJson<Adapter>(file)
+    if (!a || typeof a !== 'object') continue
+    const m = migrateLocation(a)
+    if (!m) continue
+    writeJsonAtomic(file, m.next)
+    out.push({ file, changes: m.changes })
   }
   return out
 }
