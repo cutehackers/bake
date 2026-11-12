@@ -269,3 +269,39 @@ test('D8 the guard runs bake spec evidence <spec> outside the sandbox, only in i
   assert.equal(privilegedBake('bake spec show 2026-11-12-x D1'), null)
   assert.deepEqual(privilegedBake('bake handoff --title t'), { sub: 'handoff', args: ['--title', 't'] })
 })
+
+// Review finding (2026-11-12): evidence text is not a relation. Block IDs inside an evidence line (a test title
+// such as "A13 (D6): ...") are not references, so filling evidence can never change what check reports.
+import { checkSpec as checkSpecForEvidence, parseSpec as parseSpecForEvidence, setEvidence as setEvidenceForTest } from '../lib/specblocks.ts'
+test('D4/D8: IDs inside an evidence line are not references; an evidence-only change leaves check output equal', () => {
+  const before = parseSpecForEvidence(SPEC_ID, { path: SPEC_REL, text: SPEC })
+  const a = before.blocks.find((b) => b.kind === 'A')!
+  const text = setEvidenceForTest(SPEC, a.id, 'test "A9 (D77, Z1): x" passed; see D99')!
+  const after = parseSpecForEvidence(SPEC_ID, { path: SPEC_REL, text })
+  assert.deepEqual(checkSpecForEvidence(after).lines, checkSpecForEvidence(before).lines)
+})
+
+test('D8: a HEAD with its own failing verify record is not rescued by the parent records', () => {
+  const w = world()
+  const parent = reviewedFeature(w, 'bake/fail')
+  assert.equal(w.bake(['spec', 'evidence', SPEC_ID]).status, 0)
+  commitAll(w, 'docs: evidence')
+  const verifyDir = path.join(w.dir, 'home', 'tool', 'verify')
+  const rec = JSON.parse(fs.readFileSync(path.join(verifyDir, `${parent}.json`), 'utf8'))
+  fs.writeFileSync(path.join(verifyDir, `${w.head()}.json`), JSON.stringify({ ...rec, sha: w.head(), code: 1 }))
+  const h = w.bake(['handoff'])
+  assert.equal(h.status, 2)
+  assert.match(h.stdout, /verification failed \(exit 1\)/)
+  assert.equal(w.remoteHas('bake/fail'), false)
+})
+
+test('D8: a passing verify run again on the evidence commit keeps the parent review in use', () => {
+  const w = world()
+  reviewedFeature(w, 'bake/reverify')
+  assert.equal(w.bake(['spec', 'evidence', SPEC_ID]).status, 0)
+  commitAll(w, 'docs: evidence')
+  assert.equal(w.bake(['verify']).status, 0)
+  const h = w.bake(['handoff'])
+  assert.doesNotMatch(h.stdout, /no verification ran|no bake-reviewer Ready record/)
+  assert.equal(w.remoteHas('bake/reverify'), true)
+})

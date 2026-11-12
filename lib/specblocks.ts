@@ -512,8 +512,9 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
         if (replaced.has(keyOf(t))) err(b.file, field.line, b.id, `대체된 블록을 가리킨다: ${token}`)
       }
     }
-    // (1)(2) 관계 필드 줄 밖의 참조
-    const relLines = new Set(b.fields.filter((f) => RELATION_FIELDS.includes(f.name)).map((f) => f.line))
+    // (1)(2) 관계 필드 줄 밖의 참조. A 블록의 `evidence` 줄은 관계가 아니라 근거 글이라 세지 않는다. 해시도 그 줄을
+    // 빼므로(D5), 근거 줄만 바꾼 변경은 check 결과를 바꿀 수 없다(D8).
+    const relLines = new Set(b.fields.filter((f) => RELATION_FIELDS.includes(f.name) || (b.kind === 'A' && f.name === 'evidence')).map((f) => f.line))
     const byLine = b.fields.find((f) => f.name === 'by')?.line
     const lines = b.text.split('\n')
     for (let i = 0; i < lines.length; i++) {
