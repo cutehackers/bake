@@ -2,6 +2,14 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.3 (2026-11-12)
+
+- 추가: spec 블록 형식. 결정·불변 조건·수용 조건·실패·위험·사실·질문이 각각 `### D17. 제목` 블록이고, 관계는 `basis`·`depends`·`covers`·`replaces` 필드에만 적는다. 기존 spec과 `docs/SPEC.md`는 그대로 읽힌다.
+- 추가: `bake spec check`(관계가 빠진 spec을 오류로 막음), `bake spec index`(색인과 바뀐 블록에 기대는 블록 "다시 확인"), `bake spec show`(구현 에이전트용 관계로 닫힌 조각), `bake spec impact`(다른 spec까지 영향받는 블록), `bake spec evidence`(리뷰 기록에서 수용 근거 채우기). `/bake`는 spec gate 전과 구현 전에 check를 돌린다.
+- 추가: adapter `layout`. spec·task·research 위치를 경로 틀로 적는다(예: 평평한 `docs/design/specs/{id}.md`). `bake adapter infer`가 기존 파일 모양으로 초안을 내고, `bake adapter approve --named main=docs/SPEC.md`로 별칭을 적는다.
+- 바뀜: 새 버전의 첫 세션(또는 `bake setup`)이 `specs_dir`만 있는 adapter를 같은 위치의 `layout.spec`으로 옮긴다. 손댈 것은 없다. 프로젝트 스킬 adapter와 `bake dev` 세션에서는 옮기지 않는다.
+- 바뀜: task 파일은 `acceptance` 대신 `units`(블록 ID)를 쓰고, `checks`는 테스트 파일 경로다. reviewer는 수용 근거를 보고서의 `## 수용 근거` 절에 쓴다. 근거 값만 바뀐 커밋은 리뷰와 검증을 다시 돌리지 않는다.
+
 ## 0.7.2 (2026-11-11)
 
 - 추가: `bake doctor`가 이 저장소에서 bake가 켜져 있는지 `enabled` 줄로 보인다(`yes (user)`, `unset`, `NO: project settings turn off bake@bake`). 꺼져 있으면 `fix` 줄에 `claude plugin enable bake@bake --scope local`을 알려 준다. 팀 저장소 `settings.json`이 bake를 끄면 user 범위로 설치해도 hook과 pane이 돌지 않던 문제를 찾아 준다.
