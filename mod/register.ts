@@ -21,6 +21,8 @@ import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
 import { emptyState } from '../lib/types.ts'
+import { specLocation } from '../lib/speclayout.ts'
+import type { SpecLocation } from '../lib/speclayout.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
 const PANE = 'bake'
@@ -221,28 +223,29 @@ async function refreshTask($: any): Promise<void> {
   }
 }
 
-// Where spec folders are: adapter specs_dir (from the main worktree), or $BAKE_HOME/<project>/specs.
-function specsRoot(a: Adapter): string {
-  const dir = a.specs_dir
-  return dir ? (dir.startsWith('/') ? dir : mainDir + '/' + dir.replace(/^\.\//, '')) : home + '/' + state.project + '/specs'
+// Where one spec's files are: the adapter layout from the main worktree, or $BAKE_HOME/<project>/specs (spec
+// 2026-11-12 D9; one function for every reader).
+function locate(a: Adapter): (specId: string) => SpecLocation | null {
+  return (specId) => specLocation(a, specId, { repo: mainDir || null, homeSpecs: home + '/' + state.project + '/specs' })
 }
 
 // D53: the bound task's resources. An archived task's folder is gone, so it has none.
 function resources(): PaneResource[] {
   if (picked) {
     if (!picked.view || picked.archived || !adapter) return []
-    return paneResources(picked.view, { taskDir: home + '/' + state.project + '/tasks/' + picked.id, specs: specsRoot(adapter), specStatus: home + '/' + state.project + '/specs' })
+    return paneResources(picked.view, { taskDir: home + '/' + state.project + '/tasks/' + picked.id, locate: locate(adapter), specStatus: home + '/' + state.project + '/specs' })
   }
   if (!task || !taskId || taskArchived || !adapter) return []
   const own = home + '/' + state.project + '/specs'
-  return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, specs: specsRoot(adapter), specStatus: own })
+  return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, locate: locate(adapter), specStatus: own })
 }
 
 // D54: the bound task's spec title. spec.md is read only when its path or mtime moved; a missing file
 // leaves no title, a read error keeps the last one and reads again on the next event.
 async function refreshSpec($: any): Promise<void> {
   if (!task || !taskId || taskArchived || !task.specId || !adapter) return
-  const path = specsRoot(adapter) + '/' + task.specId + '/spec.md'
+  const path = locate(adapter)(task.specId)?.spec
+  if (!path) return
   if (path !== specPath) {
     // Another task (or the first look): the last title is not this spec's.
     specPath = path
@@ -347,7 +350,7 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
 // The spec title of a task in this project, read from this session's specs root; null when unknown.
 async function readSpecTitle($: any, specId: string | null): Promise<string | null> {
   if (!specId || !adapter) return null
-  return safe(async () => specTitle(String(await $.fs.read(specsRoot(adapter!) + '/' + specId + '/spec.md'))), null)
+  return safe(async () => specTitle(String(await $.fs.read(locate(adapter!)(specId)?.spec ?? ''))), null)
 }
 
 // D73: on /bake-pane only, list this project's tasks/ once and summarize every other open task. A record that
@@ -465,19 +468,19 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
     const root = home + '/' + project
     const own = effectiveAdapter(adapters.find((a) => a.project === project) ?? null, project)
     const skill = own.skill ?? 'bake'
-    // Where this project's spec folders are: specs_dir from its main worktree (project.json `repo`, read once
-    // per round and only when needed), else $BAKE_HOME/<project>/specs. Unknown: null, so the spec id is drawn.
-    let specsDir: string | null | undefined
-    const specsOf = async (): Promise<string | null> => {
-      if (specsDir !== undefined) return specsDir
-      const dir = own.specs_dir
-      if (!dir) specsDir = root + '/specs'
-      else if (dir.startsWith('/')) specsDir = dir
-      else {
+    // Where a spec of this project is: its adapter layout from its main worktree (project.json `repo`, read once
+    // per round and only when a repository path is needed), else $BAKE_HOME/<project>/specs. Unknown: null, so the
+    // spec id is drawn (spec 2026-11-12 D9: the same specLocation as every other reader).
+    let repoDir: string | null | undefined
+    const specFileOf = async (specId: string): Promise<string | null> => {
+      const base = { repo: null, homeSpecs: root + '/specs' }
+      const direct = specLocation(own, specId, base)
+      if (direct) return direct.spec
+      if (repoDir === undefined) {
         const repo = (await readJson($, root + '/project.json'))?.repo
-        specsDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') + '/' + dir.replace(/^\.\//, '') : null
+        repoDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') : null
       }
-      return specsDir
+      return repoDir ? specLocation(own, specId, { ...base, repo: repoDir })?.spec ?? null : null
     }
     for (const d of ['queue', 'tasks', 'inbox', 'state', 'answers']) sig.push(await mtime($, root + '/' + d))
     const answered = new Set((await listNames($, root + '/answers', 'file')).map((n) => n.replace(/\.json$/, '')))
@@ -521,8 +524,8 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
         }
       }
       const status = st?.status ?? (view.mode === 'interactive' ? 'manual' : 'pending')
-      const specs = view.specId ? await specsOf() : null
-      const title = specs ? await floorSpecTitle($, specs + '/' + view.specId + '/spec.md') : null
+      const specFile = view.specId ? await specFileOf(view.specId) : null
+      const title = specFile ? await floorSpecTitle($, specFile) : null
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
       tasks.push({ id, project, title: req?.title ?? view.title ?? id, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
     }

@@ -8,9 +8,10 @@ import { isPluginRoot, launcherPath, pluginRootFile, writePluginRoot } from '../
 import { migrateAdapterFiles } from '../lib/node/project.ts'
 
 await runHook(() => {
-  // spec 2026-11-12 D13: a new version moves adapters' specs_dir into layout, even before bake setup.
+  // spec 2026-11-12 D13: a new version moves adapters' specs_dir into layout, even before bake setup. Not in a
+  // `bake dev` session: an older installed version that does not know `layout` may still run for this person.
   try {
-    migrateAdapterFiles()
+    if (process.env.BAKE_DEV !== '1') migrateAdapterFiles()
   } catch {
     // never blocks the session (§8)
   }

@@ -14,6 +14,7 @@ import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable, taskDir } from '../lib/node/home.ts'
 import { readJson } from '../lib/node/fsx.ts'
 import { effectiveAllowed, explain, privilegedBake, protectedBranches } from '../lib/headless.ts'
+import { layoutRoots } from '../lib/speclayout.ts'
 import { spawnSync } from 'node:child_process'
 import type { TaskEvent } from '../lib/status.ts'
 
@@ -65,23 +66,22 @@ function editProblem(tool: string, ti: Record<string, unknown>, cwd: string): st
   if (!/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) return null
   const f = String(ti.file_path ?? ti.notebook_path ?? '')
   if (!f) return 'an edit without a path'
-  // /bake writes its spec and task files to the specs folder (§4.7); that is the one bake folder it may edit.
-  const specs = specsDir()
-  if (specs && isInside(f, specs, cwd)) return null
   const wtRoot = taskWorktree()
   if (wtRoot && isInside(f, `${wtRoot}/.claude`, cwd)) return 'edits Claude Code configuration (.claude/) in the worktree'
+  // /bake writes its spec, task and research files to the folders the layout names (§4.7, spec 2026-11-12 D9).
+  if (specRoots().some((r) => isInside(f, r, cwd))) return null
   if (isInside(f, bakeHome(), cwd) || isInside(f, BAKE_ROOT, cwd)) return 'writes into bake data or code'
   const wt = taskWorktree()
   if (wt && !isEditableIn(f, wt, cwd)) return 'edits outside the task worktree'
   return null
 }
 
-function specsDir(): string | null {
+function specRoots(): string[] {
   const project = process.env.BAKE_PROJECT
-  if (!project) return null
+  if (!project) return []
   const p = resolveProjectByKey(project)
-  if (!p) return null
-  return p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
+  if (!p) return []
+  return layoutRoots(p.adapter, { repo: p.repoRoot ?? p.cwd, homeSpecs: p.dirs.specs })
 }
 
 function guard(input: HookInput): string | void {

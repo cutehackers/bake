@@ -119,7 +119,7 @@ function files(a: Args): number {
   if (v.specId && given && given !== v.specId) throw new CliError(`bake task files: task ${v.id} has spec ${v.specId}, not ${given}`)
   const specId = v.specId ?? given
   if (!specId) throw new CliError(`bake task files: no spec for task ${v.id}`)
-  if (layoutOf(p).source !== 'layout' && !isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
+  if (!isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
   const [entry] = specFiles(p, specId)
   if (!entry) throw new CliError(`bake task files: no spec ${specId} at ${specPaths(p, specId).spec}`)
   const dir = specPaths(p, specId).tasksDir

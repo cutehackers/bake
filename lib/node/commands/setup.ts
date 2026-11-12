@@ -197,7 +197,8 @@ export function remove(a: Args): number {
 // `bake dev [claude args...]`: Claude Code with this checkout loaded. It replaces an installed bake for
 // that session (D6).
 export function dev(argv: string[]): number {
-  const r = spawnSync(claudeBin(), ['--plugin-dir', BAKE_ROOT, ...argv], { stdio: 'inherit', env: process.env })
+  // BAKE_DEV: hooks of this checkout leave the person's adapters for the installed version to move (spec 2026-11-12 D13).
+  const r = spawnSync(claudeBin(), ['--plugin-dir', BAKE_ROOT, ...argv], { stdio: 'inherit', env: { ...process.env, BAKE_DEV: '1' } })
   if (r.error) throw new CliError(`bake dev: could not start claude: ${String(r.error)}`, 127)
   return r.status ?? 1
 }

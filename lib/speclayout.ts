@@ -108,11 +108,13 @@ export function effectiveLayout(adapter: Pick<Adapter, 'layout' | 'specs_dir'>, 
   return { source: adapter.specs_dir ? 'specs_dir' : 'home', spec, ...folderDefaults(spec) }
 }
 
-// Regexes stage.detect matches written paths against (main:D68): from `layout` when present, else
-// `artifacts` as written.
-export function artifactPatterns(adapter: Pick<Adapter, 'layout' | 'artifacts'>): { spec?: string; tasks?: string } {
+// Regexes stage.detect matches written paths against (main:D68). They recognize what a project skill writes, so a
+// `layout` makes them only for an adapter with a project skill; /bake knows its spec from the task record. Without
+// `layout`: `artifacts` as written.
+export function artifactPatterns(adapter: Pick<Adapter, 'layout' | 'artifacts' | 'skill'>): { spec?: string; tasks?: string } {
   const l = adapter.layout
   if (!l) return adapter.artifacts ? { ...adapter.artifacts } : {}
+  if (!adapter.skill || adapter.skill === 'bake') return {}
   const tasks = l.tasks ?? folderDefaults(l.spec).tasks
   return { spec: templateRegex(l.spec), ...(tasks ? { tasks: templateRegex(tasks) } : {}) }
 }
@@ -176,14 +178,63 @@ export function ignoredLocationFields(a: Pick<Adapter, 'layout' | 'specs_dir' | 
 /**
  * spec 2026-11-12 D13: the lossless move of an adapter's spec location from `specs_dir` to `layout.spec`, or null
  * when there is nothing to move or the move would lose something: an existing `layout` (it already wins, D9),
- * `artifacts` regexes (a layout would silence them), or a `specs_dir` that is absolute or leaves the repository.
+ * `artifacts` regexes (a layout would silence them), a project skill (its files are not under specs_dir), or a
+ * `specs_dir` that is absolute or leaves the repository.
  */
 export function migrateLocation(a: Adapter): { next: Adapter; changes: string[] } | null {
   if (typeof a.specs_dir !== 'string' || a.layout !== undefined || a.artifacts !== undefined) return null
-  const dir = a.specs_dir.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')
-  if (!dir || dir.startsWith('/') || /^[A-Za-z]:/.test(dir) || dir.split('/').includes('..')) return null
+  // A project skill writes its own files elsewhere (main:D65): its layout is the person's or infer's to state.
+  if (a.skill && a.skill !== 'bake') return null
+  // Only spellings of the same folder are normalized; a backslash is a file name character on macOS, not a separator.
+  const dir = a.specs_dir.replace(/^(\.\/)+/, '').replace(/\/+$/, '')
+  if (!dir || dir.includes('\\') || dir.startsWith('/') || /^[A-Za-z]:/.test(dir) || dir.split('/').includes('..')) return null
   const spec = `${dir}/{id}/spec.md`
   if (validateLayout({ spec }).length) return null
   const { specs_dir: _gone, ...rest } = a
   return { next: { ...rest, layout: { spec } }, changes: [`specs_dir: ${a.specs_dir} -> layout.spec: ${spec}`] }
+}
+
+/** Where one spec's files are, as absolute paths (spec 2026-11-12, review): every reader goes through this. */
+export interface SpecLocation { spec: string; tasks: string | null; research: string | null }
+export interface LayoutBase { repo: string | null; homeSpecs: string }
+
+function absolute(t: string, base: LayoutBase): string | null {
+  const clean = t.split('/').filter((x, i) => x !== '.' && (x !== '' || i === 0)).join('/')
+  if (clean.startsWith('/')) return clean
+  return base.repo ? `${base.repo.replace(/\/+$/, '')}/${clean}` : null
+}
+
+// The folder of a template's last segment, with {id} filled: the task or research folder of one spec.
+function folderOf(t: string, id: string): string {
+  const dir = t.split('/').slice(0, -1).join('/')
+  return dir.split('{id}').join(id)
+}
+
+export function specLocation(adapter: Pick<Adapter, 'layout' | 'specs_dir'>, specId: string, base: LayoutBase): SpecLocation | null {
+  const l = effectiveLayout(adapter, base.homeSpecs)
+  const spec = absolute(l.spec.split('{id}').join(specId), base)
+  if (!spec) return null
+  const tasks = l.tasks ? absolute(folderOf(l.tasks, specId), base) : null
+  const research = l.research ? absolute(folderOf(l.research, specId), base) : null
+  return { spec, tasks, research }
+}
+
+// The fixed folders above every template (the part before the first segment with a placeholder): where spec,
+// task and research files may be written. Repeated or nested folders are listed once.
+export function layoutRoots(adapter: Pick<Adapter, 'layout' | 'specs_dir'>, base: LayoutBase): string[] {
+  const l = effectiveLayout(adapter, base.homeSpecs)
+  const out: string[] = []
+  for (const t of [l.spec, l.tasks, l.research]) {
+    if (!t) continue
+    const segs = t.split('/')
+    const k = segs.findIndex((x) => x.includes('{'))
+    const root = absolute(segs.slice(0, k < 0 ? segs.length - 1 : k).join('/'), base)
+    if (root && !out.some((o) => root === o || root.startsWith(o + '/'))) out.push(root)
+  }
+  return out
+}
+
+// The folder layout bake makes: `<root>/{id}/spec.md` (spec folders with tasks/ and research/ inside).
+export function isFolderLayout(l: Pick<ResolvedLayout, 'spec'>): boolean {
+  return /(^|\/)\{id\}\/spec\.md$/.test(l.spec)
 }

@@ -17,11 +17,11 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | D7 | 큰 참고 자료는 사실 블록으로, 새 작업 라운드는 새 spec으로 | decided | basis X2; depends D2, D3 | A4, A8 | format | 92d72dc0 | 2-specblocks-lib.md |
 | D8 | task 파일은 ID만 들고, 수용 근거는 리뷰 기록에서 명령이 채운다 | decided | basis X7, main:D41, main:D49, main:D51, main:D70; depends D4 | A11, A21 | tasks | 106af138 | 4-spec-commands.md, 5-spec-doc.md, 8-evidence-commit.md |
 | D14 | 근거 값만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 | decided | basis main:D19, main:D25, main:D44; depends D4, D8 | A21 | tasks | 467920c6 | 9-adapter-migrate.md |
-| D9 | 문서 위치는 adapter `layout` 하나가 정하고, 옛 필드와 겹치면 `layout`이 이긴다 | decided | basis X5, X6, I1, I2, main:D14, main:D68 | A9, A10, A16, A17, A18, A20 | global, layout | c18bbc67 | 1-layout-model.md, 5-spec-doc.md |
+| D9 | 문서 위치는 adapter `layout` 하나가 정하고, 옛 필드와 겹치면 `layout`이 이긴다 | decided | basis X5, X6, I1, I2, main:D14, main:D65, main:D68 | A9, A10, A16, A17, A18, A20 | global, layout | 4bbd06c0 | 1-layout-model.md, 5-spec-doc.md |
 | D10 | 기존 문서는 옮기지 않고, 형식은 파일마다 알아본다 | decided | basis X1, I2, main:D51; depends D2 | A12 | global, compat | a992757f | 2-specblocks-lib.md |
 | D11 | check 오류는 bake의 /bake 흐름에서 spec gate와 구현 시작을 막고, 프로젝트 스킬은 스스로 정한다 | decided | basis main:D38, main:D66, main:D76; depends D4 | A13, A14, A15 | global, workflow | 9261cf31 | 6-agents-skills.md |
 | D12 | `bake adapter infer`가 기존 파일 모양으로 `layout` 초안을 만들고, 사람은 확인만 한다 | decided | basis I1, main:D44; depends D9 | A17, A19 | layout | 13971cfa | 3-layout-stage-adapter.md, 8-evidence-commit.md |
-| D13 | 새 버전이 실리면 adapter의 `specs_dir`을 `layout`으로 스스로 옮긴다 | decided | basis I2, main:D42, main:D43; depends D9, D12 | A22 | layout | cbf88478 | 9-adapter-migrate.md |
+| D13 | 새 버전이 실리면 adapter의 `specs_dir`을 `layout`으로 스스로 옮긴다 | decided | basis I2, main:D6, main:D42, main:D43, main:D65; depends D9, D12 | A22 | layout | 2c123e2e | 9-adapter-migrate.md |
 | F1 | 배치로 spec을 찾지 못한다 |  | basis D9 | A9 |  | 2204f097 | 4-spec-commands.md |
 | F2 | 참조가 풀리지 않는다 |  | basis D2, D4 | A4 |  | 40fc6063 | 4-spec-commands.md |
 | F3 | 관계에 순환이 있다 |  | basis D6 | A7 |  | 5927cdfc | 2-specblocks-lib.md |
@@ -31,7 +31,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | F7 | adapter `layout` 값이 잘못됐다 |  | basis D9, F1 | A9 |  | 835a43ca | 1-layout-model.md |
 | F8 | 무인 실행이 막힌 `bake spec` 하위 명령을 부른다 |  | basis D11 | A13 |  | cbfae492 | 6-agents-skills.md |
 | F9 | 파일이나 블록이 크다 |  | basis D4 | A5 |  | 7c48f192 | 2-specblocks-lib.md |
-| F10 | `layout`과 옛 위치 필드를 함께 적었다 |  | basis D9, D12 | A17 |  | d8df6c21 | 3-layout-stage-adapter.md |
+| F10 | `layout`과 옛 위치 필드를 함께 적었다 |  | basis D9, D12 | A17 |  | 41bd80e3 | 3-layout-stage-adapter.md |
 | F11 | `bake adapter infer`가 배치를 알아보지 못한다 |  | basis D12 | A19 |  | 1653c4f2 | 3-layout-stage-adapter.md |
 | R1 | 아무 데도 쓰지 않은 관계는 검사기가 모른다 |  | basis D4, D5 |  |  | 18d784e1 |  |
 | R2 | 평평한 배치의 task 폴더 이름이 spec 파일 이름과 같다고 가정했다 |  | basis D4, D9, X6 |  |  | 737b1272 |  |
@@ -40,7 +40,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | R5 | 절 형식 문서 안의 대체는 보이지 않는다 |  | basis D10 |  |  | 3dbbc4a9 |  |
 | R6 | 사실 블록의 숫자가 오래된다 |  | basis D7, X1 |  |  | 148d31f8 |  |
 | R7 | 틀에서 만든 정규식이 손으로 쓴 `artifacts`보다 넓거나 좁을 수 있다 |  | basis D9, main:D68 |  |  | 0e9b9302 |  |
-| R8 | `/bake` 프로젝트에도 `artifact` 줄이 생긴다 |  | basis D9, main:D68 |  |  | 78107357 |  |
+| R8 | `/bake` 프로젝트에 `artifact` 줄이 생길 수 있었다 |  | basis D9, main:D68 |  |  | a081be89 |  |
 | R9 | 무시된 옛 필드를 고쳐도 아무것도 바뀌지 않는다 |  | basis D9 |  |  | 65615a93 |  |
 | R10 | SPEC의 구현 묶음 이름이 실패 블록 참조처럼 보인다 |  | basis D4, D10 |  |  | d04fb525 |  |
 | A1 | 블록과 참조를 읽는다 |  | covers D1, D2 |  |  | 3dfd7a8e | 2-specblocks-lib.md |
@@ -58,13 +58,13 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | A13 | /bake가 gate 전과 구현 전에 check를 돌리고, 무인 실행 허용이 맞다 |  | covers D11, F8 |  |  | eb94f715 | 6-agents-skills.md |
 | A14 | 이 저장소의 블록 형식 spec이 check를 통과한다 |  | covers D1, D3, D4, D11 |  |  | 4d2e5283 | 7-final-verification.md |
 | A15 | 실제 세션에서 implementer가 조각으로 일한다 |  | covers D6, D11 |  |  | abad5979 | 7-final-verification.md |
-| A16 | 틀에서 만든 정규식이 산출물을 알아본다 |  | covers D9 |  |  | deea9600 | 3-layout-stage-adapter.md |
+| A16 | 틀에서 만든 정규식이 산출물을 알아본다 |  | covers D9 |  |  | 53069696 | 3-layout-stage-adapter.md |
 | A17 | `layout`과 옛 위치 필드가 함께 있으면 옛 필드를 무시하고 경고한다 |  | covers D9, D12, F10 |  |  | ac1f258d | 3-layout-stage-adapter.md |
 | A18 | `layout` 없는 adapter는 지금과 같다 |  | covers D9, I2 |  |  | 6e657fa3 | 1-layout-model.md |
 | A19 | `bake adapter infer`가 기존 파일에서 `layout` 초안을 만든다 |  | covers D12, F11, I1 |  |  | 6901a767 | 3-layout-stage-adapter.md, 8-evidence-commit.md |
 | A20 | 평평한 틀에서 `bake spec new`가 spec 자리를 만든다 |  | covers D9, F6 |  |  | 5a58fc4b | 4-spec-commands.md |
 | A21 | 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 |  | covers D8, D14 |  |  | 77641a54 | 8-evidence-commit.md, 9-adapter-migrate.md |
-| A22 | 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다 |  | covers D13 |  |  | 79d1c046 | 9-adapter-migrate.md |
+| A22 | 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다 |  | covers D13 |  |  | 7ed57374 | 9-adapter-migrate.md |
 | O1 | spec과 task 위치를 adapter에 어떻게 적게 할까? |  | decides D9, D12 |  |  | 0cfe0422 |  |
 | O2 | `docs/SPEC.md`와 기존 spec을 새 형식으로 옮길까? |  | decides D10 |  |  | 339fc6a2 |  |
 | O3 | 검사 오류가 무엇을 막을까? |  | decides D11 |  |  | 3673dfd0 |  |
@@ -291,17 +291,20 @@ check의 오류 규칙과 해시에 들지 않으므로 이런 커밋은 check�
 정리는 task 브랜치 HEAD가 이런 커밋이면 그 부모의 기록도 지킨다(main:D44). 이유: 근거 커밋 하나 때문에 리뷰와 검증을 다시 돌리지 않는다.
 
 ### D9. 문서 위치는 adapter `layout` 하나가 정하고, 옛 필드와 겹치면 `layout`이 이긴다
-- by: 사람 (spec gate 2026-11-12, O1; 충돌 처리 2026-11-12)
+- by: 사람 (spec gate 2026-11-12, O1; 충돌 처리 2026-11-12; 나머지 일 개선 2026-11-12)
 - status: decided
 - area: global, layout
-- basis: X5, X6, I1, I2, main:D14, main:D68
+- basis: X5, X6, I1, I2, main:D14, main:D65, main:D68
 
 하위 필드: `spec`(`{id}` 필수), `tasks`(`{id}`·`{n}` 필수), `research`(`{id}`·`{topic}` 필수), 선택 `named`. 경로는 저장소 루트 기준이고,
 자리표시는 `/` 없는 한 마디에 맞으며 `{n}`·`{slug}`·`{topic}`은 마지막 마디에만 둔다. `spec`이 `{id}/spec.md`로 끝나면 `tasks`, `research`
 기본값은 그 폴더의 `tasks/{n}-{slug}.md`, `research/{topic}.md`이고 아니면 없다. 예: `spec: docs/design/specs/{id}.md`,
-`tasks: .tasks/{id}/vs-{n}-{slug}.md`. bake는 `layout`에서 `bake spec new`가 만들 곳, `stage.detect`의 산출물·승인된 spec 수정 정규식
-(`templateRegex`: `^…$`, 글자는 이스케이프, 자리표시는 `[^/]+`), `bake spec`과 `bake task files`가 찾는 파일을 계산한다. 계산은
-`lib/speclayout.ts`와 `lib/node/specs.ts` `specFiles` 한 곳이다. `layout`이 없으면 지금과 같다(`specs_dir` 아래 폴더 배치, 없으면
+`tasks: .tasks/{id}/vs-{n}-{slug}.md`. bake는 `layout`에서 `bake spec new`가 만들 곳, `bake spec`과 `bake task files`가 찾는 파일, pane과
+floor의 Spec·Tasks 경로(`specLocation`), 무인 실행이 고칠 수 있는 폴더(`layoutRoots`: 각 틀에서 자리표시 앞의 고정 폴더)를 계산한다.
+`stage.detect`의 산출물·승인된 spec 수정 정규식(`templateRegex`: `^…$`, 글자는 이스케이프, 자리표시는 `[^/]+`)은 프로젝트 스킬이 쓰는
+파일을 알아보는 장치라(main:D68) 프로젝트 스킬이 있는 adapter에서만 `layout`으로 만든다. `/bake`는 task 기록의 `spec` 줄로 자기 spec을
+안다(main:D65). spec id는 배치와 상관없이 `YYYY-MM-DD-<slug>`(`isSpecId`)다. 계산은 `lib/speclayout.ts`와 `lib/node/specs.ts` 한 곳이고,
+`specs_dir`을 직접 읽는 곳은 없다(리뷰 2026-11-12에서 직접 읽던 네 곳이 옮긴 adapter를 잘못 본 것을 보고 정했다). `layout`이 없으면 지금과 같다(`specs_dir` 아래 폴더 배치, 없으면
 `$BAKE_HOME/<project>/specs/`, `artifacts`는 지금 뜻). `specs_dir`·`artifacts.*`와 겹치면 `layout`이 이기고 옛 필드는 무시한다. 형식
 필드는 없다. 이유: 위치를 두 곳에 적으면 hook과 명령이 다른 파일을 본다. 거부하면 adapter 전체가 꺼진다(`lib/node/project.ts:26`).
 
@@ -349,12 +352,15 @@ infer는 `git ls-files`의 markdown 파일 모양만 본다. spec 후보: 날짜
 - by: 사람 (2026-11-12: "layout은 설치시 다 정리되어야")
 - status: decided
 - area: layout
-- basis: I2, main:D42, main:D43
+- basis: I2, main:D6, main:D42, main:D43, main:D65
 - depends: D9, D12
 
 `setup.refresh`(SessionStart)와 `bake setup`이 `$BAKE_HOME/adapters/*.json`마다 `specs_dir`을 `layout.spec: <specs_dir>/{id}/spec.md`로
 옮기고 `specs_dir`을 지운다. 같은 위치를 가리키므로 잃는 것이 없다. 이미 `layout`이 있거나(D9대로 이미 이긴다), `artifacts`가 있거나
-(`layout`이 생기면 `artifacts`가 무시된다), `specs_dir`이 절대 경로이거나 저장소 밖이면 옮기지 않는다. 바꿀 것이 없으면 쓰지 않고, 읽지
+(`layout`이 생기면 `artifacts`가 무시된다), 프로젝트 스킬이 있거나(그 스킬의 파일은 `specs_dir` 아래가 아니다, main:D65), `specs_dir`이
+절대 경로이거나 저장소 밖이거나 `\`를 담으면 옮기지 않는다. `bake dev` 세션(`BAKE_DEV=1`)에서는 옮기지 않는다: `layout`을 모르는 옛
+설치본이 같은 사람에게 아직 돌 수 있다. 옮기기 전과 후의 spec·task·research 위치, 고칠 수 있는 폴더, 산출물 정규식이 같음을 테스트로
+확인한다. 바꿀 것이 없으면 쓰지 않고, 읽지
 못하는 파일은 그대로 두며, 실패해도 세션을 막지 않는다. 쓰기는 임시 파일과 rename이다. adapter의 쓰는 쪽은 `bake adapter approve`와 이
 이동 둘이고, 둘 다 같은 규칙(D9, D12)으로 같은 값을 만든다. `layout.named` 별칭은 모양으로 알 수 없어 `approve --named`로 적는다. 이유: 위치가
 한 필드에만 있어야 hook과 명령이 같은 파일을 보고, 사람이 JSON을 고치지 않는다.
@@ -416,7 +422,8 @@ check는 `<ID>: <n> bytes > 2000` 또는 `file: <n> bytes > 40000`(색인이 있
 ### F10. `layout`과 옛 위치 필드를 함께 적었다
 - basis: D9, D12
 
-검증 오류가 아니다. 위치와 산출물 정규식은 `layout`으로만 계산하고 `specs_dir`, `artifacts.spec`, `artifacts.tasks`는 읽지 않는다.
+검증 오류가 아니다. 위치와 산출물 정규식(프로젝트 스킬이 있을 때, D9)은 `layout`으로만 계산하고 `specs_dir`, `artifacts.spec`,
+`artifacts.tasks`는 읽지 않는다.
 `skill`, `verify`, `stage_map` 등 나머지는 그대로 쓴다. `bake doctor`와 `bake adapter validate`는 `adapter: layout이 있어 무시함: <필드 목록>`
 경고와 exit 0, hook은 조용하다(§8). `bake adapter approve`가 그 필드를 지운다.
 
@@ -466,11 +473,11 @@ SPEC은 결정을 합친 사실을 문장으로만 적으므로, `main:` 참조�
 `layout`으로 옮긴 프로젝트의 작업 기록에 없던 `artifact` 줄이 생기거나 있던 줄이 빠지고, spec 줄과 수정 판정도 바뀔 수 있다.
 approve가 지운 옛 정규식을 출력하지만 자동 비교는 없다.
 
-### R8. `/bake` 프로젝트에도 `artifact` 줄이 생긴다
+### R8. `/bake` 프로젝트에 `artifact` 줄이 생길 수 있었다
 - basis: D9, main:D68
 
-`layout`이 있으면 specifier가 쓰는 spec 파일에도 `artifact` 줄이 `spec` 줄 옆에 생긴다. 이것이 진행 요약이나 수정 판정에 문제없다고
-보았지만 확인하지 않았다 `[가정]`.
+해소: `layout`에서 산출물 정규식을 만드는 것을 프로젝트 스킬이 있는 adapter로 한정해(D9) `/bake` 프로젝트에는 `artifact` 줄이 생기지
+않는다. `test/adapter-migrate.spec.ts`가 옮기기 전후의 `artifactPatterns`가 같음을 확인한다.
 
 ### R9. 무시된 옛 필드를 고쳐도 아무것도 바뀌지 않는다
 - basis: D9
@@ -617,8 +624,8 @@ node 테스트: `docs/specs/`에서 색인 표시 줄이 있는 spec마다 check
 - evidence:
 
 node 테스트: 평평한 spec·task 틀의 `templateRegex`가 맞는 경로에 맞고, 자리표시 자리에 `/`가 든 경로, 앞뒤에 마디가 더 붙은 경로, 글자
-부분의 `.`을 바꾼 경로에는 맞지 않는다. `layout` adapter로 돈 `stage.detect`가 그 경로의 쓰기에 `artifact` 줄(spec은 파일, task는
-폴더)을 남기고, slice 이후 메인 세션의 spec 쓰기를 승인된 spec 수정으로 판정한다.
+부분의 `.`을 바꾼 경로에는 맞지 않는다. 프로젝트 스킬이 있는 `layout` adapter로 돈 `stage.detect`가 그 경로의 쓰기에 `artifact` 줄(spec은 파일,
+task는 폴더)을 남기고, slice 이후 메인 세션의 spec 쓰기를 승인된 spec 수정으로 판정한다.
 
 ### A17. `layout`과 옛 위치 필드가 함께 있으면 옛 필드를 무시하고 경고한다
 - covers: D9, D12, F10
@@ -675,7 +682,9 @@ node 테스트: (1) 조건별 근거 줄이 있는 reviewer 보고서를 기록�
 
 node 테스트: (1) `specs_dir`만 있는 adapter는 `layout.spec: <dir>/{id}/spec.md`가 되고 `specs_dir`이 없어지며 다른 필드는 그대로다. (2) `layout`이
 있거나, `artifacts`가 있거나, 절대 경로·`..` 경로인 adapter, 읽지 못하는 파일은 바이트 하나 바뀌지 않는다. (3) 두 번 돌려도 더 바뀌지 않는다.
-(4) `setup.refresh`를 `bake setup` 전에 돌려도 옮기고, 아무것도 출력하지 않는다.
+(4) `setup.refresh`를 `bake setup` 전에 돌려도 옮기고, 아무것도 출력하지 않는다. (5) 옮기기 전과 후의 `specLocation`,
+`layoutRoots`, `artifactPatterns`가 같다. (6) 프로젝트 스킬 adapter와 `\` 경로는 옮기지 않고, `BAKE_DEV=1`이면 `setup.refresh`가 옮기지
+않는다. (7) 옮기지 않는 adapter는 디스크에서 바이트 하나 바뀌지 않는다.
 
 ## 9. Open decisions
 

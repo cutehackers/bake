@@ -28,7 +28,7 @@ import { isInside, realish } from '../paths.ts'
 import { gitOps, readTrusted, trustedEnv } from '../trusted.ts'
 import { evidenceParent, readReview } from '../reviews.ts'
 import { layoutOf } from '../specs.ts'
-import { matchLayout } from '../../speclayout.ts'
+import { layoutRoots, matchLayout } from '../../speclayout.ts'
 import { isSpecId } from '../../spec.ts'
 import { notify } from '../notify.ts'
 import { pruneDue, pruneFiles, trimTickLog, writePruneRecord } from '../prune.ts'
@@ -501,10 +501,10 @@ export function sandboxSettings(p: Project, wt: Worktree, allowed: string[]): Re
   const privateData = ['corrections', 'answers', 'inbox', 'tasks', 'queue', 'reviews', 'verify', 'retro', 'improve', 'holdout', 'proposals', 'archive', 'state']
   const home = process.env.HOME ?? ''
   const secretsDirs = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube'].map((d) => path.join(home, d))
-  const specs = p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
-  // Edits are allowed in the worktree and the specs folder only; anything else is not in the list, and a
+  const specs = layoutRoots(p.adapter, { repo: p.repoRoot ?? p.cwd, homeSpecs: p.dirs.specs })
+  // Edits are allowed in the worktree and the layout's spec folders only; anything else is not in the list, and a
   // -p session has no one to approve it.
-  const scoped = allowed.flatMap((t) => (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(t) ? [`${t}(/${worktree}/**)`, `${t}(/${specs}/**)`] : [t]))
+  const scoped = allowed.flatMap((t) => (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(t) ? [`${t}(/${worktree}/**)`, ...specs.map((s) => `${t}(/${s}/**)`)] : [t]))
   return {
     permissions: {
       allow: scoped,
@@ -795,7 +795,7 @@ function specFileTest(p: Project): (rel: string) => boolean {
   if (path.isAbsolute(l.spec)) return () => false
   return (rel) => {
     const id = matchLayout(l.spec, rel)?.id
-    return Boolean(id) && (l.source === 'layout' || isSpecId(id!))
+    return Boolean(id) && isSpecId(id!)
   }
 }
 
