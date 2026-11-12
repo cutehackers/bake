@@ -829,3 +829,26 @@ test('A121 a picked task that is archived, then bound here', async ($: any, on: 
   expect(t).toMatch(/Task: Ask spec/)
   // Closing the pane (ui.close forgets the pick) is not covered: the test harness has no way to raise ui.close.
 })
+
+// Review 2026-11-12 (blocking): pane and floor find spec files through the adapter layout (specLocation), so a flat
+// layout shows its own spec file and task folder, and a moved adapter shows the same paths as before.
+test('spec 2026-11-12 D9: pane and floor follow a flat layout', async ($: any, on: any) => {
+  const w = world(on)
+  const graph = { nodes: [{ id: 'intake', label: 'Intake' }, { id: 'implement', label: 'Build' }], routes: [] }
+  w.write('/h/adapters/repo.json', JSON.stringify({ project: 'repo', match: { remote: 'github.com/acme/repo' }, status: 'approved', stage_map: [], graph, layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' } }))
+  w.write('/h/adapters/flat.json', JSON.stringify({ project: 'flat', match: { remote: 'github.com/acme/flat' }, status: 'approved', stage_map: [], graph, layout: { spec: 'docs/design/specs/{id}.md' } }))
+  w.write('/h/flat/project.json', JSON.stringify({ repo: '/work/flat' }))
+  w.write('/work/flat/docs/design/specs/2026-11-12-flat.md', '# Flat spec title\n')
+  const t9 = record('flat', 'T9')
+  w.append(t9, { type: 'created', mode: 'interactive', title: 'Flat work', project: 'flat' })
+  w.append(t9, { type: 'spec', spec_id: '2026-11-12-flat' })
+  w.append(t9, stageLine('ffff6666', 'implement'))
+  seedSpecTask(w)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe(`file:///repo/docs/design/specs/${SPEC_ID}.md`)
+  expect((await term.find({ type: 'Link', text: /Tasks/ }))?.props?.href).toBe(`file:///repo/.tasks/${SPEC_ID}`)
+  await term.unmount()
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(await paneText($)).toMatch(/Flat spec title/)
+})

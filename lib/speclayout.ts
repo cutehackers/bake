@@ -138,6 +138,9 @@ function checkTemplate(value: unknown, at: string, required: Placeholder[]): Lay
       if (i < segs.length - 1 && (LAST_ONLY as string[]).includes(name)) return { path: at, message: `{${name}} must be in the last segment` }
     }
   }
+  // The first segment is a fixed folder: otherwise the folders an unattended run may edit (layoutRoots) would be the
+  // whole repository (review 2026-11-12).
+  if (segs[0].includes('{')) return { path: at, message: 'must start with a fixed folder, not a placeholder' }
   const missing = required.filter((r) => !t.includes(`{${r}}`))
   if (missing.length) return { path: at, message: `must contain ${missing.map((m) => `{${m}}`).join(' and ')}` }
   return null
@@ -223,14 +226,17 @@ export function specLocation(adapter: Pick<Adapter, 'layout' | 'specs_dir'>, spe
 // task and research files may be written. Repeated or nested folders are listed once.
 export function layoutRoots(adapter: Pick<Adapter, 'layout' | 'specs_dir'>, base: LayoutBase): string[] {
   const l = effectiveLayout(adapter, base.homeSpecs)
-  const out: string[] = []
+  const found: string[] = []
   for (const t of [l.spec, l.tasks, l.research]) {
     if (!t) continue
     const segs = t.split('/')
     const k = segs.findIndex((x) => x.includes('{'))
     const root = absolute(segs.slice(0, k < 0 ? segs.length - 1 : k).join('/'), base)
-    if (root && !out.some((o) => root === o || root.startsWith(o + '/'))) out.push(root)
+    if (root) found.push(root)
   }
+  // Widest first, so a folder inside another is dropped whatever the template order.
+  const out: string[] = []
+  for (const root of found.sort((a, b) => a.length - b.length)) if (!out.some((o) => root === o || root.startsWith(o + '/'))) out.push(root)
   return out
 }
 

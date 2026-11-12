@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { artifactPatterns, effectiveLayout, expandLayout, ignoredLocationFields, matchLayout, templateRegex } from '../lib/speclayout.ts'
+import { artifactPatterns, effectiveLayout, expandLayout, ignoredLocationFields, layoutRoots, matchLayout, templateRegex, validateLayout } from '../lib/speclayout.ts'
 import { spawnSync } from 'node:child_process'
 import { builtinAdapter, effectiveAdapter, validateAdapter } from '../lib/adapter.ts'
 import { specFiles, specPaths } from '../lib/node/specs.ts'
@@ -345,4 +345,28 @@ test('F10: ignoredLocationFields names the old fields layout makes bake ignore, 
   assert.deepEqual(ignoredLocationFields({ layout: FLAT, artifacts: { tasks: '^b' } }), ['artifacts.tasks'])
   assert.deepEqual(ignoredLocationFields({ specs_dir: 'a' }), [])
   assert.deepEqual(ignoredLocationFields(null), [])
+})
+
+// Review note 7 (2026-11-12): a template must start with a fixed folder. A placeholder in the first segment makes the
+// edit scope of an unattended run (layoutRoots) the whole repository.
+test('F7: a template whose first segment holds a placeholder is a validation error', () => {
+  for (const [layout, at] of [
+    [{ spec: '{id}.md' }, 'layout.spec'],
+    [{ spec: '{id}/spec.md' }, 'layout.spec'],
+    [{ spec: 'docs/{id}.md', tasks: '{id}/{n}-{slug}.md' }, 'layout.tasks'],
+    [{ spec: 'docs/{id}.md', research: '{id}/{topic}.md' }, 'layout.research'],
+  ] as const) {
+    const errs = validateLayout(layout)
+    assert.deepEqual(errs.map((e) => e.path), [at], JSON.stringify(layout))
+    assert.match(errs[0].message, /must start with a fixed folder/)
+  }
+  assert.deepEqual(validateLayout({ spec: 'docs/{id}.md', tasks: '.tasks/{id}/{n}-{slug}.md' }), [])
+})
+
+test('layoutRoots lists a folder once whatever the template order', () => {
+  const where = { repo: '/repo', homeSpecs: '/h/p/specs' }
+  const a = layoutRoots({ layout: { spec: 'docs/specs/x/{id}.md', tasks: 'docs/{id}/{n}-{slug}.md' } } as never, where)
+  const b = layoutRoots({ layout: { spec: 'docs/{id}.md', tasks: 'docs/specs/x/{id}/{n}-{slug}.md' } } as never, where)
+  assert.deepEqual(a, ['/repo/docs'])
+  assert.deepEqual(b, ['/repo/docs'])
 })

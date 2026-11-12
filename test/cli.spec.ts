@@ -564,3 +564,19 @@ test('D41 settings: sandbox on, no unsandboxed retry, edits scoped, git metadata
   assert.ok(s.sandbox.filesystem.denyWrite.includes(path.join(rec.path, '.git')))
   assert.ok(s.sandbox.filesystem.denyWrite.includes(path.join(rec.gitDir, 'commondir')))
 })
+
+// Review 2026-11-12 (blocking): the unattended Edit scope comes from the adapter layout (layoutRoots), so a moved
+// adapter and a flat layout both open exactly their spec folders and nothing else.
+import { sandboxSettings } from '../lib/node/commands/f1.ts'
+import { migrateLocation } from '../lib/speclayout.ts'
+test('D41 settings: Edit is scoped to the worktree and the folders the layout names', () => {
+  const dirs = { specs: '/h/p/specs' } as unknown as Parameters<typeof sandboxSettings>[0]['dirs']
+  const project = (adapter: Record<string, unknown>) => ({ key: 'p', adapter, repoRoot: '/repo', cwd: '/repo', dirs } as unknown as Parameters<typeof sandboxSettings>[0])
+  const wt = { path: '/wt', branch: 'bake/x' } as unknown as Parameters<typeof sandboxSettings>[1]
+  const edits = (adapter: Record<string, unknown>) => ((sandboxSettings(project(adapter), wt, ['Edit']) as { permissions: { allow: string[] } }).permissions.allow).sort()
+  const old = { project: 'p', specs_dir: 'docs/specs' }
+  assert.deepEqual(edits(old), ['Edit(//repo/docs/specs/**)', 'Edit(//wt/**)'])
+  assert.deepEqual(edits(migrateLocation(old as never)!.next as never), edits(old))
+  assert.deepEqual(edits({ project: 'p', layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' } }), ['Edit(//repo/.tasks/**)', 'Edit(//repo/docs/design/specs/**)', 'Edit(//wt/**)'])
+  assert.deepEqual(edits({ project: 'p' }), ['Edit(//h/p/specs/**)', 'Edit(//wt/**)'])
+})
