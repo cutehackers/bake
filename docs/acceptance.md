@@ -329,7 +329,25 @@ adapter는 `test/fixtures/adapters/team-app.json`을 복사해 `project`·`match
 - 이 저장소의 `docs/specs/2026-11-12-spec-format-units`는 `layout`(`docs/specs/{id}/spec.md`, `named.main: docs/SPEC.md`)을 둔 scratch
   adapter로 index와 check를 돌려 exit 0이었다(경고: 파일 47,754 bytes 중 색인 9,127 bytes, D8 2,120 bytes). `test/spec-docs.spec.ts`가 같은
   검사를 `npm run check`에서 한다.
-- **확인하지 못한 것(A140, spec A15)**: 결정 다섯 개 이상인 spec의 design-first 실제 실행에서 implementer가 `bake spec show`만 읽고 spec 전체를
-  Read하지 않는지. 사용자 adapter(`~/.bake/adapters/bake.json`)에 `layout`을 적는 일은 배포 뒤로 미뤘다. 설치본 0.7.2는 모르는 필드를
+- A140(spec A15)은 아래 따로 적었다. 사용자 adapter(`~/.bake/adapters/bake.json`)에 `layout`을 적는 일은 배포 뒤로 미뤘다. 설치본 0.7.2는 모르는 필드를
   거부하지 않고 무시하므로(`git show 24998a7:lib/adapter.ts`의 `validateAdapter`), `approve`가 `specs_dir`을 지우면 설치본의 spec 위치가
   `$BAKE_HOME`으로 바뀐다.
+
+## A140 (spec 2026-11-12-spec-format-units A15): 실제 design-first에서 implementer가 조각으로 일한다
+
+2026-11-12, Claude Code 2.1.322, node v26.13.0. scratch git 저장소(todo CLI와 테스트 하나, remote 없음), scratch `BAKE_HOME`, `bake` 명령은 이
+checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 checkout> --output-format stream-json --verbose`로 띄워 `/bake`에 두 기능
+(`add --due`와 list의 마감 표시, `done <n>`)을 요청했다. 시험을 위해 프롬프트에 둘을 적었다: gate는 추천 답을 고른 것으로 하고 AskUserQuestion은
+부르지 않는다, wave의 task가 하나여도 task마다 `bake-implementer`를 보낸다. implement와 accept 뒤 commit하고 멈추게 했다. transcript(stream-json)의
+도구 호출을 `parent_tool_use_id`로 에이전트별로 나눠 봤다.
+
+- **spec gate 전 check**: `bake spec new` → specifier → `bake spec index` → `bake spec check` → `bake stage spec-review` 순서였다. spec은 블록 형식
+  (D 7, I 4, F 6, A 9, O 2)이었다. task 파일을 쓴 뒤에도 implement 전에 index와 check를 다시 돌렸고, check가 수용 조건 A2–A7이 어느 task의
+  `units`에도 없다고 막자 메인 세션이 tasker에게 고치게 한 뒤 다시 check했다.
+- **implementer는 조각만 읽었다**: implementer 4개 모두 첫 도구 호출이 task 파일 Read, 둘째가 `bake spec show <spec-id> <units>`였다. 그 뒤로는
+  `todo.ts`, 테스트, `package.json`만 Read했다. 네 implementer 누구도 `spec.md`를 Read하거나 grep하지 않았다.
+- 결과: commit `99842d3`, 테스트 16개 통과. `todo.json` 옛 형식 그대로 읽힘.
+- **함께 드러난 문제(이번 변경과 무관, 후속)**: remote가 없는 저장소에서 `bake adapter approve`가 `match` 없는 adapter를 써서, 그 adapter가 어느
+  저장소에도 골라지지 않았다(`24998a7:lib/node/commands/f2.ts:73`부터 있던 동작). 그래서 실행 중 `bake verify`가 "no verify.command"로 실패했고
+  메인 세션이 `--command "npm test"`로 돌렸다.
+- 끝난 뒤 scratch 저장소와 scratch `BAKE_HOME`은 이 세션의 scratchpad에만 있고, 사용자 `~/.bake`에는 쓰지 않았다.
