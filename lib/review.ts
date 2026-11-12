@@ -50,12 +50,16 @@ export function isReviewerAgent(agentType: string | undefined): boolean {
 
 // ---------- evidence-only commits (spec 2026-11-12 D8) ----------
 
-/** The text with every `- evidence:` field line of an acceptance block removed; all other bytes kept. */
-export function withoutEvidence(text: string): string {
+/**
+ * The text with the value of every `- evidence:` field line of an acceptance block emptied (the line stays as
+ * `- evidence:`); all other bytes kept. Two versions equal under this are the same spec except for evidence values:
+ * adding, removing or moving an evidence line changes the result (review 2026-11-12).
+ */
+export function blankEvidence(text: string): string {
   const spec = parseSpec('x', { path: 'x', text })
-  const drop = new Set<number>()
-  for (const b of spec.blocks) if (b.kind === 'A') for (const f of b.fields) if (f.name === 'evidence') drop.add(f.line)
-  return text.split('\n').filter((_, i) => !drop.has(i + 1)).join('\n')
+  const blank = new Set<number>()
+  for (const b of spec.blocks) if (b.kind === 'A') for (const f of b.fields) if (f.name === 'evidence') blank.add(f.line)
+  return text.split('\n').map((l, i) => (blank.has(i + 1) ? l.replace(/^(- evidence:).*?(\r?)$/, '$1$2') : l)).join('\n')
 }
 
 export interface RawDiffEntry {
@@ -103,6 +107,6 @@ export function evidenceOnlyCommit(files: ChangedFile[], isSpecFile: (path: stri
       isSpecFile(f.path) &&
       f.before !== null &&
       f.after !== null &&
-      withoutEvidence(f.before) === withoutEvidence(f.after),
+      blankEvidence(f.before) === blankEvidence(f.after),
   )
 }
