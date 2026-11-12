@@ -15,7 +15,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | D5 | 색인은 도구가 만들고, 바뀐 블록에 기대는 것을 다시 확인시킨다 | decided | basis X3; depends D3, D9 | A6 | index | 254b7200 | 2-specblocks-lib.md |
 | D6 | 역할마다 읽는 범위를 정하고, 조각은 관계로 닫는다 | decided | basis X1, X3; depends D3 | A7, A8, A15 | global, reading | d61c45d8 | 2-specblocks-lib.md, 6-agents-skills.md |
 | D7 | 큰 참고 자료는 사실 블록으로, 새 작업 라운드는 새 spec으로 | decided | basis X2; depends D2, D3 | A4, A8 | format | 92d72dc0 | 2-specblocks-lib.md |
-| D8 | task 파일은 ID만 들고, 수용 근거는 리뷰 기록에서 명령이 채운다 | decided | basis X7, main:D19, main:D25, main:D41, main:D44, main:D49, main:D51, main:D70; depends D4 | A11, A21 | tasks | 4dfa82c2 | 4-spec-commands.md, 5-spec-doc.md, 8-evidence-commit.md |
+| D8 | task 파일은 ID만 들고, 수용 근거는 리뷰 기록에서 명령이 채운다 | decided | basis X7, main:D19, main:D25, main:D41, main:D44, main:D49, main:D51, main:D70; depends D4 | A11, A21 | tasks | 05743775 | 4-spec-commands.md, 5-spec-doc.md, 8-evidence-commit.md |
 | D9 | 문서 위치는 adapter `layout` 하나가 정하고, 옛 필드와 겹치면 `layout`이 이긴다 | decided | basis X5, X6, I1, I2, main:D14, main:D68 | A9, A10, A16, A17, A18, A20 | global, layout | c18bbc67 | 1-layout-model.md, 5-spec-doc.md |
 | D10 | 기존 문서는 옮기지 않고, 형식은 파일마다 알아본다 | decided | basis X1, I2, main:D51; depends D2 | A12 | global, compat | a992757f | 2-specblocks-lib.md |
 | D11 | check 오류는 bake의 /bake 흐름에서 spec gate와 구현 시작을 막고, 프로젝트 스킬은 스스로 정한다 | decided | basis main:D38, main:D66, main:D76; depends D4 | A13, A14, A15 | global, workflow | 9261cf31 | 6-agents-skills.md |
@@ -61,7 +61,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | A18 | `layout` 없는 adapter는 지금과 같다 |  | covers D9, I2 |  |  | 6e657fa3 | 1-layout-model.md |
 | A19 | `bake adapter infer`가 기존 파일에서 `layout` 초안을 만든다 |  | covers D12, F11, I1 |  |  | 6901a767 | 3-layout-stage-adapter.md, 8-evidence-commit.md |
 | A20 | 평평한 틀에서 `bake spec new`가 spec 자리를 만든다 |  | covers D9, F6 |  |  | 5a58fc4b | 4-spec-commands.md |
-| A21 | 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 |  | covers D8 |  |  | 7520ad86 | 8-evidence-commit.md |
+| A21 | 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 |  | covers D8 |  |  | 5a984671 | 8-evidence-commit.md |
 | O1 | spec과 task 위치를 adapter에 어떻게 적게 할까? |  | decides D9, D12 |  |  | 0cfe0422 |  |
 | O2 | `docs/SPEC.md`와 기존 spec을 새 형식으로 옮길까? |  | decides D10 |  |  | 339fc6a2 |  |
 | O3 | 검사 오류가 무엇을 막을까? |  | decides D11 |  |  | 3673dfd0 |  |
@@ -270,9 +270,10 @@ spec 값을 복사하지 않는다. `checks`와 수용 조건의 `check`는 테�
 리뷰 기록을 남길 때 그 줄들을 커밋별 리뷰 기록에 함께 저장한다. handoff 전에 `/bake`가 `bake spec evidence <spec>`을 부르면 HEAD의
 리뷰 기록에서 모든 `evidence` 줄을 채운다(`<A-id> <text>` 꼴은 한 줄씩 손으로 고칠 때만). 그 결과를 커밋한다. `bake handoff`와 verify
 기록 확인은 HEAD에 기록이 없어도, 부모 커밋에 Ready 리뷰와 통과한 verify 기록이 있고 HEAD의 변경이 배치가 찾는 spec 파일의 `evidence` 줄뿐이면
-(두 버전을 블록으로 읽어 `evidence` 줄을 빼고 바이트가 같고, 다른 파일 변경이 없으면) 부모의 기록을 쓴다. verify와 리뷰는 따로 보아, HEAD에
-자기 기록이 있으면 통과든 실패든 그것을 쓰고 없을 때만 부모 것을 쓴다. `evidence` 줄은 check가 계산하는 어디에도 들지 않으므로
-근거 줄만 바꾼 커밋은 check 결과를 바꿀 수 없다(리뷰 2026-11-12에서 근거 줄 안의 ID가 check를 깨뜨린 것을 보고 정했다). `수용 근거: k/n`은 그대로다.
+(두 버전에서 A 블록 `evidence` 줄의 값만 비우면 바이트가 같고, 다른 파일 변경이 없으면. 줄을 더하거나 빼거나 옮기면 해당하지 않는다) 부모의 기록을 쓴다. verify와 리뷰는 따로 보아, HEAD에
+자기 기록이 있으면 통과든 실패든 그것을 쓰고 없을 때만 부모 것을 쓴다. `evidence` 값은 check의 오류 규칙과 해시 어디에도 들지 않으므로
+값만 바꾼 커밋은 check의 오류와 exit를 바꿀 수 없다. 크기 경고만 근거 길이만큼 달라질 수 있다(리뷰 2026-11-12에서 근거 줄 안의 ID, 더하거나
+옮긴 근거 줄이 check를 깨뜨린 것을 보고 정했다). `수용 근거: k/n`은 그대로다.
 무인 실행에서는 sandbox가 리뷰 기록을 숨기므로 `headless.guard`가 `bake spec evidence <spec>`을 `bake ask`·`bake handoff`처럼 sandbox
 밖에서 대신 실행한다(main:D41). 기록 정리는 task 브랜치 HEAD가 근거 줄만 바꾼 커밋이면 그 부모의 기록도 지킨다(main:D44).
 이유: reviewer가 읽기 전용으로 남고, 근거를 옮겨 적는 손이 없으며, 근거 커밋 하나 때문에 리뷰와 검증을 다시 돌리지 않는다. Bash 명령은
@@ -637,7 +638,7 @@ node 테스트: (1) 조건별 근거 줄이 있는 reviewer 보고서를 기록�
 커밋은 handoff 확인을 통과한다. (4) 같은 커밋에 `evidence` 밖 한 글자, 다른 파일 하나, 배치 밖 파일의 변경이 섞이면 각각 지금처럼 "기록 없음"으로
 막힌다. (5) 부모에 기록이 없으면 막힌다. (6) `privilegedBake`가 인자 하나인 `bake spec evidence <spec>`만 guard 실행 대상으로 고른다.
 (7) `liveBranchShas`가 근거 줄만 바꾼 HEAD의 부모를 함께 돌려준다. (8) 근거 줄에 ID가 든 변경 앞뒤로 check
-출력이 같다. (9) HEAD의 실패한 verify 기록은 부모 기록으로 덮이지 않고, HEAD의 통과한 verify 기록은 부모의 리뷰와 함께 쓰인다.
+출력이 같다. (9) HEAD의 실패한 verify 기록은 부모 기록으로 덮이지 않고, HEAD의 통과한 verify 기록은 부모의 리뷰와 함께 쓰인다. (10) 근거 줄을 더하거나 옮긴 커밋은 근거 줄만 바뀐 커밋으로 보지 않는다.
 
 ## 9. Open decisions
 

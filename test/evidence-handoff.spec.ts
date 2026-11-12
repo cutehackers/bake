@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { evidenceOnlyCommit, parseRawDiff, parseVerdict, withoutEvidence } from '../lib/review.ts'
+import { evidenceOnlyCommit, parseRawDiff, parseVerdict, blankEvidence } from '../lib/review.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const SPEC_ID = '2026-11-12-thing'
@@ -58,17 +58,17 @@ test('A21 (1): parseVerdict keeps one evidence line per criterion ID; the verdic
   assert.deepEqual(parseVerdict('A-3: 수동: run it\n판정: Changes required')!.evidence, { 'A-3': '수동: run it' })
 })
 
-test('D8: withoutEvidence drops only the evidence lines of acceptance blocks', () => {
+test('D8: blankEvidence empties only the value of evidence field lines of acceptance blocks', () => {
   const filled = SPEC.replace('- evidence:\n\nBody one', '- evidence: x\n\nBody one')
-  assert.equal(withoutEvidence(filled), withoutEvidence(SPEC))
-  assert.ok(!withoutEvidence(SPEC).includes('- evidence:'))
-  assert.notEqual(withoutEvidence(SPEC.replace('Body one', 'Body 1')), withoutEvidence(SPEC))
-  // A section-format file has no fields: nothing is dropped.
-  const sections = '# S\n\n### A1. x\n- evidence:\n'
-  assert.equal(withoutEvidence(sections), sections)
-  // An evidence line that is not a field of an acceptance block stays.
-  const decision = SPEC.replace('### A1. one', '### D1. one')
-  assert.ok(withoutEvidence(decision).includes('- check: test/a.spec.ts\n- evidence:'))
+  assert.equal(blankEvidence(filled), blankEvidence(SPEC))
+  assert.equal(blankEvidence(SPEC), SPEC)
+  assert.notEqual(blankEvidence(SPEC.replace('Body one', 'Body 1')), blankEvidence(SPEC))
+  // A section-format file has no fields: nothing changes.
+  const sections = '# S\n\n### A1. x\n- evidence: y\n'
+  assert.equal(blankEvidence(sections), sections)
+  // An evidence line that is not a field of an acceptance block keeps its value.
+  const decision = filled.replace('### A1. one', '### D1. one')
+  assert.ok(blankEvidence(decision).includes('- evidence: x'))
 })
 
 test('D8: evidenceOnlyCommit is strict: modified spec files with only evidence changes', () => {
@@ -83,6 +83,12 @@ test('D8: evidenceOnlyCommit is strict: modified spec files with only evidence c
   assert.equal(evidenceOnlyCommit([{ ...m, dstMode: '100755' }], isSpec), false)
   assert.equal(evidenceOnlyCommit([{ ...m, srcMode: '120000', dstMode: '120000' }], isSpec), false)
   assert.equal(evidenceOnlyCommit([{ ...m, before: null }], isSpec), false)
+  // Review finding 5: adding or moving an evidence line is not "only the value changed" (check rule (6) counts it).
+  const added = filled.replace('- evidence: x\n', '- evidence: x\n- evidence: y\n')
+  assert.equal(evidenceOnlyCommit([{ ...m, after: added }], isSpec), false)
+  const moved = SPEC.replace('- check: test/a.spec.ts\n- evidence:\n\nBody one', '- evidence: x\n- check: test/a.spec.ts\n\nBody one')
+  assert.notEqual(moved, SPEC)
+  assert.equal(evidenceOnlyCommit([{ ...m, after: moved }], isSpec), false)
 })
 
 test('D8: parseRawDiff reads `git diff --raw -z` records', () => {
