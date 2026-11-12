@@ -82,7 +82,8 @@ export interface Graph {
 
 export interface Adapter {
   project: string
-  match?: { remote: string }
+  // D92: `remote` (origin URL pattern) and/or `path` (absolute main worktree path, for a repository without origin).
+  match?: { remote?: string; path?: string }
   status: 'approved' | 'inferred'
   skill?: string
   stage_map: StageRule[]

@@ -3,7 +3,7 @@
 
 import { STAGE_IDS, isStageId } from './types.ts'
 import type { Adapter, Graph, StageRule } from './types.ts'
-import { validateLayout } from './speclayout.ts'
+import { hasFixedFolder, validateLayout } from './speclayout.ts'
 
 // Glob-like pattern for match.remote: "*" matches any run of characters.
 export function remoteMatches(pattern: string, remote: string): boolean {
@@ -38,12 +38,20 @@ export interface ProjectContext {
   mainWorktree: string
 }
 
+// D92: a remote pattern first, then `match.path` against the main worktree (a repository without origin).
 export function selectAdapter(adapters: Adapter[], ctx: ProjectContext): Adapter | null {
-  if (!ctx.remote) return null
-  for (const a of adapters) {
-    if (a.match?.remote && remoteMatches(a.match.remote, ctx.remote)) return a
+  const remote = ctx.remote
+  if (remote) {
+    for (const a of adapters) {
+      if (a.match?.remote && remoteMatches(a.match.remote, remote)) return a
+    }
   }
-  return null
+  const main = trimSlash(ctx.mainWorktree)
+  return adapters.find((a) => a.match?.path && trimSlash(a.match.path) === main) ?? null
+}
+
+function trimSlash(p: string): string {
+  return p.length > 1 ? p.replace(/\/+$/, '') : p
 }
 
 // D30: adapter project, else origin repo name, else the main worktree folder name.
@@ -76,8 +84,19 @@ export function validateAdapter(value: unknown): ValidationError[] {
   if (a.status !== 'approved' && a.status !== 'inferred') {
     errs.push({ path: 'status', message: 'status must be "approved" or "inferred"' })
   }
-  if (a.match !== undefined && typeof a.match?.remote !== 'string') {
-    errs.push({ path: 'match.remote', message: 'match.remote must be a string' })
+  if (a.match !== undefined) {
+    const m = a.match as { remote?: unknown; path?: unknown } | null
+    if (!m || typeof m !== 'object' || Array.isArray(m) || (m.remote === undefined && m.path === undefined)) {
+      errs.push({ path: 'match', message: 'match must have remote or path' })
+    } else {
+      if (m.remote !== undefined && typeof m.remote !== 'string') errs.push({ path: 'match.remote', message: 'match.remote must be a string' })
+      if (m.path !== undefined && (typeof m.path !== 'string' || !m.path.startsWith('/'))) errs.push({ path: 'match.path', message: 'match.path must be an absolute path' })
+    }
+  }
+  // D93: a specs_dir with no fixed folder would make the whole repository the edit scope of unattended runs.
+  if (a.specs_dir !== undefined) {
+    if (typeof a.specs_dir !== 'string') errs.push({ path: 'specs_dir', message: 'must be a non-empty string' })
+    else if (!hasFixedFolder(a.specs_dir.replace(/^\/+/, ''))) errs.push({ path: 'specs_dir', message: 'must start with a fixed folder' })
   }
   if (a.skill !== undefined && typeof a.skill !== 'string') {
     errs.push({ path: 'skill', message: 'skill must be a string' })
