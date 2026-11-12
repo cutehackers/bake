@@ -2,6 +2,12 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.4 (2026-11-12)
+
+- 수정: GitHub remote(origin)가 없는 저장소에서 `bake adapter approve`한 adapter가 골라지지 않아 `bake verify`가 "no verify.command"로 실패하던 문제. 이제 adapter `match.path`(저장소 폴더의 절대 경로)로 고른다. `bake adapter infer`가 이 값을 쓰고, 예전에 `match` 없이 써진 adapter는 `bake adapter approve`를 다시 하면 채워진다.
+- 수정: `specs_dir: "."`이나 `./{id}.md`처럼 폴더 이름이 없는 위치는 검증 오류다. 전에는 무인 실행이 저장소 전체를 고칠 수 있었다.
+- 바뀜: adapter에 그런 `specs_dir`이나 `layout`이 있으면 그 adapter를 읽지 않는다. `bake doctor`나 `bake adapter validate`로 확인하고 `docs/specs`처럼 폴더 이름으로 시작하게 고친다.
+
 ## 0.7.3 (2026-11-12)
 
 - 추가: spec 블록 형식. 결정·불변 조건·수용 조건·실패·위험·사실·질문이 각각 `### D17. 제목` 블록이고, 관계는 `basis`·`depends`·`covers`·`replaces` 필드에만 적는다. 기존 spec과 `docs/SPEC.md`는 그대로 읽힌다.
