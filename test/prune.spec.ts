@@ -132,6 +132,45 @@ test('liveBranchShas: the HEAD of each task branch not yet archived', () => {
   }
 })
 
+test('liveBranchShas: also the parent of a branch HEAD that changes only evidence lines (spec 2026-11-12 D8)', () => {
+  const dir = tmpHome()
+  const home = path.join(dir, 'home')
+  const repo = path.join(dir, 'tool')
+  fs.mkdirSync(repo)
+  const g = (...a: string[]) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' }).stdout.trim()
+  g('init', '-q', '-b', 'main')
+  g('config', 'user.email', 't@t')
+  g('config', 'user.name', 't')
+  const spec = (ev: string) => `# S\n\n<!-- bake: index -->\n<!-- bake: index end -->\n\n## 8. Acceptance criteria\n\n### A1. t\n- covers: D1\n- check: test/x.spec.ts\n- evidence:${ev}\n\nbody\n`
+  const file = path.join(repo, 'specs', '2026-11-12-x', 'spec.md')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, spec(''))
+  g('add', '.')
+  g('commit', '-qm', 'init')
+  g('switch', '-q', '-c', 'bake/ev')
+  const reviewed = g('rev-parse', 'HEAD')
+  fs.writeFileSync(file, spec(' test passed'))
+  g('commit', '-qam', 'evidence')
+  const head = g('rev-parse', 'HEAD')
+  g('switch', '-q', '-c', 'bake/other')
+  fs.writeFileSync(path.join(repo, 'b'), 'y')
+  g('add', '.')
+  g('commit', '-qm', 'code')
+  const other = g('rev-parse', 'HEAD')
+  g('switch', '-q', 'main')
+  fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
+  process.env.BAKE_HOME = home
+  try {
+    const p = resolveProject(repo)
+    p.adapter.layout = { spec: 'specs/{id}/spec.md' }
+    put(path.join(p.dirs.tasks, 't1', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/ev' }))
+    put(path.join(p.dirs.tasks, 't2', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/other' }))
+    assert.deepEqual([...liveBranchShas(p)!].sort(), [head, reviewed, other].sort())
+  } finally {
+    delete process.env.BAKE_HOME
+  }
+})
+
 function world() {
   const dir = tmpHome()
   const home = path.join(dir, 'home')

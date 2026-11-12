@@ -14,7 +14,10 @@ If it says `~/.local/bin` is not on PATH, tell the person the line to add to the
 
 When this session is in a git repository, continue with the adapter gate of `/bake` (its intake step 3):
 run `bake doctor`, and if it says `no adapter: /bake` or the adapter is `inferred`, run
-`bake adapter infer`, ask the three questions, and run `bake adapter approve` with the answers.
+`bake adapter infer`, ask the three questions, and run `bake adapter approve` with the answers. When the
+draft has a `layout` (where the repository already keeps its specs and tasks, found from its files), show
+its paths and offer to adopt it as the spec location; adopting it means `bake adapter approve` without a
+`--specs` flag, so it writes that `layout`.
 
 If the `bake doctor` output has an `enabled` line that starts with `NO`, tell the person the command on the
 `fix` line (`claude plugin enable bake@bake --scope local`) and that open sessions need `/reload-plugins`. A `worktrees`

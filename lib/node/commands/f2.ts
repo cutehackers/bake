@@ -11,7 +11,8 @@ import { loadCorrections, updateCorrection, writeCorrection } from '../correctio
 import { changedFiles, defaultBranch, git, headSha, run } from '../git.ts'
 import { createWorktree } from '../worktree.ts'
 import { validateAdapter, normalizeRemote, BAKE_GRAPH } from '../../adapter.ts'
-import type { Adapter, Correction } from '../../types.ts'
+import type { Adapter, Correction, SpecLayout } from '../../types.ts'
+import { effectiveLayout, ignoredLocationFields, matchLayout, validateLayout } from '../../speclayout.ts'
 import { DEFAULT_ALLOWED_TOOLS } from '../../headless.ts'
 import { validateProposals, PERSONAL_PATHS, RUNG_ORDER } from '../../retro.ts'
 import type { Proposal } from '../../retro.ts'
@@ -63,7 +64,81 @@ export function detectToolchain(dir: string): Toolchain | null {
   return null
 }
 
-export function inferAdapter(p: Project): Adapter {
+// ---------- layout inference (spec 2026-11-12 D12, F11) ----------
+
+const DATED = /^\d{4}-\d{2}-\d{2}/
+const SPEC_FILE = 'spec.md'
+// `<letter prefix><number>-<rest>.md`; the prefix may end in `-` or `_`.
+const TASK_FILE = /^([A-Za-z]+[-_]?)?(\d+)-([^/]+)\.md$/
+
+export interface InferredLayout {
+  layout?: SpecLayout
+  // What was found and why a template was not chosen, one line each.
+  notes: string[]
+}
+
+const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
+
+function countBy(keys: string[]): [string, number][] {
+  const m = new Map<string, number>()
+  for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1)
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+}
+
+// D12: only the shape of tracked markdown paths (repo-relative, slash separated) counts.
+export function inferLayout(paths: string[]): InferredLayout {
+  const md = paths.filter((f) => f.endsWith('.md') && !/[{}]/.test(f))
+  const specKeys: string[] = []
+  for (const f of md) {
+    const segs = f.split('/')
+    const name = segs[segs.length - 1]
+    if (DATED.test(name)) specKeys.push([...segs.slice(0, -1), '{id}.md'].join('/'))
+    else if (name === SPEC_FILE && segs.length >= 2 && DATED.test(segs[segs.length - 2])) specKeys.push([...segs.slice(0, -2), '{id}', SPEC_FILE].join('/'))
+  }
+  const specs = countBy(specKeys).filter(([t]) => validateLayout({ spec: t }).length === 0)
+  if (!specs.length) return { notes: ['layout: not written: no markdown file or spec.md folder starts with a date'] }
+  const [top, n] = specs[0]
+  const tied = specs.filter(([, c]) => c === n)
+  if (tied.length > 1) {
+    return {
+      notes: [
+        `layout: not written: ${tied.length} templates match ${files(n)} each`,
+        ...specs.map(([t, c]) => `layout.spec candidate ${t}: ${files(c)}, not chosen: ${c === n ? 'tie' : `fewer than ${files(n)}`}`),
+      ],
+    }
+  }
+  const notes = [`layout.spec: ${top} (${files(n)})`, ...specs.slice(1).map(([t, c]) => `layout.spec candidate ${t}: ${files(c)}, not chosen: fewer than ${top}`)]
+  const layout: SpecLayout = { spec: top }
+  const ids = new Set(md.map((f) => matchLayout(top, f)?.id).filter((v): v is string => Boolean(v)))
+  const taskKeys: string[] = []
+  for (const f of md) {
+    const segs = f.split('/')
+    const m = TASK_FILE.exec(segs[segs.length - 1])
+    const at = segs.findIndex((s, i) => i < segs.length - 1 && ids.has(s))
+    if (!m || at < 0) continue
+    taskKeys.push([...segs.slice(0, at), '{id}', ...segs.slice(at + 1, -1), `${m[1] ?? ''}{n}-{slug}.md`].join('/'))
+  }
+  const tasks = countBy(taskKeys).filter(([t]) => validateLayout({ spec: top, tasks: t }).length === 0)
+  const fallback = effectiveLayout({ layout: { spec: top } }, '').tasks
+  if (tasks.length === 1) {
+    const [t, c] = tasks[0]
+    if (t === fallback) notes.push(`layout.tasks: default ${t} (${files(c)})`)
+    else {
+      layout.tasks = t
+      notes.push(`layout.tasks: ${t} (${files(c)})`)
+    }
+  } else if (tasks.length > 1) {
+    notes.push(`layout.tasks: not written: task files differ in path or prefix: ${tasks.map(([t, c]) => `${t}: ${files(c)}`).join(', ')}`)
+  } else notes.push(fallback ? `layout.tasks: default ${fallback} (no task files)` : 'layout.tasks: not written: no task files in folders named after a spec id')
+  return { layout, notes }
+}
+
+function trackedFiles(dir: string): string[] {
+  const r = run('git', ['ls-files', '-z'], { cwd: dir })
+  return r.code === 0 ? r.stdout.split('\0').filter(Boolean) : []
+}
+
+export function inferAdapter(p: Project, inferred: InferredLayout = inferLayout(trackedFiles(p.repoRoot ?? p.cwd))): Adapter {
   const dir = p.repoRoot ?? p.cwd
   const tc = detectToolchain(dir)
   const verifyCmd = tc?.verify ?? ''
@@ -85,6 +160,7 @@ export function inferAdapter(p: Project): Adapter {
     limits: { concurrent: 2, task_minutes: 60, daily_tasks: 5 },
     project_layer: { proposal_paths: ['CLAUDE.md', 'AGENTS.md', 'docs/**', '.eslintrc*', 'eslint.config.*', 'analysis_options.yaml', '.claude/skills/**', '.claude/agents/**'] },
     retro: { remind_after: 5 },
+    ...(inferred.layout ? { layout: inferred.layout } : {}),
   }
 }
 
@@ -92,7 +168,34 @@ const DEFAULT_PROJECT_SPECS = 'docs/specs'
 
 // The answers of the adapter gate (D44): the verify command (--verify: the detected one is right;
 // --verify-command: the person's own), where specs go, and unattended runs (installed by the caller).
-function approvedAdapter(cur: Adapter, a: Args): Adapter {
+// spec 2026-11-12 D12: project scope is written as `layout`; with `layout` the old location fields are removed
+// and returned as `removed` lines.
+// `--named <alias>=<path>` (D12): the alias is what a reference writes before `:` and the path a file inside the
+// repository, relative to its root.
+function namedDocs(a: Args, repoRoot: string): Record<string, string> {
+  const named: Record<string, string> = {}
+  const usage = 'bake adapter approve: --named <alias>=<path>, a file inside the repository relative to its root'
+  const root = fs.realpathSync(repoRoot)
+  for (const v of a.multi.named ?? []) {
+    const eq = v.indexOf('=')
+    const alias = eq > 0 ? v.slice(0, eq).trim() : ''
+    const rel = eq > 0 ? v.slice(eq + 1).trim() : ''
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(alias) || !rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) throw new CliError(`${usage}: ${v}`)
+    let real: string
+    try {
+      real = fs.realpathSync(path.join(repoRoot, rel))
+    } catch {
+      throw new CliError(`bake adapter approve: --named ${alias}: no file ${rel} in the repository`)
+    }
+    const inside = path.relative(root, real)
+    if (inside.startsWith('..') || path.isAbsolute(inside) || !fs.statSync(real).isFile()) throw new CliError(`bake adapter approve: --named ${alias}: ${rel} is not a file inside the repository`)
+    named[alias] = rel.replace(/\/+/g, '/').replace(/^\.\//, '')
+  }
+  if (has(a, 'named') && !Object.keys(named).length) throw new CliError(usage)
+  return named
+}
+
+function approvedAdapter(cur: Adapter, a: Args, repoRoot: string): { next: Adapter; removed: string[] } {
   const next: Adapter = { ...cur, status: 'approved' }
   const command = flag(a, 'verify-command')?.trim()
   if (command) {
@@ -112,9 +215,36 @@ function approvedAdapter(cur: Adapter, a: Args): Adapter {
   if (dir !== undefined && (path.isAbsolute(dir) || path.normalize(dir).split(path.sep).includes('..') || ['', '.'].includes(path.normalize(dir.trim()).replace(/\/+$/, '')))) {
     throw new CliError('bake adapter approve: --specs-dir is a path inside the repository, relative to its root')
   }
-  if (scope === 'user') delete next.specs_dir
-  else if (scope === 'project' || dir !== undefined) next.specs_dir = dir ?? cur.specs_dir ?? DEFAULT_PROJECT_SPECS
-  return next
+  if (scope === 'user') {
+    delete next.specs_dir
+    delete next.layout
+  } else if (dir !== undefined || (scope === 'project' && !cur.layout)) {
+    const base = (dir ?? cur.specs_dir ?? DEFAULT_PROJECT_SPECS).trim().replace(/\/+$/, '')
+    next.layout = { ...(cur.layout?.named ? { named: cur.layout.named } : {}), spec: `${base}/{id}/spec.md` }
+  }
+  const named = namedDocs(a, repoRoot)
+  if (Object.keys(named).length) {
+    if (scope === 'user') throw new CliError('bake adapter approve: --named is for project scope; leave out --specs user')
+    // No layout yet: layout.spec keeps the current place (specs_dir); user-scope specs have no repository place.
+    if (!next.layout && cur.specs_dir === undefined) throw new CliError('bake adapter approve: --named needs specs in the repository; add --specs project or --specs-dir <path>')
+    const layout = next.layout ?? { spec: `${cur.specs_dir!.trim().replace(/\/+$/, '')}/{id}/spec.md` }
+    next.layout = { ...layout, named: { ...layout.named, ...named } }
+  }
+  const removed: string[] = []
+  if (next.layout) {
+    if (next.specs_dir !== undefined) removed.push(`removed specs_dir: ${next.specs_dir}`)
+    delete next.specs_dir
+    if (next.artifacts) {
+      const art = { ...next.artifacts }
+      for (const k of ['spec', 'tasks'] as const) {
+        if (art[k] !== undefined) removed.push(`removed artifacts.${k}: ${art[k]}`)
+        delete art[k]
+      }
+      if (Object.keys(art).length) next.artifacts = art
+      else delete next.artifacts
+    }
+  }
+  return { next, removed }
 }
 
 function adapterFile(key: string): string {
@@ -133,6 +263,9 @@ export function adapterCmd(a: Args): number {
     const v = readJson<Adapter>(flag(a, 'file') ?? file)
     const errs = validateAdapter(v)
     out(errs.length ? errs.map((e) => `${e.path}: ${e.message}`).join('\n') : 'adapter: valid')
+    // F10: not an error; the ignored fields are named so a person does not edit them for nothing (R9).
+    const ignored = ignoredLocationFields(v)
+    if (ignored.length) out(`adapter: layout이 있어 무시함: ${ignored.join(', ')}`)
     return errs.length ? 1 : 0
   }
   if (sub === 'infer') {
@@ -140,23 +273,27 @@ export function adapterCmd(a: Args): number {
       out(`${file} exists (status ${readJson<Adapter>(file)?.status}); pass --force to infer again`)
       return 0
     }
-    const draft = inferAdapter(p)
+    const inferred = inferLayout(trackedFiles(p.repoRoot ?? p.cwd))
+    const draft = inferAdapter(p, inferred)
     ensureDir(path.dirname(file))
     fs.writeFileSync(file, JSON.stringify(draft, null, 2) + '\n')
     out(`${file}\n${JSON.stringify(draft, null, 2)}`)
+    out(inferred.notes.join('\n'))
     return 0
   }
   if (sub === 'approve') {
     const cur = readJson<Adapter>(file)
     if (!cur) throw new CliError(`no adapter at ${file}`)
-    const next = approvedAdapter(cur, a)
+    const { next, removed } = approvedAdapter(cur, a, p.repoRoot ?? p.cwd)
     const errs = validateAdapter(next)
     if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
     fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n')
     // D10: only the person runs approve. The adapter is their data in $BAKE_HOME/adapters (D43), not a bake commit.
     out(`approved ${file}`)
     out(`verify: ${next.verify?.command || 'none'}${next.verify?.approved ? ' (approved)' : ' (not approved: unattended runs stop at the commit)'}`)
-    out(next.specs_dir ? `specs: project (${next.specs_dir}, in the repository and its pull requests)` : `specs: user (${p.dirs.specs})`)
+    if (next.layout) out(`specs: project (${next.layout.spec}, in the repository and its pull requests)`)
+    else out(next.specs_dir ? `specs: project (${next.specs_dir}, in the repository and its pull requests)` : `specs: user (${p.dirs.specs})`)
+    if (removed.length) out(removed.join('\n'))
     if (has(a, 'unattended')) {
       if (process.platform !== 'darwin' && process.env.BAKE_NO_LAUNCHCTL !== '1') out('unattended runs: launchd is macOS only; not installed')
       else {
@@ -166,7 +303,7 @@ export function adapterCmd(a: Args): number {
     }
     return 0
   }
-  throw new CliError('bake adapter show|infer|validate|approve [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--unattended]')
+  throw new CliError('bake adapter show|infer|validate|approve [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--named <alias>=<path>]... [--unattended]')
 }
 
 // ---------- retro ----------

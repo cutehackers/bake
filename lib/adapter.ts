@@ -3,6 +3,7 @@
 
 import { STAGE_IDS, isStageId } from './types.ts'
 import type { Adapter, Graph, StageRule } from './types.ts'
+import { validateLayout } from './speclayout.ts'
 
 // Glob-like pattern for match.remote: "*" matches any run of characters.
 export function remoteMatches(pattern: string, remote: string): boolean {
@@ -150,6 +151,8 @@ export function validateAdapter(value: unknown): ValidationError[] {
       }
     }
   }
+  // spec 2026-11-12 F7: a bad template drops the adapter, like any other error. Old fields beside it are not errors.
+  if (a.layout !== undefined) errs.push(...validateLayout(a.layout))
   return errs
 }
 

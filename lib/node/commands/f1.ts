@@ -26,7 +26,10 @@ import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { findSecrets, sanitize } from '../../mask.ts'
 import { isInside, realish } from '../paths.ts'
 import { gitOps, readTrusted, trustedEnv } from '../trusted.ts'
-import { readReview } from '../reviews.ts'
+import { evidenceParent, readReview } from '../reviews.ts'
+import { layoutOf } from '../specs.ts'
+import { matchLayout } from '../../speclayout.ts'
+import { isSpecId } from '../../spec.ts'
 import { notify } from '../notify.ts'
 import { pruneDue, pruneFiles, trimTickLog, writePruneRecord } from '../prune.ts'
 import { CliError, err, flag, has, out } from '../cli.ts'
@@ -321,7 +324,11 @@ export function liveBranchShas(p: Project): Set<string> | null {
   for (const id of taskIds(p.key)) {
     const branch = branchOf(p, id, readRequest(p.key, id))
     const sha = branch ? git(p.mainWorktree, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) : null
-    if (sha) shas.add(sha)
+    if (!sha) continue
+    shas.add(sha)
+    // spec 2026-11-12 D8: a HEAD that changes only evidence lines uses its parent's records at handoff.
+    const parent = evidenceParent(gitOps(p.mainWorktree, null), sha, specFileTest(p))
+    if (parent) shas.add(parent)
   }
   return shas
 }
@@ -781,6 +788,17 @@ export function pushGate(a: Args): number {
 
 // ---------- handoff (D19, D25) ----------
 
+// Repository-relative paths the layout finds as spec files (spec 2026-11-12 D8, D9). A $BAKE_HOME layout
+// (absolute template) has none in the repository.
+function specFileTest(p: Project): (rel: string) => boolean {
+  const l = layoutOf(p)
+  if (path.isAbsolute(l.spec)) return () => false
+  return (rel) => {
+    const id = matchLayout(l.spec, rel)?.id
+    return Boolean(id) && (l.source === 'layout' || isSpecId(id!))
+  }
+}
+
 
 export function handoff(a: Args): number {
   const p = projectFor(a)
@@ -809,7 +827,15 @@ export function handoff(a: Args): number {
   const sha = G.out('rev-parse', 'HEAD')
   if (!sha) return block('failed', 'no HEAD commit', 'Commit first.')
   // (5) D25: weak verification means commit only. The record is written outside the sandbox (verify.record).
-  const v = readJson<VerifyRecord>(verifyFile(p, sha))
+  const verified = (r: VerifyRecord | null) => Boolean(p.adapter.verify?.approved && r && p.adapter.verify.command && r.command === p.adapter.verify.command && !r.dirty && r.code === 0 && r.tests >= 1)
+  // spec 2026-11-12 D8: a commit that only fills evidence lines in spec files uses its parent's records when the
+  // parent has a passing verify and a Ready review. Otherwise HEAD's own records, with the same messages.
+  let recordSha = sha
+  if (!verified(readJson<VerifyRecord>(verifyFile(p, sha))) || !readReview(p.dirs, sha)?.ready) {
+    const parent = evidenceParent(G, sha, specFileTest(p))
+    if (parent && verified(readJson<VerifyRecord>(verifyFile(p, parent))) && readReview(p.dirs, parent)?.ready) recordSha = parent
+  }
+  const v = readJson<VerifyRecord>(verifyFile(p, recordSha))
   // §8: three Changes-required rounds put a person in charge of this branch.
   if (listItems(p.key).some((i) => i.id === `rework-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}` && !answeredIds(p.key).has(i.id))) {
     return block('failed', `${branch} is waiting for a person after three review rounds`, 'Resolve the rework item before the handoff (§8).')
@@ -820,7 +846,7 @@ export function handoff(a: Args): number {
     return block('verify-weak', `not pushing ${branch}: ${why}`, `The commit stays on ${branch}. Review it, then push by hand or approve the verify command (D25).`)
   }
   // (3) a bake-reviewer Ready record for HEAD.
-  const review = readReview(p.dirs, sha)
+  const review = readReview(p.dirs, recordSha)
   if (!review?.ready) return block('failed', `no bake-reviewer Ready record for ${sha.slice(0, 8)}`, 'Dispatch bake-reviewer on the committed HEAD first (D19 (3)).')
   // (2) push gate over every commit since the base. In a task the base commit was recorded outside the
   // sandbox, so a moved remote-tracking ref cannot shrink the range.

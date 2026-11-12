@@ -22,10 +22,13 @@ const HELP = `bake: private software factory
   bake note --json <file|->     write one correction (used by /bake-note); --dry-run to preview
   bake stage <id> | route <id>  stage and route announcements (used by /bake)
   bake spec new <slug> [--task id] | mark <spec-id> <status> [--branch b] [--pr url] | list
+  bake spec show <spec> <ref>... | check <spec> | impact [<spec>] <ref>... | index <spec>
+  bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD's review record (or one by hand)
   bake task new <title> | bind <task-id> | unbind   task record of this /bake session (prints task: <id>)
   bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list
   bake adapter infer|show|validate
-  bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d] [--unattended]
+  bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d]
+                      [--named alias=path]... [--unattended]
 
   bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all]
   bake tick [--project p]       supervise one project bake answer <item> [--option n|--choice q=a|--text]

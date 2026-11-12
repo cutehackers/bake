@@ -195,7 +195,9 @@ test('D44 T8: adapter approve writes the three answers: verify command, spec loc
   const a = read()
   assert.equal(a.status, 'approved')
   assert.deepEqual(a.verify, { command: 'npm run check', approved: true })
-  assert.equal(a.specs_dir, 'docs/specs')
+  // spec 2026-11-12 D12: approve writes the location as layout, never specs_dir.
+  assert.equal(a.specs_dir, undefined)
+  assert.deepEqual(a.layout, { spec: 'docs/specs/{id}/spec.md' })
   assert.ok(a.headless.allowed_tools.includes('Bash(npm run:*)'))
   assert.match(r.stdout, /specs: project \(docs\/specs/)
   if (process.platform === 'darwin') {
@@ -206,8 +208,9 @@ test('D44 T8: adapter approve writes the three answers: verify command, spec loc
   const r2 = w.bake(['adapter', 'approve', '--verify', '--specs', 'user'])
   assert.equal(r2.status, 0, r2.stderr)
   assert.equal(read().specs_dir, undefined)
+  assert.equal(read().layout, undefined)
   assert.deepEqual(read().verify, { command: 'npm run check', approved: true })
   assert.match(r2.stdout, /specs: user/)
   assert.equal(w.bake(['adapter', 'approve', '--specs-dir', 'design/specs']).status, 0)
-  assert.equal(read().specs_dir, 'design/specs')
+  assert.deepEqual(read().layout, { spec: 'design/specs/{id}/spec.md' })
 })

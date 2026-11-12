@@ -6,13 +6,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { bakeHome, homeWritable, taskDir } from '../home.ts'
 import { resolveProject, rememberProject } from '../project.ts'
-import type { Project } from '../project.ts'
 import { appendEvent, newTaskId, readEvents, readRequest, taskIds } from '../tasks.ts'
 import { ensureDir } from '../fsx.ts'
 import { foldRecord, isOpen, needsCleanup } from '../../taskrecord.ts'
 import type { TaskView } from '../../taskrecord.ts'
 import { maskSecrets } from '../../mask.ts'
 import { isSpecId } from '../../spec.ts'
+import { layoutOf, specFiles, specPaths } from '../specs.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
@@ -107,16 +107,9 @@ function list(): number {
   return 0
 }
 
-// The same rule as `bake paths` `specs` (f0.ts specsRoot): the calling worktree with specs_dir, else $BAKE_HOME.
-function specsRoot(p: Project): string {
-  return p.adapter.specs_dir ? path.resolve(p.repoRoot ?? p.cwd, p.adapter.specs_dir) : p.dirs.specs
-}
-
-// Task files are `tasks/<n>-<slug>.md` in a spec folder (§4.4.2); nothing else counts.
-const TASK_FILE = /^\d+-.+\.md$/
-
-// `bake task files <task-id> [--spec <spec-id>] [--done <file>]` (D75): counts the task files in the calling
-// worktree's spec folder and appends one `task-files` line. Every check runs before the first write.
+// `bake task files <task-id> [--spec <spec-id>] [--done <file>]` (D75): counts the task files the layout's
+// `layout.tasks` finds for the spec in the calling worktree (default `tasks/<n>-<slug>.md` in the spec folder,
+// spec 2026-11-12 D9) and appends one `task-files` line. Every check runs before the first write.
 function files(a: Args): number {
   const p = resolveProject(process.cwd())
   const v = openTask(p.key, a._[1] ?? '', 'bake task files')
@@ -126,17 +119,13 @@ function files(a: Args): number {
   if (v.specId && given && given !== v.specId) throw new CliError(`bake task files: task ${v.id} has spec ${v.specId}, not ${given}`)
   const specId = v.specId ?? given
   if (!specId) throw new CliError(`bake task files: no spec for task ${v.id}`)
-  if (!isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
-  const specDir = path.join(specsRoot(p), specId)
-  if (!fs.existsSync(specDir)) throw new CliError(`bake task files: no spec folder ${specDir}`)
-  const dir = path.join(specDir, 'tasks')
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true })
-  } catch {
-    throw new CliError(`bake task files: no tasks folder ${dir}`)
-  }
-  const names = entries.filter((e) => e.isFile() && TASK_FILE.test(e.name)).map((e) => e.name)
+  if (layoutOf(p).source !== 'layout' && !isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
+  const [entry] = specFiles(p, specId)
+  if (!entry) throw new CliError(`bake task files: no spec ${specId} at ${specPaths(p, specId).spec}`)
+  const dir = specPaths(p, specId).tasksDir
+  if (!dir) throw new CliError('bake task files: the adapter layout has no tasks template')
+  if (!fs.existsSync(dir)) throw new CliError(`bake task files: no tasks folder ${dir}`)
+  const names = entry.tasks.map((t) => path.basename(t.path))
   const total = names.length
   const done = flag(a, 'done')
   if (done !== undefined && (/[/\\]/.test(done) || !names.includes(done))) throw new CliError(`bake task files: no task file ${done} in ${dir}`)

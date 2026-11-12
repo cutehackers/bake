@@ -193,9 +193,11 @@ function toolMatches(ruleTool: string, tool: string): boolean {
 // person's (D10): an unattended run must not approve its own changes or answer its own gates.
 export const HEADLESS_BAKE = ['stage', 'route', 'ask', 'verify', 'handoff', 'doctor', 'paths', 'push-gate', 'help']
 
-// Commands with a second word an unattended run may call: `gates check`, and `task files` (D76), which
-// only appends a line to the task's record. Other `task` subcommands stay the person's (D38).
-const HEADLESS_BAKE_SUB: Record<string, string[]> = { gates: ['check'], task: ['files'] }
+// Commands with a second word an unattended run may call: `gates check`, `task files` (D76), which
+// only appends a line to the task's record, and the `spec` subcommands that read a spec or write only its
+// index and evidence lines. Other `task` subcommands stay the person's (D38), and `spec new`, `mark` and
+// `list` stay blocked as before.
+const HEADLESS_BAKE_SUB: Record<string, string[]> = { gates: ['check'], task: ['files'], spec: ['show', 'check', 'impact', 'index', 'evidence'] }
 
 // Whether an unattended run may call `bake <sub> <next> ...`. Used by headless.guard and bin/bake.
 export function headlessBakeAllowed(sub: string, next: string | undefined): boolean {
@@ -308,11 +310,14 @@ export function shellWords(cmd: string): string[] | null {
   return out
 }
 
-// A bake command the guard runs itself, outside the sandbox (D41): exactly `bake ask ...` or
-// `bake handoff ...`, alone, with plain quoting.
-export function privilegedBake(command: string): { sub: 'ask' | 'handoff'; args: string[] } | null {
+// A bake command the guard runs itself, outside the sandbox (D41): exactly `bake ask ...`,
+// `bake handoff ...`, or `bake spec evidence <spec>` (it reads the review record the sandbox hides, D8),
+// alone, with plain quoting.
+export function privilegedBake(command: string): { sub: 'ask' | 'handoff' | 'spec-evidence'; args: string[] } | null {
   const words = shellWords(command.trim())
-  if (!words || words[0] !== 'bake' || (words[1] !== 'ask' && words[1] !== 'handoff')) return null
+  if (!words || words[0] !== 'bake') return null
+  if (words[1] === 'spec' && words[2] === 'evidence' && words.length === 4) return { sub: 'spec-evidence', args: [words[3]] }
+  if (words[1] !== 'ask' && words[1] !== 'handoff') return null
   return { sub: words[1], args: words.slice(2) }
 }
 

@@ -148,7 +148,8 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     candidates.jsonl                 correction candidates (hook candidate.record, D55)
     candidate-triage.jsonl           what retro did with each candidate (bake retro triage, D55)
     reads.jsonl                      observer read paths (hook read.log, A18)
-    reviews/<sha>                    bake-reviewer verdicts (hook review.record)
+    reviews/<sha>                    bake-reviewer verdicts and per-criterion evidence lines
+                                     (hook review.record, D85)
     reviews/log.jsonl                every verdict per branch, for the rework cap (§8)
     verify/<sha>.json                bake verify result: exit code and tests that ran (D25)
     state/<session-id>.json          current stage per session and the task it points to
@@ -177,11 +178,14 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
     gates-enabled.json               when each gate kind became automatic (D29)
     collector.json, monitor.json     what the failure collector and monitor have seen (F2, F4)
     specs/<spec-id>/                 one /bake spec (F1, D44); <spec-id> = YYYY-MM-DD-<slug>
+                                     (without adapter `layout` or `specs_dir`; `layout` places spec,
+                                     tasks and research anywhere in the repo, §4.9, D86)
       spec.md                        the spec
       brief.md                       specifier dispatch input (/bake skill only; always in $BAKE_HOME, D46)
       breakdown.md                   approved task breakdown (/bake skill only; beside brief.md, D63)
-      research/<topic>.md            research answers for this spec (links and summaries only)
-      tasks/<n>-<slug>.md            task files from bake-tasker
+      research/<topic>.md            research answers and X fact blocks of this spec (links and
+                                     summaries only, D84)
+      tasks/<n>-<slug>.md            task files from bake-tasker (format: §4.4.2)
       status.jsonl                   spec status lines (bake spec mark only, append only)
     specs/*.md                       specs written before D44, left as they are
     holdout/                         eval-only cases, hidden from observer (F3)
@@ -232,9 +236,17 @@ bake는 `log`, `archive`, `decision`을 지우지 않는다. 지울 수 있는 �
 
 ### 4.4.2 Spec and task file format (spec과 task 파일 형식)
 
-`specs/<spec-id>/spec.md`와 `tasks/<n>-<slug>.md`의 형식이다(D51). 순서가 형식이다. 에이전트 프롬프트
-(`agents/bake-specifier.md`, `agents/bake-tasker.md`)는 이 목록을 글자까지 같게 옮겨 적고, `test/file-format.spec.ts`가
-둘이 같은지 본다. 이 형식보다 먼저 쓴 spec(Intent 절 없음)과 task 파일(`goal` 없음)은 옮기지 않고 그대로 읽는다.
+spec 파일과 task 파일의 형식이다(D51, D78, D85). 파일 위치는 adapter `layout`이 정한다(§4.9, D86). 없으면
+`specs/<spec-id>/spec.md`와 `tasks/<n>-<slug>.md`다. 순서가 형식이다. 에이전트 프롬프트
+(`agents/bake-specifier.md`, `agents/bake-tasker.md`)는 아래 세 목록(spec 절, 블록 종류, task 항목)을 글자까지 같게 옮겨 적고,
+`test/file-format.spec.ts`가 목록마다 같은지 본다.
+
+이 형식보다 먼저 쓴 문서는 옮기지 않고 그대로 읽는다(D87). Intent 절이 없는 spec, 색인 표시 줄이 없는 절 형식 spec(결정, 실패,
+수용 조건이 `A-1` 꼴 ID의 표 행), `goal`이나 `units`가 없는 task 파일(`acceptance` 항목을 가진 파일 포함)이 그렇다. 절 형식 spec을
+고칠 때는 그 형식을 지킨다. `docs/SPEC.md`도 절 형식이다.
+
+spec 파일은 제목 줄, 색인 표시 줄 두 개(`<!-- bake: index -->`, `<!-- bake: index end -->`, 그 사이는 `bake spec index`만 쓴다,
+D82), 아래 절의 순서다.
 
 spec 절(각 절은 `## <n>. <name>` 제목):
 
@@ -243,24 +255,45 @@ spec 절(각 절은 `## <n>. <name>` 제목):
 | Problem | 지금 무엇이 잘못됐는지와 그 근거(참조, 확인 방법) |
 | Intent | 변경 뒤 사람이 참이길 바라는 것과 그 이유. 문제를 다시 쓰지 않고 설계도 쓰지 않는다. 사람의 말이 있으면 그 말에서 가져오고, 추정이면 `[가정]`을 붙인다 |
 | Non-goals | 하지 않을 일 |
-| Design | 경계나 계약, 건드리는 파일과 symbol |
-| Decisions | 결정마다 이유. 사람이 정한 것과 가정을 구분한다 |
-| Failure and boundary behavior | 상황마다 한 행 |
-| What could be wrong | 확인하지 못한 사실 |
-| Acceptance criteria | A-1, A-2, ... 각각 테스트할 수 있게 |
-| Open decisions | spec gate에 낼 질문. 질문마다 무엇을 정하는지, 배경, 추천 답과 이유, 답이 바꾸는 것을 쓴다. spec을 읽지 않은 사람도 질문만 읽고 답할 수 있게 쓴다(D56) |
+| Design | 경계나 계약, 건드리는 파일과 symbol, 불변 조건(`I` 블록) |
+| Decisions | 결정마다 `D` 블록 하나, 이유는 본문에. 사람이 정한 것과 가정을 `by`로 구분한다 |
+| Failure and boundary behavior | 상황마다 `F` 블록 하나 |
+| What could be wrong | 확인하지 못한 사실마다 `R` 블록 하나 |
+| Acceptance criteria | 조건마다 `A` 블록 하나, 각각 테스트할 수 있게 |
+| Open decisions | spec gate에 낼 질문. 질문마다 `O` 블록 하나. 질문마다 무엇을 정하는지, 배경, 추천 답과 이유, 답이 바꾸는 것을 쓴다. spec을 읽지 않은 사람도 질문만 읽고 답할 수 있게 쓴다(D56) |
 
-task 항목(항목 이름은 task 파일이 한국어여도 영어로 쓴다):
+블록(D78): 결정, 불변 조건, 수용 조건, 실패·경계, 위험, 사실, 질문은 표 행이 아니라 블록이다. 블록은 `### <ID>. <title>` 제목,
+바로 아래 `- <field>: <value>` 줄, 짧은 본문이고 다음 `#`·`##`·`###` 제목에서 끝난다. ID는 종류 글자와 번호(`D1`, `A3`)이고, 번호는
+종류마다 1부터, spec과 그 research 파일 안에서 유일하다. 필드 이름은 영어, 본문은 한국어다. 필드는 아래 순서로 쓰고 "필수" 칸의
+필드는 빠지면 안 된다. 이름과 자리 칸은 프롬프트에 그대로 옮기는 영어 문구다.
+
+| 종류 | 이름 | 자리 | 필드(순서대로) | 필수 |
+|---|---|---|---|---|
+| `D` | decision | Decisions | by, status, area, basis, depends, replaces | by, status |
+| `I` | invariant | Design | by, area, basis, replaces | by |
+| `A` | acceptance criterion | Acceptance criteria | covers, check, evidence | covers, check |
+| `F` | failure or boundary case | Failure and boundary behavior | basis | basis |
+| `R` | risk | What could be wrong | basis | basis |
+| `X` | fact | a research file of this spec or in Problem | source, basis | source |
+| `O` | open decision | Open decisions | decides | decides |
+
+필드 값: `by`는 `사람 (<출처>)` 또는 `가정`(둘 다일 수 있다), `status`는 `proposed`나 `decided`, `area`는 이름 목록(`global`은 모든
+조각에 들어간다), `check`는 테스트 파일 경로(여럿이면 쉼표) 또는 `수동: <할 일>`이고 셸 명령이 아니다. `evidence`는 spec gate에서
+비어 있고 `bake spec evidence`가 채운다(D85). 관계는 `basis`, `depends`, `covers`, `replaces`, `decides` 다섯 필드에만 있다(D80).
+참조는 같은 spec이면 맨 ID, 다른 spec이면 `<spec-id>:<ID>`, spec id가 없는 문서는 `layout.named` 별칭(`main:D51`)이다(D79).
+검사는 `bake spec check`(D81), 조각과 영향은 `bake spec show`, `bake spec impact`(D83)다.
+
+task 항목(항목 이름은 task 파일이 한국어여도 영어로 쓴다, D85):
 
 | 항목 이름 | 써야 할 것 |
 |---|---|
 | `id` | task 번호 |
 | `title` | 한 줄 제목 |
 | `goal` | 한두 문장. task가 끝나면 무엇이 가능해지는지와, spec Intent의 어느 부분에 닿는지. 하는 일의 목록이 아니다 |
+| `units` | 맡는 spec 블록의 ID(결정, 불변 조건, 실패 블록, 수용 조건). ID만 쓰고 spec 글을 복사하지 않는다. 옛 `acceptance` 항목을 대신한다 |
 | `files` | 쓰는 파일 |
 | `blockers` | 먼저 끝나야 하는 task id |
-| `acceptance` | 다루는 수용 조건 |
-| `checks` | focused check 명령 |
+| `checks` | task가 통과시키는 테스트 파일 경로, 또는 실제 실행으로만 볼 것은 `수동: <할 일>`. 셸 명령은 쓰지 않는다 |
 | `done-when` | 끝났는지 볼 체크 상자 |
 
 ### 4.5 Generic core and adapters
@@ -479,8 +512,13 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `headless.allowed_tools` | 무인 실행에서 허용할 도구 목록(D31). core의 읽기 전용 명령 집합과 meta 도구(D38)가 늘 더해진다. Edit·Write는 worktree와 specs 폴더로 좁혀진다(D41) | F1 |
 | `headless.allowed_domains` | 무인 실행의 sandbox 안 명령이 닿을 수 있는 호스트(D41). 없으면 없음 | F1 |
 | `limits.concurrent`, `limits.task_minutes`, `limits.daily_tasks`, `limits.daily_tokens` | 동시 실행 상한(D28). `daily_tokens`는 오늘 실행들이 쓴 토큰 합(`claude -p` JSON 결과의 `usage`)의 상한 | F1 |
-| `specs_dir` | `/bake` spec 위치. 없으면 `$BAKE_HOME/<project>/specs/` | F1 |
-| `artifacts.spec`, `artifacts.tasks` | 프로젝트 스킬이 쓰는 spec 파일과 작업 파일의 경로를 알아보는 정규식(선택). 저장소 루트 기준 상대 경로(슬래시 구분)에 건다. 문법은 `stage_map`의 `match`와 같다. `stage.detect`가 맞는 경로를 작업 기록의 `artifact` 줄로 남긴다(D68) | 개선(D68) |
+| `specs_dir` | `/bake` spec 위치. 없으면 `$BAKE_HOME/<project>/specs/`. `layout`이 있으면 무시한다(D86) | F1 |
+| `artifacts.spec`, `artifacts.tasks` | 프로젝트 스킬이 쓰는 spec 파일과 작업 파일의 경로를 알아보는 정규식(선택). 저장소 루트 기준 상대 경로(슬래시 구분)에 건다. 문법은 `stage_map`의 `match`와 같다. `stage.detect`가 맞는 경로를 작업 기록의 `artifact` 줄로 남긴다(D68). `layout`이 있으면 무시한다(D86) | 개선(D68) |
+| `layout` | spec, task, research 문서의 위치 틀(선택, D86). 경로는 저장소 루트 기준이고 `..`과 절대 경로는 쓰지 않는다. 자리표시는 `/` 없는 한 마디에 맞고 `{n}`·`{slug}`·`{topic}`은 마지막 마디에만 둔다. 있으면 `bake spec new`가 만들 곳, `stage.detect`의 산출물과 승인된 spec 수정 정규식, `bake spec`과 `bake task files`가 찾는 파일을 이 틀로 계산하고, `specs_dir`, `artifacts.spec`, `artifacts.tasks`는 읽지 않는다(`bake doctor`와 `bake adapter validate`가 경고한다). 없으면 `specs_dir`·`artifacts`가 지금 뜻 그대로다 | 개선(D86) |
+| `layout.spec` | spec 파일 틀. `{id}` 필수(예: `docs/design/specs/{id}.md`, `docs/specs/{id}/spec.md`) | 개선(D86) |
+| `layout.tasks` | task 파일 틀. `{id}`, `{n}` 필수, `{slug}` 선택(예: `.tasks/{id}/vs-{n}-{slug}.md`). 없고 `layout.spec`이 `{id}/spec.md`로 끝나면 그 폴더의 `tasks/{n}-{slug}.md`, 아니면 task 파일이 없다 | 개선(D86) |
+| `layout.research` | research 파일 틀. `{id}`, `{topic}` 필수. 없고 `layout.spec`이 `{id}/spec.md`로 끝나면 그 폴더의 `research/{topic}.md`, 아니면 없다 | 개선(D86) |
+| `layout.named` | spec id가 없는 문서의 별칭(선택). 이름 → 저장소 경로(예: `{"main": "docs/SPEC.md"}`). 참조는 `<이름>:<ID>`(D79) | 개선(D86) |
 | `project_layer.proposal_paths` | 프로젝트 층 제안(draft PR)이 고칠 수 있는 파일(표준, lint, ADR). 이 밖의 파일을 고치는 제안은 내지 않는다(D33) | F2 |
 | `retro.remind_after` | `retro.remind`가 알리는 열린 교정 수. 없으면 5 | F2 |
 | `gates.auto_approve` | 자동 승인으로 바꾼 gate 종류. `bake gates accept`로만 바뀐다(D29) | F3 |
@@ -567,6 +605,18 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D75 | task 파일 기록 | `bake task files <task-id> [--spec <spec-id>] [--done <file>]`은 명령을 부른 worktree의 `<specs>/<spec-id>/tasks/`에서 이름이 `<숫자>-<이름>.md`인 파일 수를 세어, 작업 기록에 `task-files` 줄(`total`, 있으면 `done` 파일 이름 하나)을 덧붙이고 `task-files: <끝난 수> of <total>`을 출력한다. 열린 작업이어야 하고, 기록에 `spec` 줄이 있거나 `--spec`을 받아야 한다. 기록에 `spec` 줄이 없고 `--spec`의 spec 폴더가 있으면 `spec` 줄을 먼저 덧붙이고, 이미 있으면 `--spec`은 그 값과 같아야 한다. `--done`은 그 폴더의 task 파일 이름이어야 한다. 같은 `done`과 같은 `total`이 이미 있으면 덧붙이지 않는다. `foldRecord`는 `taskFiles`(마지막 `total`, 중복 없는 `done` 이름)를 채운다. `/bake`는 design-first에서 task 파일을 쓴 뒤 한 번, accept에서 받아들인 task 파일마다 `--done <n>-<slug>.md`로 부른다. direct 경로와 프로젝트 스킬 작업에는 이 줄이 없고, 진행 요약은 `tasks` 칸을 쓰지 않는다. task 파일은 고치지 않는다(D51, D58) [결정 2026-11-11: 사람(spec gate 질문1)] [가정] (`--spec`) | task 파일에는 상태 항목이 없다. project 모드의 task 파일은 그 세션의 worktree에만 있어 mod가 셀 수 없으므로, 그 worktree에서 도는 명령이 세어 floor와 pane이 이미 읽는 기록에 남긴다. 출력이 `task: `로 시작하지 않아 묶기 판독(`lib/stage.ts`)에 걸리지 않는다. 대가는 모델이 accept에서 부르기를 빠뜨리면 끝난 수가 적게 보이는 것이다 |
 | D76 | 무인 실행의 `bake task files` | `headless.guard`는 `bake task`의 하위 명령 중 `files`만 허용하고 `new`, `bind`, `unbind`, `end`, `list`는 지금처럼 막는다(D38). 무인 실행은 `bake spec new`를 부를 수 없어 기록에 `spec` 줄이 없으므로, 무인 `/bake`는 모든 `bake task files` 호출에 `--spec <spec-id>`를 붙인다 [결정 2026-11-11: 사람(spec gate 질문3)] [가정] (`--spec`) | 무인 `/bake`도 accept를 지나므로, 막으면 무인 작업만 task 파일 수가 비어 보인다. 이 명령은 그 작업 기록에 줄을 덧붙이기만 하고 묶기나 작업 끝내기를 바꾸지 않는다 |
 | D77 | bake 활성화 점검 | `bake doctor`가 이 저장소에서 `bake@bake`가 실제로 켜져 있는지 읽어 `enabled` 줄로 보인다. 계산은 순수 함수 `pluginEnabled`(`lib/plugins.ts`)가 하고, 우선순위는 local(`<repo>/.claude/settings.local.json`) > project(`<repo>/.claude/settings.json`) > user(`$CLAUDE_CONFIG_DIR` 또는 `~/.claude`의 `settings.json`)다. 각 파일의 `enabledPlugins["bake@bake"]`만 읽고, 가장 높은 층의 값이 결과다. 값이 `false`면 `enabled` 줄은 `NO: <층>의 settings가 bake@bake를 끈다`와 해결 명령 `claude plugin enable bake@bake --scope local`을 보인다. 어느 층에도 없으면 `unset`, 켜져 있으면 `yes (<층>)`다. 저장소에 `.worktreeinclude`가 있는데 거기에 `.claude/settings.local.json`이 없으면(해결이 local 범위라 새 worktree에 그 파일이 복사돼야 한다) `worktrees` 줄이 새 worktree에는 복사되지 않는다고 알린다. bake는 설정 파일을 읽기만 하고 쓰지 않는다(D6, D42). 팀 저장소의 `settings.json`도 고치지 않는다(D2). `/bake-setup`은 이미 `bake doctor`를 부르므로 `enabled` 줄이 `NO`이면 그 명령을 사람에게 전한다 [결정 2026-11-11: 사람(추천안, 0.7.2)] [가정] (우선순위 local > project > user) | 팀 저장소가 `enabledPlugins`에 `bake@bake: false`를 두면 user 범위로 설치해도 그 저장소의 worktree에서 hook과 mod가 돌지 않아 pane이 열리지 않았다. 켜진 worktree가 `installed_plugins.json`의 local 설치에만 있어 새 worktree는 꺼진 채로 생겼다. 꺼진 세션 안에서는 bake가 경고할 수단이 없으므로 터미널의 `bake doctor`와 `/bake-setup`이 알린다. 설정 파일 읽기는 `~/.claude/settings.json`을 보되 쓰지 않으므로 D6, D42의 경계를 지킨다 [확인 2026-11-11: `feat-jh-fg-record-details-jobs` 세션에 `$BAKE_HOME` 기록이 없었고, 프로젝트 `settings.json`에 `bake@bake: false`가 있었다] |
+| D78 | spec 블록과 필드 | 결정, 불변 조건, 수용 조건, 실패·경계, 위험, 사실, 질문은 표 행이 아니라 블록이다. 블록은 `### <ID>. <title>` 제목, 바로 아래 `- <field>: <value>` 줄, 짧은 본문이고 다음 `#`·`##`·`###` 제목에서 끝난다. 종류와 자리: `D` 결정(Decisions), `I` 불변 조건(Design), `A` 수용 조건(Acceptance criteria), `F` 실패·경계(Failure and boundary behavior), `R` 위험(What could be wrong), `X` 사실(research 파일), `O` 열린 결정(Open decisions). 번호는 종류마다 1부터, spec과 그 research 파일 안에서 유일하다. 필드와 순서, 필수 필드는 §4.4.2 표다. `by`는 `사람 (<출처>)` 또는 `가정`, `status`는 `proposed`나 `decided`, `area`는 이름 목록이다. 블록 밖 산문의 참조는 관계로 세지 않는다. 종류와 필드 이름은 다른 프로젝트의 형식과 같게 둔다 [결정 2026-11-12: 사람(brief 합의 1, spec gate 형식 맞춤)] [가정] (필드 줄 문법) | 검색 한 번으로 블록 하나를 찾고 줄 범위로 그것만 읽는다. SPEC은 209,315 bytes이고 결정 표 한 행이 최대 5,024 bytes라 부분 읽기의 최소 단위가 수 KB였다(§9). YAML front matter는 파일에 하나뿐이라 블록마다 둘 수 없다 |
+| D79 | spec 사이 참조 | 같은 spec(spec 파일과 `layout.research`로 찾은 그 spec의 research 파일)의 블록은 맨 ID로 부른다. 다른 spec의 블록은 `<spec-id>:<ID>`이고, spec id는 폴더 배치면 폴더 이름, 평평한 배치면 `.md`를 뺀 파일 이름 전체(틀의 `{id}`)다. 줄인 이름은 쓰지 않는다. `layout.named` 별칭(`<이름>:<ID>`)은 spec id가 없는 문서(bake의 `docs/SPEC.md`를 `main`으로)를 위한 선택 기능이다. `A-1` 꼴은 새 spec에 쓰지 않는다 [결정 2026-11-12: 사람(brief 합의 1, spec gate 형식 맞춤)] | 다른 프로젝트에서 짧은 이름으로 쓴 "main spec"의 결정 번호 인용이, 두 spec이 같은 번호를 써서 다른 spec을 가리켰다 |
+| D80 | 관계 필드와 대체 | 관계는 다섯 필드에만 둔다. `basis`: 이 블록이 참이려면 참이어야 하는 사실, 결정, 불변 조건. `depends`: 바뀌면 이 블록을 다시 확인할 블록. `covers`: 수용 조건이 확인하는 결정, 불변 조건, 실패 블록. `replaces`: 이 블록이 대체하는 블록(다른 spec 포함). `decides`: 질문이 정하는 결정. 배치가 찾는 어떤 블록이 `replaces`로 가리키면 대체된 것이고, 손으로 쓰는 대체 상태(`supersedes`, `status: superseded`)는 없다. 불변 조건은 여러 결정에 걸쳐 늘 참이어야 하는 문장이다. `area: global` 블록은 모든 조각에 들어간다 [결정 2026-11-12: 사람(brief 합의 2, spec gate 형식 맞춤)] [가정] (`decides`, `area: global`) | 문장 속 관계는 도구가 따라갈 수 없고, 양쪽에 적은 대체는 한쪽만 고쳐질 수 있다 |
+| D81 | spec 검사 | `bake spec check <spec>`는 순수 함수 `checkSpec`(`lib/specblocks.ts`)의 결과를 `<file>:<line>: <ID>: <이유>`로 낸다. 오류(exit 1): (1) 관계 필드 줄 밖의 참조가 그 블록의 관계 필드에 없다. `by`의 질문 참조는 그 질문의 `decides`에 이 블록이 있으면 적힌 것으로 본다. (2) 참조가 풀리지 않는다. 블록 형식 spec은 종류 글자와 숫자로 된 낱말을 모두 참조로 읽는다. (3) `basis`·`depends`·`covers`가 대체된 블록을 가리킨다. (4) 결정이나 불변 조건을 덮는 수용 조건이 없다. (5) 수용 조건이 아무것도 덮지 않는다. 실패 블록에 기대는 결정이나 덮는 조건이 없다. 위험에 `basis`, 질문에 `decides`가 없다. (6) 필수 필드 누락, 모르는 필드나 값, 순서 어긋남, 중복 ID, 자리와 맞지 않는 종류. (7) 색인 오래됨(D82). (8) task 파일이 있으면 `units`가 풀리지 않거나, 어느 task에도 없는 수용 조건이 있거나, `checks` 경로가 저장소와 그 task의 `files`에 모두 없다. 경고(exit 0): 블록 2,000 bytes, 파일 40,000 bytes 초과(UTF-8) [결정 2026-11-12: 사람(brief 합의 3)] [가정] (실패 블록·위험·질문·불변 조건·task 규칙, 크기 기준) | (1)이 문장에만 쓴 관계를 막고 (4)(5)(8)이 결정에서 테스트와 task까지 잇는다. 한 줄이 5 KB인 문서가 있어 글자 수가 아니라 바이트로 잰다. 크기 기준은 추정이다(§9) |
+| D82 | spec 색인 | 색인은 spec 맨 위 `<!-- bake: index -->`, `<!-- bake: index end -->` 표시 줄 사이에 있고 `bake spec index <spec>`만 그 안을 쓴다. 이 spec의 블록마다 한 줄에 ID, 제목, status, 관계, 덮는 수용 조건, area, 본문 해시(앞 8자, `evidence` 줄 제외)를 쓴다. task 파일 칸은 배치에 task 틀이 있을 때만 둔다. 해시가 바뀐 블록이 있으면 check가 "색인 오래됨"과 그 블록에 기대는 블록을 "다시 확인"으로 보이고, 확인 뒤 index를 다시 돌리면 통과한다 [결정 2026-11-12: 사람(brief 합의 4, spec gate 질문5: 파일 맨 위 표시 줄 사이)] [가정] (해시 비교) | 손으로 쓴 색인은 어긋나고, 해시가 없으면 기대는 쪽이 바뀐 것을 모른다. 표시 줄 사이에 두면 평평한 배치에도 자리가 있고 여는 즉시 보인다 |
+| D83 | 역할별 읽는 범위, 조각과 영향 | `bake spec show <spec> <ref>...`는 Intent, Non-goals, `area: global` 블록, `basis`·`depends`의 전이 폐포(다른 spec 포함), 요청한 블록, 그것을 덮는 수용 조건의 전문을 이 순서로 블록마다 한 번 낸다. 전역 블록도 폐포와 덮는 수용 조건 계산의 시작점이다. 요청한 블록을 가리키는 쪽(아래 방향)은 show가 내지 않고 impact만 낸다. `bake spec impact <ref>`는 배치가 찾는 모든 spec에서 그 참조에 전이적으로 기대는 블록, 그것을 덮는 수용 조건, 그 조건을 `units`에 가진 task 파일을 spec별로 낸다. 순수 함수 `closure`, `dependents`가 계산하고 순환은 방문 표시로 끊는다. 읽는 범위: specifier는 전체와 고치는 블록의 impact, tasker와 reviewer는 전체와 색인(reviewer는 impact도), implementer는 show 조각이다. implementer dispatch는 spec 절 대신 show 명령과 task 파일 경로를 준다 [결정 2026-11-12: 사람(brief 합의 5, 6, 위 방향만)] [가정] (출력 순서) | 구현자는 기대는 것만 있으면 안전하고, 나누고 검토하는 쪽은 빠진 관계를 찾아야 한다. 전역 블록이 들면 아래 방향 목록이 거의 모든 블록이 되고, show를 받는 implementer는 결정을 바꾸지 않는다 |
+| D84 | 사실 블록과 새 라운드 | 저장소 사실과 측정값은 spec의 research 파일에 `X` 블록으로 두고 결정이 `basis`로 인용한다. research 파일은 그 spec의 일부라 맨 ID로 부른다. 승인된 spec의 다음 라운드는 옛 spec을 키우지 않고 새 spec을 만들어 옛 블록에 `basis`로 기대거나 `replaces`로 대체하며, 옛 spec은 고치지 않는다 [결정 2026-11-12: 사람(brief 합의 7, spec gate 형식 맞춤)] | 승인된 문서를 다시 쓰지 않고 spec 크기를 묶어 둔다. 진행 중 spec 다섯 개가 26,996–46,745 bytes였다(§9) |
+| D85 | task 항목과 수용 근거 | task 항목은 `id`, `title`, `goal`, `units`, `files`, `blockers`, `checks`, `done-when`이고(§4.4.2), `units`(맡는 블록 ID)가 `acceptance`를 대신한다. spec 글을 복사하지 않는다. `checks`와 수용 조건의 `check`는 테스트 파일 경로이고 실제 실행으로만 볼 조건은 `수동: <할 일>`이다. 셸 명령은 쓰지 않는다. `evidence`는 spec gate에서 비어 있다. reviewer는 파일을 고치지 않고 조건 ID마다 근거 한 줄을 보고서에 쓴다. `review.record`는 그 줄들을 커밋별 리뷰 기록(`reviews/<sha>`)에 함께 저장한다. handoff 전에 `/bake`가 `bake spec evidence <spec>`을 부르면 HEAD의 리뷰 기록에서 모든 `evidence` 줄을 채우고(`<A-id> <text>` 꼴은 한 줄씩 손으로 고칠 때만), 그 결과를 커밋한다. `bake handoff`와 verify 기록 확인은 HEAD에 기록이 없어도, 부모 커밋에 Ready 리뷰와 통과한 verify 기록이 있고 HEAD의 변경이 배치가 찾는 spec 파일의 `evidence` 줄뿐이면(두 버전을 블록으로 읽어 `evidence` 줄을 빼고 바이트가 같고 다른 파일 변경이 없으면) 부모의 기록을 쓴다. `수용 근거: k/n`은 그대로다(D49) [결정 2026-11-12: 사람(brief 합의 8, spec gate 질문4, 근거 줄 커밋)] [가정] (해시에서 `evidence` 줄 제외) | reviewer가 읽기 전용으로 남고(D64), 근거를 옮겨 적는 손이 없으며, 근거 커밋 하나 때문에 리뷰와 검증을 다시 돌리지 않는다. 다른 세션에서 이미 없어진 arch-lint 명령이 task 파일 `checks`에 남아 있었다. Bash 명령은 승인 뒤 spec 수정 판정(D70, Edit 기준)에 걸리지 않는다 |
+| D86 | 문서 위치 `layout` | 문서 위치는 adapter `layout`(§4.9) 하나가 정한다. 하위 필드: `spec`(`{id}` 필수), `tasks`(`{id}`·`{n}` 필수), `research`(`{id}`·`{topic}` 필수), 선택 `named`. `spec`이 `{id}/spec.md`로 끝나면 `tasks`, `research` 기본값은 그 폴더의 `tasks/{n}-{slug}.md`, `research/{topic}.md`이고 아니면 없다. bake는 `layout`에서 `bake spec new`가 만들 곳, `stage.detect`의 산출물·승인된 spec 수정 정규식(`templateRegex`: `^…$`, 글자는 이스케이프, 자리표시는 `[^/]+`), `bake spec`과 `bake task files`가 찾는 파일을 계산한다. 계산은 `lib/speclayout.ts`와 `lib/node/specs.ts` `specFiles` 한 곳이다. `layout`이 없으면 지금과 같다(`specs_dir` 아래 폴더 배치, 없으면 `$BAKE_HOME/<project>/specs/`, `artifacts`는 D68 그대로). `specs_dir`·`artifacts.*`와 겹치면 `layout`이 이기고 옛 필드는 무시하며 검증 오류가 아니다. 형식 필드는 없다. core는 기본 폴더 배치와 모양(날짜 이름, 숫자 접두어)만 알고 프로젝트 이름이나 경로를 모른다(D14, D43) [결정 2026-11-12: 사람(spec gate 질문1, 충돌 처리)] | 위치를 두 곳에 적으면 hook과 명령이 다른 파일을 본다. 겹침을 거부하면 adapter 전체가 꺼진다(`lib/node/project.ts:26`). spec 위치 계산이 세 곳에 복사돼 있었고 평평한 배치를 표현할 수 없었다(§9) |
+| D87 | 기존 문서 | 새 spec만 블록 형식으로 쓴다. 색인 표시 줄이 없는 파일은 절 형식이라 관계 규칙을 쓰지 않고, 그 파일로 가는 참조는 `### <ID>.` 제목이나 `\| <ID> \|`로 시작하는 표 행이 있으면 풀린다. 그 안의 대체 여부는 알 수 없다. `docs/SPEC.md`와 기존 `docs/specs/*`는 그대로 두고, 옮기는 일은 따로 spec을 만든다. `layout` 없는 adapter, `goal`이나 `units` 없는 task 파일도 고치지 않고 지금처럼 읽힌다. A1–A20을 깨지 않는다 [결정 2026-11-12: 사람(spec gate 질문2)] [가정] (표 행으로 참조 풀기) | 승인된 문서를 다시 쓰면 승인 뒤 내용이 바뀐다 |
+| D88 | check 강제 범위 | design-first에서 specifier가 끝나면 `/bake`가 `bake spec index`와 `bake spec check`를 돌리고, 오류면 gate를 열지 않고 그 출력과 함께 specifier를 다시 dispatch한다. 경고는 gate 요약에 보인다. task 파일을 쓴 뒤 implement 전에 다시 check한다. adapter `verify`는 그대로이고, 이 저장소의 `npm run check`에 블록 형식 spec 검사 테스트가 들어간다. 이 강제는 bake의 `/bake` 흐름에만 있다. adapter에 `skill`이 있는 프로젝트는 check를 부를지와 무엇을 막을지 스스로 정한다. 무인 실행은 `bake spec`의 `show`, `check`, `impact`, `index`, `evidence`만 부를 수 있고 `new`, `mark`, `list`는 지금처럼 막는다(D38) [결정 2026-11-12: 사람(spec gate 질문3, 다른 프로젝트는 강제하지 않음)] [가정] (무인 실행 허용 목록) | 경고만 하면 관계가 빠진 spec이 승인된다. 프로젝트 스킬의 흐름은 그 프로젝트가 정한다(D66) |
+| D89 | `layout` 초안 추론 | `bake adapter infer`는 `git ls-files`의 markdown 파일 모양만 본다. spec 후보: 날짜로 시작하는 파일이면 `<폴더>/{id}.md`, 날짜로 시작하는 폴더의 `spec.md`면 `<폴더>/{id}/spec.md`. 맞는 파일이 가장 많은 틀 하나를 고르고 같은 수면 고르지 않는다. task 후보: 고른 spec id와 이름이 같은 폴더들에 `<글자 접두어><숫자>-<나머지>.md`가 있고 경로와 접두어가 모두 같으면 `<경로의 id 자리를 {id}로>/<접두어>{n}-{slug}.md`. 기본값인 research는 적지 않는다. 아무것도 맞지 않으면 `layout`을 적지 않고 adapter gate가 지금처럼 user·project를 묻는다(D44). `bake adapter approve`가 확인된 초안을 적고, `--specs project`·`--specs-dir <path>`는 `layout.spec: <path>/{id}/spec.md`를 적으며, `specs_dir`, `artifacts.spec`, `artifacts.tasks`를 지우고 지운 필드를 출력한다 [결정 2026-11-12: 사람(spec gate 질문1)] [가정] (후보 모양 규칙) | core는 이름이 아니라 모양만 알고, 사람은 JSON을 고치지 않는다 |
 
 D17은 D6에 합쳤다.
 
@@ -691,6 +741,17 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 | 위임 지시를 무시하고 bake 절차와 프로젝트 절차가 섞임 | 막지 않는다. 조건에 맞으면 `mixed-flow` inbox 항목(막지 않음)을 같은 실행의 같은 종류마다 한 건 쓴다(D69, D70) |
 | adapter `artifacts`가 없거나 정규식이 잘못됨, 경로가 저장소 밖 | `artifact` 줄을 쓰지 않는다. hook은 작업을 막지 않는다(D68) |
 | 열린 작업이 push·PR 없이 12시간 넘게 변화 없음 | `bake task list`가 `정리 필요: bake task end <id> abandoned`를 보인다. 자동으로 닫지 않는다(D71) |
+| 배치로 spec을 찾지 못함 | `bake spec show`, `check`, `impact`, `index`, `evidence`는 아무것도 쓰지 않고 exit 1이며, 찾아 본 경로 틀과 검증에 실패해 읽지 않은 adapter 파일 이름을 한 줄씩 출력한다(D86) |
+| spec 참조가 풀리지 않음 | check는 참조마다 오류 한 줄을 낸다. show와 impact는 `<ref>: not found`를 내고 나머지를 계속 출력하며 exit 1이다(D79, D81) |
+| spec 블록 관계에 순환이 있음 | 오류가 아니다. show와 impact는 방문한 블록을 다시 따라가지 않는다(D83) |
+| 절 형식 spec을 검사하거나 가리킴 | check는 `format: sections` 한 줄과 exit 0을 낸다. show는 그 파일의 블록을 제목부터 다음 같은 수준 제목이나 표 행 끝까지 내고 관계는 따라가지 않는다(D87) |
+| spec 색인이 오래됨 | check는 해시가 바뀐 블록과 그것에 기대는 블록을 "다시 확인"으로 내고, index를 다시 돌리기 전까지 exit 1이다(D82) |
+| 평평한 `layout.spec`에서 `bake spec new` | id `YYYY-MM-DD-<slug>`로 `layout.spec`을 채워 그 파일의 폴더와, 틀이 있으면 task·research 폴더를 만든다. spec 파일은 만들지 않는다(specifier가 뼈대를 쓴다). spec 파일이나 task 폴더가 이미 있으면 `-2`, `-3`을 붙인다. 출력 JSON의 키는 지금과 같고 틀이 없는 항목은 빠진다. `bake spec mark`와 `list`는 그 틀로 찾은 id로 동작한다(D86) |
+| adapter `layout` 값이 잘못됨 | 필수 자리표시 누락, 마지막 마디 밖의 `{n}`·`{slug}`·`{topic}`, 절대 경로, `..`은 필드 경로와 이유가 붙은 검증 오류다. 그 adapter는 지금처럼 읽지 않으므로 hook과 명령은 adapter 없이 돈다. `bake adapter validate`와 `bake doctor`가 오류를 보이고, 배치로 spec을 찾지 못할 때의 출력에도 그 파일 이름이 붙는다(D86) |
+| 무인 실행이 `bake spec new`, `mark`, `list`를 부름 | 지금처럼 `headless.guard`가 막는다(D88) |
+| spec 파일이나 블록이 큼 | check는 `<ID>: <n> bytes > 2000` 또는 `file: <n> bytes > 40000` 경고를 내고, 다른 오류가 없으면 exit 0이다(D81) |
+| `layout`과 `specs_dir`·`artifacts.*`를 함께 적음 | 검증 오류가 아니다. 위치와 산출물 정규식은 `layout`으로만 계산하고 `specs_dir`, `artifacts.spec`, `artifacts.tasks`는 읽지 않는다. `skill`, `verify`, `stage_map` 등 나머지는 그대로 쓴다. `bake doctor`와 `bake adapter validate`는 `adapter: layout이 있어 무시함: <필드 목록>` 경고와 exit 0, hook은 조용하다. `bake adapter approve`가 그 필드를 지운다(D86, D89) |
+| `bake adapter infer`가 배치를 알아보지 못함 | spec 후보가 없거나 같은 수의 틀이 둘 이상이면 `layout` 없이 초안을 쓰고, 후보 틀마다 맞는 파일 수와 고르지 않은 이유를 출력한다. task 후보의 경로나 접두어가 다르면 `layout.tasks`만 뺀다(D89) |
 
 ### 8.1 Task status (작업 상태 계산)
 
@@ -735,6 +796,27 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
   단계로 옮기면 (a)가 오탐한다.
 - `needsCleanup`의 12시간(D71)은 감으로 정한 값이다. 오래 걸리는 작업이 정리 필요로 보일 수 있다.
 - 활성화 점검(D77)은 settings 세 층만 읽는다. 관리자 정책 층(managed settings)이나 `--plugin-dir`, `--settings` 옵션이 결과를 바꾸는 경우는 보지 못한다. 그때는 `enabled` 줄이 실제와 다를 수 있다.
+- D78–D89 이전의 SPEC은 한 번에 읽을 수 없었다: 209,315 bytes, 가장 긴 줄 5,024 bytes, 2,000 bytes를 넘는 줄 11개, §5 결정 표 행 76개, `docs/specs/*/spec.md` 5개가 26,996–46,745 bytes였다
+  [확인 2026-11-12: `git show 24998a7:docs/SPEC.md` 에 `wc -c`, `awk length`, `grep -c '^| D[0-9]* |'`, 각 spec에 `wc -c`]. SPEC 459행부터 120줄을 한 번에 Read하면 Read 한도(25,000 tokens)를 넘어 실패했다
+  [확인 2026-11-12: spec 작성 세션의 Read 결과]. 그래서 새 spec은 블록으로 쓴다(D78). SPEC 자체는 옮기지 않았다(D87).
+- D86 이전에 spec 위치 계산은 `lib/node/commands/f0.ts:163`, `lib/node/commands/task.ts:112`, `lib/node/commands/f1.ts:497` 세 곳에 같은 식으로 복사돼 있었고 모두
+  `<specs>/<spec-id>/spec.md` 폴더 배치를 가정했다 [확인 2026-11-12: `git grep -n specs_dir 24998a7 -- lib/node/commands/`]. 평평한 배치(spec은 날짜 이름 파일,
+  task는 다른 폴더)를 쓰는 프로젝트는 `artifacts` 정규식으로 쓰인 경로만 알아볼 수 있었고, 명령이 spec id로 파일을 찾아갈 수 없었다(D68).
+- 관계 검사(D81)는 쓰인 참조만 본다. 관계를 아예 적지 않으면 통과한다. 줄이는 수단은 tasker와 reviewer의 전체 읽기와, 해시가 바뀐 블록의 기대는 쪽을
+  보이는 것(D82)뿐이라 "관계를 잃지 않는다"는 "쓰인 관계를 잃지 않는다"로만 보장된다.
+- 평평한 배치의 task 폴더 이름이 spec 파일 이름에서 `.md`를 뺀 값과 같다고 가정했다 [가정]. 다르면 그 프로젝트는 `{id}`로 task를 spec에 잇지 못해 D81의 task
+  규칙(8)을 못 쓴다. 그 저장소에서 확인하지 않았다.
+- 크기 경고 기준 2,000 bytes와 40,000 bytes(D81)는 2,000 bytes 넘는 SPEC 줄이 문제였다는 것 말고 근거가 없다 [가정]. 경고뿐이라 틀려도 막히지 않는다.
+- show 조각(D83)을 받아도 에이전트가 spec 파일 전체를 다시 읽을 수 있다. 전체 읽기가 줄어드는지 재지 않았다.
+- 절 형식 문서(D87)의 대체는 보이지 않는다. SPEC은 결정을 합친 사실을 문장으로만 적으므로 `main:` 참조가 합쳐진 결정을 가리켜도 오류가 나지 않는다.
+- 사실 블록(D84)의 측정값은 그날의 값이고 검사기는 `source`의 날짜를 보지 않는다.
+- `layout` 틀에서 만든 정규식(D86)이 손으로 쓴 `artifacts`보다 넓거나 좁을 수 있다. `layout`으로 옮긴 프로젝트의 작업 기록에 없던 `artifact` 줄이 생기거나
+  있던 줄이 빠지고, spec 줄과 승인된 spec 수정 판정(D70)도 바뀔 수 있다. `bake adapter approve`가 지운 옛 정규식을 출력하지만 자동 비교는 없다.
+- `layout`이 있으면 `/bake` 프로젝트에도 specifier가 쓰는 spec 파일에 `artifact` 줄이 `spec` 줄 옆에 생긴다. 진행 요약과 수정 판정에 문제없다고 보았지만
+  확인하지 않았다 [가정].
+- `layout`과 함께 남은 `specs_dir`이나 `artifacts`를 사람이 고쳐도 동작이 그대로다(D86). 세션 안에서는 알리지 않고 `bake doctor`와 `bake adapter validate`의 경고로만 보인다.
+- SPEC 산문은 구현 묶음을 대문자 F와 0–4 숫자로 부른다. 블록 형식 spec에서 그렇게 쓰면 같은 번호의 실패 블록이 없을 때 끊긴 참조 오류이고(D81의 2번),
+  있으면 엉뚱하게 이어진다. 그래서 bake의 블록 형식 spec은 "구현 묶음 1"처럼 숫자만 쓴다. `main:`으로 그 낱말을 가리키면 SPEC §6 표 행에 풀릴 수 있다.
 
 - `run.record`가 받는 `SubagentStop` 입력에는 토큰 사용량이 없다 [외부: hooks 문서]. 토큰 수는
   `claude -p --output-format json`의 결과 줄에 있다: `usage`(`input_tokens`, `output_tokens`, `cache_read_input_tokens`,
@@ -1074,6 +1156,30 @@ A110은 `docs/acceptance.md`의 D65–D67 기록이 쓴다. 아래 A111–A123�
 - A123. 수동(실제 `claude`, scratch 저장소): worktree 둘에서 spec 둘을 design-first로 돌려, 한쪽을 spec gate에서 기다리게 하고 다른 쪽은 implement까지 간다. `/bake-floor`에서 기다리는 spec이 위에 `⏸ YOUR TURN`으로 보이고 다른 spec에 `tasks k of n`이 보인다. 다른 세션에서 `/bake-pane`으로 고르면 그 spec의 단계 그림이 보인다. 터미널 pane에서 버튼을 누를 수 있는지 함께 본다. 결과와 Claude Code 버전을 `docs/acceptance.md`에 남긴다.
 - A124. (D77) node 테스트 `test/plugins.spec.ts`: `pluginEnabled`는 local > project > user 순서로 `bake@bake` 값을 고른다. 높은 층의 `false`가 낮은 층의 `true`를 이기고, 어느 층에도 없으면 `unset`이다. `test/doctor.spec.ts`: `enabled` 줄이 `yes (user)`, `NO: project …`와 해결 명령, `unset`으로 나오고, `.worktreeinclude`에 `.claude/settings.local.json`이 없을 때만 `worktrees` 줄이 나온다. 새 필드가 없는 기존 doctor 출력은 그대로다. 문서 검사: `skills/bake-setup/SKILL.md`가 `enabled` 줄이 `NO`일 때 해결 명령을 전하라고 적는다.
 - A125. 수동(실제 `claude`): 프로젝트 `settings.json`에 `bake@bake: false`를 둔 scratch 저장소의 터미널에서 `bake doctor`가 `NO`와 해결 명령을 보인다. 명령을 실행한 뒤 새 세션에서 pane이 열린다. 결과와 Claude Code 버전을 `docs/acceptance.md`에 남긴다.
+
+아래 A126–A146은 spec·task 문서 형식(D78–D89)이다. 근거 spec은 `docs/specs/2026-11-12-spec-format-units/spec.md`의 A1–A21이고 차례대로 옮겼다.
+
+- A126. (D78, D79) node 테스트 `test/specblocks.spec.ts`: `parseSpec`이 spec 파일과 research 파일에서 일곱 종류 블록의 ID, 제목, 필드, 본문 줄 범위를 돌려준다. D79의 세 참조 꼴(맨 ID, 폴더 이름과 파일 이름 spec id, 별칭)이 풀리고, 줄인 spec id와 `A-` 꼴은 풀리지 않는다.
+- A127. (D80, D81) node 테스트 `test/specblocks.spec.ts`: 본문에 다른 결정을 언급하고 관계 필드에는 없는 결정 블록에 check가 그 ID와 함께 오류를 내고, 그 참조를 `basis`나 `depends`에 넣으면 사라진다. 다른 spec, 사실, 불변 조건 참조도 같다. `by`의 질문 참조는 그 질문의 `decides`에 이 블록이 있을 때만 통과한다. `supersedes` 필드와 `status: superseded`는 모르는 필드·값 오류다.
+- A128. (D81) node 테스트 `test/specblocks.spec.ts`: D81의 (4)(5)(6) 위반(수용 조건 없는 결정과 불변 조건, `covers` 없는 조건, 기대는 결정이나 덮는 조건이 없는 실패 블록, `basis` 없는 위험, `decides` 없는 질문, 필수 필드 누락, 모르는 필드, 순서 어긋남, 중복 ID)이 각각 오류 한 줄이고, 모두 고친 fixture는 exit 0이다.
+- A129. (D79, D84) node 테스트 `test/specblocks.spec.ts`: 없는 블록·spec·별칭 참조와, 블록 형식 spec에서 같은 번호의 실패 블록이 없는 F 접두어 낱말이 오류다. 둘째 spec이 첫째 spec의 결정을 `replaces`하면 첫째 파일을 고치지 않아도 그 결정을 `basis`로 가리키는 블록이 오류다. show와 impact는 §8 "spec 참조가 풀리지 않음" 행대로 계속 출력한다.
+- A130. (D81) node 테스트 `test/specblocks.spec.ts`: 한글 본문 2,001 bytes 블록(문자 수 2,000 미만)과 40,001 bytes 파일에 §8 "spec 파일이나 블록이 큼" 행의 경고와 exit 0, 2,000 bytes 블록에는 경고가 없다.
+- A131. (D82) node 테스트 `test/specblocks.spec.ts`: `renderIndex`를 넣은 파일은 통과한다. 결정 본문을 바꾸면 §8 "spec 색인이 오래됨" 행의 출력과 exit 1, `evidence` 줄만 바꾸면 통과한다. index는 표시 줄 밖을 바꾸지 않는다. 색인에는 이 spec의 블록만 있고, task 칸은 task 틀이 있는 배치에만 있다.
+- A132. (D83) node 테스트 `test/specblocks.spec.ts`: 세 단계 `basis` 사슬, 다른 spec으로 가는 `depends`, 순환이 있는 fixture에서 show 출력이 D83의 내용과 순서를 지키고 블록마다 한 번만 나온다. 폐포 밖 블록의 본문은 없다. 전역 블록의 `basis` 사실이 출력에 있고, 요청한 블록을 가리키는 블록의 ID·제목 목록은 없다.
+- A133. (D83, D84) node 테스트 `test/specblocks.spec.ts`: spec 셋에 걸친 fixture에서 impact가 전이적으로 기대는 블록, 그것을 덮는 조건, 그 조건을 `units`에 가진 task 파일을 spec별로 내고, 기대지 않는 블록은 내지 않는다.
+- A134. (D86) node 테스트 `test/speclayout.spec.ts`: D86의 평평한 예와 폴더 기본 배치에서 `expandLayout`·`matchLayout`이 spec id와 파일, task 번호 사이를 양쪽으로 간다. `layout`이 없으면 기존 위치와 같다. §8 "adapter `layout` 값이 잘못됨" 행의 잘못된 틀 넷이 각각 검증 오류다. 찾지 못한 spec은 §8 "배치로 spec을 찾지 못함" 행의 출력과 exit 1이다. `bake task files`가 `layout.tasks`로 센다.
+- A135. (D86, D14) `bake check-core`가 통과한다. node 테스트 `test/speclayout.spec.ts`: `lib/speclayout.ts`, `lib/node/specs.ts`의 경로 문자열은 기본 배치(`spec.md`, `tasks/`, `research/`)뿐이고, 평평한 배치 예는 `docs/`와 테스트 fixture에만 있다.
+- A136. (D78, D81, D85) 문서 검사 `test/file-format.spec.ts`: §4.4.2의 task 항목이 D85의 여덟 개, 블록 종류와 필드가 D78과 같고, `agents/bake-tasker.md`·`agents/bake-specifier.md`의 목록이 글자까지 같다. `agents/bake-reviewer.md`는 조건 ID마다 근거를 확인해 보고서에 쓰고 파일을 고치지 않는다고 적는다. node 테스트 `test/specblocks.spec.ts`: D81의 (8) 위반이 각각 오류다. `bake spec evidence`는 그 조건의 `evidence` 줄 밖의 바이트를 바꾸지 않는다.
+- A137. (D87) node 테스트 `test/specblocks.spec.ts`: 기존 `docs/specs/*/spec.md`마다 §8 "절 형식 spec을 검사하거나 가리킴" 행의 출력과 exit 0이다. 표 행 꼴의 SPEC 결정을 가리키는 `main:` 참조가 풀린다. `goal` 없는 task 파일과 `acceptance` 항목을 가진 task 파일을 그대로 읽는다. 문서 검사 `test/file-format.spec.ts`와 `npm run check`가 통과하고 A1–A20의 테스트는 바뀌지 않는다.
+- A138. (D88) 문서 검사 `test/spec-workflow.spec.ts`: `skills/bake/SKILL.md` design-first가 D88의 check 순서와 implementer dispatch의 `bake spec show`를 적고, 프로젝트 스킬 위임 경로에는 `bake spec check`가 없다. node 테스트: 무인 실행에서 D88의 다섯 하위 명령은 허용, `new`, `mark`, `list`는 막힌다.
+- A139. (D78, D80, D81, D88) node 테스트 `test/spec-docs.spec.ts`: `docs/specs/`에서 색인 표시 줄이 있는 spec마다 check가 exit 0이다. `docs/specs/2026-11-12-spec-format-units/spec.md`도 대상이다. 이 테스트는 `npm run check`에 들어간다.
+- A140. (D83, D88) 수동(실제 `claude`, scratch 저장소): 결정 다섯 개 이상인 spec으로 design-first를 끝까지 돌려, spec gate 전에 check가 돌고 implementer가 `bake spec show` 출력을 읽으며 spec 파일 전체를 Read하지 않는지 transcript로 본다. 결과와 Claude Code 버전을 `docs/acceptance.md`에 남긴다.
+- A141. (D86) node 테스트 `test/speclayout.spec.ts`, `test/stagefile-layout.spec.ts`: 평평한 spec·task 틀의 `templateRegex`가 맞는 경로에 맞고, 자리표시 자리에 `/`가 든 경로, 앞뒤에 마디가 더 붙은 경로, 글자 부분의 `.`을 바꾼 경로에는 맞지 않는다. `layout` adapter로 돈 `stage.detect`가 그 경로의 쓰기에 `artifact` 줄(spec은 파일, task는 폴더)을 남기고, slice 이후 메인 세션의 spec 쓰기를 승인된 spec 수정으로 판정한다.
+- A142. (D86, D89) node 테스트 `test/adapter-layout.spec.ts`: `layout`과 `specs_dir`, `artifacts.spec`, `artifacts.tasks`를 하나씩 함께 가진 adapter마다 §8 "`layout`과 `specs_dir`·`artifacts.*`를 함께 적음" 행을 본다: 검증 오류 없음, `loadAdapters`가 읽음, `skill`·`verify`·`stage_map` 사용, 옛 값에만 맞는 경로에 `artifact` 줄 없음, 경고와 exit 0, hook 출력 없음. approve는 D89대로 옛 필드를 지우고 출력한다.
+- A143. (D86, D87) `test/ship-adapter.spec.ts`, `test/stagefile-task.spec.ts`, `test/taskrecord.spec.ts`, `test/task-command.spec.ts`를 바꾸지 않고 통과한다(`git diff`에 없음). node 테스트 `test/speclayout.spec.ts`: `specs_dir`만 있으면 `effectiveLayout`이 `<specs_dir>/{id}/spec.md`, `artifacts`만 있으면 산출물 판정이 그 정규식 그대로, 아무것도 없으면 `$BAKE_HOME/<project>/specs/` 폴더 배치다.
+- A144. (D89, D14) node 테스트 `test/adapter-layout.spec.ts`, 임시 git 저장소 셋: (1) 날짜 이름 파일과 같은 이름 폴더의 `vs-<숫자>-<이름>.md` task가 있는 평평한 저장소에서 초안이 `<폴더>/{id}.md`와 `<task 폴더>/{id}/vs-{n}-{slug}.md`. (2) 날짜 이름 폴더마다 `spec.md`와 `tasks/`가 있으면 `<폴더>/{id}/spec.md`만(tasks, research는 기본값). (3) 날짜 이름 파일이 없으면 §8 "`bake adapter infer`가 배치를 알아보지 못함" 행대로 `layout` 없이 이유를 출력. 어느 경우에도 core 코드에 fixture 폴더 이름이 없다(`bake check-core`).
+- A145. (D86) node 테스트 `test/speclayout.spec.ts`: 평평한 `layout.spec`의 임시 저장소에서 `bake spec new my-change`가 §8 "평평한 `layout.spec`에서 `bake spec new`" 행대로 폴더만 만들고 JSON의 `spec`이 틀을 채운 경로다. 같은 날 다시 부르면 id에 `-2`가 붙고, 그 id로 `bake spec mark`와 `list`가 동작한다.
+- A146. (D85) node 테스트 `test/evidence-handoff.spec.ts`: (1) 조건별 근거 줄이 있는 reviewer 보고서를 기록하면 그 커밋의 리뷰 기록에 조건 ID별 근거가 남는다. (2) `bake spec evidence <spec>`이 그 기록으로 모든 `evidence` 줄을 채우고 다른 바이트는 바꾸지 않는다. (3) 임시 저장소에서 기록 있는 커밋 위에 `evidence` 줄만 바꾼 커밋은 handoff 확인을 통과한다. (4) 같은 커밋에 `evidence` 밖 한 글자, 다른 파일 하나, 배치 밖 파일의 변경이 섞이면 각각 지금처럼 "기록 없음"으로 막힌다. (5) 부모에 기록이 없으면 막힌다.
 
 ## 11. Done when (첫 이정표, 달성)
 

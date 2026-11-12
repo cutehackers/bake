@@ -1,0 +1,243 @@
+// Finds spec, task and research files on disk from the effective layout (spec 2026-11-12 D9).
+// The one place besides lib/speclayout.ts that computes placement; `bake spec` and `bake task files` use it.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { effectiveLayout, matchLayout, templateRegex } from '../speclayout.ts'
+import type { ResolvedLayout } from '../speclayout.ts'
+import { isSpecId } from '../spec.ts'
+import { parseSpec, parseTask } from '../specblocks.ts'
+import type { ParsedSpec, TaskFile as ParsedTask } from '../specblocks.ts'
+import { validateAdapter } from '../adapter.ts'
+import type { Adapter } from '../types.ts'
+import { listFiles, readJson } from './fsx.ts'
+import { adaptersDir } from './project.ts'
+
+// The parts of a resolved project placement needs.
+export interface SpecProject {
+  adapter: Adapter
+  repoRoot: string | null
+  cwd: string
+  dirs: { specs: string }
+}
+
+export interface TaskFile {
+  n: number
+  slug: string
+  path: string
+}
+
+export interface SpecEntry {
+  id: string
+  // Absolute path of the spec file; with the folder layout it may not exist yet.
+  spec: string
+  tasks: TaskFile[]
+  research: string[]
+}
+
+export interface SpecPaths {
+  spec: string
+  tasksDir?: string
+  researchDir?: string
+}
+
+const HAS_PLACEHOLDER = /\{[A-Za-z]+\}/
+
+export function layoutOf(p: SpecProject): ResolvedLayout {
+  return effectiveLayout(p.adapter, p.dirs.specs)
+}
+
+// Relative templates are repo-root based (the calling worktree); $BAKE_HOME templates are absolute.
+function absolute(p: SpecProject, template: string): string {
+  return path.resolve(p.repoRoot ?? p.cwd, template)
+}
+
+function fillId(template: string, id: string): string {
+  return template.split('{id}').join(id)
+}
+
+// Existing paths matching an absolute template, sorted. The last segment must be a directory when `dir`.
+function glob(template: string, dir: boolean): string[] {
+  const segs = template.split(path.sep)
+  const first = segs.findIndex((s) => HAS_PLACEHOLDER.test(s))
+  const kindOk = (st: fs.Stats | fs.Dirent) => (dir ? st.isDirectory() : st.isFile())
+  if (first < 0) {
+    try {
+      return kindOk(fs.statSync(template)) ? [template] : []
+    } catch {
+      return []
+    }
+  }
+  const walk = (at: string, rest: string[]): string[] => {
+    if (!rest.length) {
+      try {
+        return kindOk(fs.statSync(at)) ? [at] : []
+      } catch {
+        return []
+      }
+    }
+    const [seg, ...tail] = rest
+    if (!HAS_PLACEHOLDER.test(seg)) return walk(path.join(at, seg), tail)
+    const re = new RegExp(templateRegex(seg))
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(at, { withFileTypes: true })
+    } catch {
+      return []
+    }
+    return entries
+      .filter((e) => re.test(e.name) && (tail.length ? e.isDirectory() : kindOk(e)))
+      .map((e) => e.name)
+      .sort()
+      .flatMap((name) => walk(path.join(at, name), tail))
+  }
+  return walk(segs.slice(0, first).join(path.sep) || path.sep, segs.slice(first))
+}
+
+// Where a spec's files go, whether or not they exist (for `bake spec new` and `bake task files`).
+export function specPaths(p: SpecProject, id: string): SpecPaths {
+  const l = layoutOf(p)
+  const out: SpecPaths = { spec: absolute(p, fillId(l.spec, id)) }
+  if (l.tasks) out.tasksDir = path.dirname(absolute(p, fillId(l.tasks, id)))
+  if (l.research) out.researchDir = path.dirname(absolute(p, fillId(l.research, id)))
+  return out
+}
+
+function taskFiles(p: SpecProject, template: string, id: string): TaskFile[] {
+  const t = absolute(p, fillId(template, id))
+  const out: TaskFile[] = []
+  for (const file of glob(t, false)) {
+    const v = matchLayout(t, file)
+    if (v) out.push({ n: Number(v.n), slug: v.slug ?? '', path: file })
+  }
+  return out.sort((a, b) => a.n - b.n || a.path.localeCompare(b.path))
+}
+
+function researchFiles(p: SpecProject, template: string, id: string): string[] {
+  const t = absolute(p, fillId(template, id))
+  return glob(t, false).filter((f) => matchLayout(t, f))
+}
+
+// Specs the layout finds, or the one with `id`. A spec is found by the path up to its {id} segment: a folder
+// with the folder layout, the file itself with a flat one. Without adapter `layout` only spec ids count.
+export function specFiles(p: SpecProject, id?: string): SpecEntry[] {
+  if (id !== undefined && (!id || id.includes('/') || id === '..')) return []
+  const l = layoutOf(p)
+  const spec = absolute(p, l.spec)
+  const segs = spec.split(path.sep)
+  const at = segs.findIndex((s) => s.includes('{id}'))
+  const prefix = segs.slice(0, at + 1).join(path.sep)
+  const isLast = at === segs.length - 1
+  const ids: string[] = []
+  for (const found of glob(id === undefined ? prefix : fillId(prefix, id), !isLast)) {
+    const v = matchLayout(prefix, found)
+    if (!v?.id || (id !== undefined && v.id !== id)) continue
+    if (l.source !== 'layout' && !isSpecId(v.id)) continue
+    if (!ids.includes(v.id)) ids.push(v.id)
+  }
+  return ids.sort().map((sid) => ({
+    id: sid,
+    spec: absolute(p, fillId(l.spec, sid)),
+    tasks: l.tasks ? taskFiles(p, l.tasks, sid) : [],
+    research: l.research ? researchFiles(p, l.research, sid) : [],
+  }))
+}
+
+// The {id} segment of the spec template: its index in the absolute template's segments.
+function idSegment(p: SpecProject): { segs: string[]; at: number } {
+  const segs = absolute(p, layoutOf(p).spec).split(path.sep)
+  return { segs, at: segs.findIndex((s) => s.includes('{id}')) }
+}
+
+// The absolute spec template the layout searches (F1 prints it).
+export function specTemplate(p: SpecProject): string {
+  return absolute(p, layoutOf(p).spec)
+}
+
+// The folder that holds every spec: the path before the spec template's {id} segment (`bake paths` `specs`).
+export function specRoot(p: SpecProject): string {
+  const { segs, at } = idSegment(p)
+  return segs.slice(0, at).join(path.sep) || path.sep
+}
+
+// The path that makes an id taken: the spec folder with a folder layout, the spec file with a flat one.
+export function specIdPath(p: SpecProject, id: string): string {
+  const { segs, at } = idSegment(p)
+  return fillId(segs.slice(0, at + 1).join(path.sep), id)
+}
+
+// The task file name template (the last segment of the effective `layout.tasks`), or undefined.
+export function taskFileTemplate(p: SpecProject): string | undefined {
+  return layoutOf(p).tasks?.split('/').pop()
+}
+
+export interface RejectedAdapter {
+  file: string
+  errors: string[]
+}
+
+// Adapter files loadAdapters skips: unreadable JSON or validation errors (F1, F7).
+export function rejectedAdapters(dir = adaptersDir()): RejectedAdapter[] {
+  const out: RejectedAdapter[] = []
+  for (const file of listFiles(dir)) {
+    const a = readJson<unknown>(file)
+    if (a === null) {
+      out.push({ file, errors: ['not valid JSON'] })
+      continue
+    }
+    const errs = validateAdapter(a)
+    if (errs.length) out.push({ file, errors: errs.map((e) => `${e.path}: ${e.message}`) })
+  }
+  return out
+}
+
+export interface LoadedSpecs {
+  // Base for shown paths and task `checks` paths: the repo root, else the working directory.
+  base: string
+  entries: SpecEntry[]
+  // Every spec the layout finds with its spec file, then the `layout.named` documents under their alias.
+  specs: ParsedSpec[]
+  // Task files per spec id; null when the layout has no task template.
+  tasks: Record<string, ParsedTask[]> | null
+}
+
+function readText(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+// Reads and parses every spec the layout finds. Paths in the parsed specs are relative to `base` when inside it.
+export function readSpecs(p: SpecProject): LoadedSpecs {
+  const l = layoutOf(p)
+  const base = p.repoRoot ?? p.cwd
+  const shown = (abs: string) => {
+    const r = path.relative(base, abs)
+    return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : abs
+  }
+  const entries = specFiles(p)
+  const specs: ParsedSpec[] = []
+  const tasks: Record<string, ParsedTask[]> | null = l.tasks ? {} : null
+  for (const e of entries) {
+    const text = readText(e.spec)
+    if (text === null) continue
+    const research = e.research.flatMap((f) => {
+      const t = readText(f)
+      return t === null ? [] : [{ path: shown(f), text: t }]
+    })
+    specs.push(parseSpec(e.id, { path: shown(e.spec), text }, research))
+    if (tasks) tasks[e.id] = e.tasks.flatMap((t) => {
+      const tt = readText(t.path)
+      return tt === null ? [] : [parseTask(shown(t.path), tt)]
+    })
+  }
+  for (const [alias, rel] of Object.entries(l.named ?? {})) {
+    if (specs.some((s) => s.id === alias)) continue
+    const file = absolute(p, rel)
+    const text = readText(file)
+    if (text !== null) specs.push(parseSpec(alias, { path: shown(file), text }))
+  }
+  return { base, entries, specs, tasks }
+}
