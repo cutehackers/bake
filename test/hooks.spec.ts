@@ -457,3 +457,29 @@ test('candidate.record: failures exit 0 with no output and leave an unreadable l
   }
   assert.equal(fs.readFileSync(f, 'utf8'), '{"key":"x"}\n')
 })
+
+// Review 2026-11-12 (blocking): the guard takes the folders it lets an unattended run edit from the adapter layout
+// (layoutRoots), not from specs_dir; and the worktree's .claude/ stays closed even when a layout folder is inside it.
+function layoutAdapter(s: ReturnType<typeof sandbox>, layout: Record<string, unknown>) {
+  fs.writeFileSync(path.join(s.home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [{ id: 'intake', label: 'Intake' }], routes: [] }, layout }))
+}
+
+test('guard: an unattended run may edit the repository folders the layout names, and nothing beside them', () => {
+  const s = sandbox('https://github.com/me/tool.git')
+  layoutAdapter(s, { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' })
+  const { env } = taskEnv(s, 'tool')
+  const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-wt-'))
+  const write = (f: string) => hook('headless-guard', { session_id: 'S', cwd: wt, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: f, content: 'x' } }, { ...env, BAKE_WORKTREE: wt }).out
+  assert.equal(write(path.join(s.repo, 'docs', 'design', 'specs', '2026-11-12-x.md')), '')
+  assert.equal(write(path.join(s.repo, '.tasks', '2026-11-12-x', 'vs-1-a.md')), '')
+  assert.match(write(path.join(s.repo, 'docs', 'other.md')), /continue/)
+  assert.match(write(path.join(s.home, 'tool', 'specs', '2026-11-12-x', 'spec.md')), /continue/)
+})
+
+test('guard: the worktree .claude/ stays closed even when a layout folder is inside it', () => {
+  const s = sandbox('https://github.com/me/tool.git')
+  layoutAdapter(s, { spec: '.claude/specs/{id}.md' })
+  const { env } = taskEnv(s, 'tool')
+  const r = hook('headless-guard', { session_id: 'S', cwd: s.repo, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(s.repo, '.claude', 'specs', '2026-11-12-x.md'), content: 'x' } }, { ...env, BAKE_WORKTREE: s.repo })
+  assert.match(r.out, /\.claude/)
+})

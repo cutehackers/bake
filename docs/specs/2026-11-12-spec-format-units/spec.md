@@ -28,7 +28,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | F4 | 절 형식 파일을 검사하거나 가리킨다 |  | basis D10 | A12 |  | 57d345f7 | 4-spec-commands.md |
 | F5 | 색인이 오래됐다 |  | basis D5 | A6 |  | afd26521 | 2-specblocks-lib.md |
 | F6 | 평평한 틀에서 `bake spec new`를 부른다 |  | basis D9 | A20 |  | e339dfa4 | 4-spec-commands.md |
-| F7 | adapter `layout` 값이 잘못됐다 |  | basis D9, F1 | A9 |  | 835a43ca | 1-layout-model.md |
+| F7 | adapter `layout` 값이 잘못됐다 |  | basis D9, F1 | A9 |  | 7099aaa4 | 1-layout-model.md |
 | F8 | 무인 실행이 막힌 `bake spec` 하위 명령을 부른다 |  | basis D11 | A13 |  | cbfae492 | 6-agents-skills.md |
 | F9 | 파일이나 블록이 크다 |  | basis D4 | A5 |  | 7c48f192 | 2-specblocks-lib.md |
 | F10 | `layout`과 옛 위치 필드를 함께 적었다 |  | basis D9, D12 | A17 |  | 41bd80e3 | 3-layout-stage-adapter.md |
@@ -64,7 +64,7 @@ SPEC 참조는 `main:` 별칭으로 쓴다(D2).
 | A19 | `bake adapter infer`가 기존 파일에서 `layout` 초안을 만든다 |  | covers D12, F11, I1 |  |  | 6901a767 | 3-layout-stage-adapter.md, 8-evidence-commit.md |
 | A20 | 평평한 틀에서 `bake spec new`가 spec 자리를 만든다 |  | covers D9, F6 |  |  | 5a58fc4b | 4-spec-commands.md |
 | A21 | 근거 줄만 바뀐 커밋은 부모의 리뷰·검증 기록을 쓴다 |  | covers D8, D14 |  |  | 77641a54 | 8-evidence-commit.md, 9-adapter-migrate.md |
-| A22 | 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다 |  | covers D13 |  |  | 7ed57374 | 9-adapter-migrate.md |
+| A22 | 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다 |  | covers D13 |  |  | e051a469 | 9-adapter-migrate.md |
 | O1 | spec과 task 위치를 adapter에 어떻게 적게 할까? |  | decides D9, D12 |  |  | 0cfe0422 |  |
 | O2 | `docs/SPEC.md`와 기존 spec을 새 형식으로 옮길까? |  | decides D10 |  |  | 339fc6a2 |  |
 | O3 | 검사 오류가 무엇을 막을까? |  | decides D11 |  |  | 3673dfd0 |  |
@@ -404,7 +404,8 @@ id `YYYY-MM-DD-<slug>`로 `layout.spec`을 채워 그 파일의 폴더와, 틀�
 ### F7. adapter `layout` 값이 잘못됐다
 - basis: D9, F1
 
-필수 자리표시 누락, 마지막 마디 밖의 `{n}`·`{slug}`·`{topic}`, 절대 경로, `..`은 필드 경로와 이유가 붙은 검증 오류다. 검증에 실패한
+필수 자리표시 누락, 마지막 마디 밖의 `{n}`·`{slug}`·`{topic}`, 절대 경로, `..`, 자리표시로 시작하는 틀(무인 실행이 고칠 폴더가
+저장소 전체가 된다, 리뷰 2026-11-12)은 필드 경로와 이유가 붙은 검증 오류다. 검증에 실패한
 adapter는 지금처럼 읽지 않으므로(`lib/node/project.ts:26`) hook과 명령은 adapter 없이 돈다. `bake adapter validate`와 `bake doctor`가
 오류를 보이고, F1의 출력에도 그 파일 이름이 붙는다.
 
@@ -677,14 +678,16 @@ node 테스트: (1) 조건별 근거 줄이 있는 reviewer 보고서를 기록�
 
 ### A22. 새 버전은 adapter의 `specs_dir`을 `layout`으로 옮긴다
 - covers: D13
-- check: test/adapter-migrate.spec.ts
+- check: test/adapter-migrate.spec.ts, test/cli.spec.ts, test/hooks.spec.ts, mod/tests/task.test.ts
 - evidence:
 
 node 테스트: (1) `specs_dir`만 있는 adapter는 `layout.spec: <dir>/{id}/spec.md`가 되고 `specs_dir`이 없어지며 다른 필드는 그대로다. (2) `layout`이
 있거나, `artifacts`가 있거나, 절대 경로·`..` 경로인 adapter, 읽지 못하는 파일은 바이트 하나 바뀌지 않는다. (3) 두 번 돌려도 더 바뀌지 않는다.
 (4) `setup.refresh`를 `bake setup` 전에 돌려도 옮기고, 아무것도 출력하지 않는다. (5) 옮기기 전과 후의 `specLocation`,
 `layoutRoots`, `artifactPatterns`가 같다. (6) 프로젝트 스킬 adapter와 `\` 경로는 옮기지 않고, `BAKE_DEV=1`이면 `setup.refresh`가 옮기지
-않는다. (7) 옮기지 않는 adapter는 디스크에서 바이트 하나 바뀌지 않는다.
+않는다. (7) 옮기지 않는 adapter는 디스크에서 바이트 하나 바뀌지 않는다. (8) 위치를 읽는 호출부마다: `sandboxSettings`의 Edit
+허용(`test/cli.spec.ts`), `headless.guard`의 spec 폴더 예외와 그보다 먼저인 `.claude` 차단(`test/hooks.spec.ts`), pane의 Spec·Tasks 경로와 floor의 spec
+제목(`mod/tests/task.test.ts`)이 `layout`을 따른다.
 
 ## 9. Open decisions
 

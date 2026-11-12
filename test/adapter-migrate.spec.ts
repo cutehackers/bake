@@ -96,7 +96,7 @@ test('D13 a moved adapter locates specs, tasks, research, edit roots and artifac
 test('specLocation and layoutRoots follow a flat layout and the home default', () => {
   const flat = { ...base, skill: 'ship', layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' } } as Adapter
   assert.deepEqual(specLocation(flat, '2026-11-12-x', where), { spec: '/repo/docs/design/specs/2026-11-12-x.md', tasks: '/repo/.tasks/2026-11-12-x', research: null })
-  assert.deepEqual(layoutRoots(flat, where), ['/repo/docs/design/specs', '/repo/.tasks'])
+  assert.deepEqual(layoutRoots(flat, where).sort(), ['/repo/.tasks', '/repo/docs/design/specs'])
   assert.deepEqual(specLocation(base, '2026-11-12-x', where)!.spec, '/home/p/specs/2026-11-12-x/spec.md')
   assert.deepEqual(layoutRoots(base, where), ['/home/p/specs'])
   // A repository template with no known repository: unknown, never a guess.
