@@ -828,14 +828,21 @@ export function handoff(a: Args): number {
   if (!sha) return block('failed', 'no HEAD commit', 'Commit first.')
   // (5) D25: weak verification means commit only. The record is written outside the sandbox (verify.record).
   const verified = (r: VerifyRecord | null) => Boolean(p.adapter.verify?.approved && r && p.adapter.verify.command && r.command === p.adapter.verify.command && !r.dirty && r.code === 0 && r.tests >= 1)
-  // spec 2026-11-12 D8: a commit that only fills evidence lines in spec files uses its parent's records when the
-  // parent has a passing verify and a Ready review. Otherwise HEAD's own records, with the same messages.
-  let recordSha = sha
-  if (!verified(readJson<VerifyRecord>(verifyFile(p, sha))) || !readReview(p.dirs, sha)?.ready) {
+  // spec 2026-11-12 D8: a commit that only fills evidence lines in spec files may use its parent's records when the
+  // parent has a passing verify and a Ready review. Each record kind falls back only when HEAD has none of its own:
+  // a record on HEAD (a failing verify, a Changes-required review, or a passing one) always stands.
+  let verifySha = sha
+  let reviewSha = sha
+  const headVerify = readJson<VerifyRecord>(verifyFile(p, sha))
+  const headReview = readReview(p.dirs, sha)
+  if (!headVerify || !headReview) {
     const parent = evidenceParent(G, sha, specFileTest(p))
-    if (parent && verified(readJson<VerifyRecord>(verifyFile(p, parent))) && readReview(p.dirs, parent)?.ready) recordSha = parent
+    if (parent && verified(readJson<VerifyRecord>(verifyFile(p, parent))) && readReview(p.dirs, parent)?.ready) {
+      if (!headVerify) verifySha = parent
+      if (!headReview) reviewSha = parent
+    }
   }
-  const v = readJson<VerifyRecord>(verifyFile(p, recordSha))
+  const v = readJson<VerifyRecord>(verifyFile(p, verifySha))
   // §8: three Changes-required rounds put a person in charge of this branch.
   if (listItems(p.key).some((i) => i.id === `rework-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}` && !answeredIds(p.key).has(i.id))) {
     return block('failed', `${branch} is waiting for a person after three review rounds`, 'Resolve the rework item before the handoff (§8).')
@@ -846,7 +853,7 @@ export function handoff(a: Args): number {
     return block('verify-weak', `not pushing ${branch}: ${why}`, `The commit stays on ${branch}. Review it, then push by hand or approve the verify command (D25).`)
   }
   // (3) a bake-reviewer Ready record for HEAD.
-  const review = readReview(p.dirs, recordSha)
+  const review = readReview(p.dirs, reviewSha)
   if (!review?.ready) return block('failed', `no bake-reviewer Ready record for ${sha.slice(0, 8)}`, 'Dispatch bake-reviewer on the committed HEAD first (D19 (3)).')
   // (2) push gate over every commit since the base. In a task the base commit was recorded outside the
   // sandbox, so a moved remote-tracking ref cannot shrink the range.
