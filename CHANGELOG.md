@@ -2,6 +2,13 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.5 (2026-11-13)
+
+- 수정: 프로젝트 스킬에서 spec을 쓰기 전에 노트 파일 하나만 써도 pane이 직행·구현으로 보이던 문제. adapter 규칙에 `field: file_path` 조건을 넣어 노트·조사·spec 폴더를 뺄 수 있다(D94).
+- 추가: adapter `graph.cycles`. 여기 적은 되돌아감(예: wave마다 accept → implement)은 rework로 세지 않는다(D95).
+- 추가: 규칙의 `force_route`에 경로 목록을 줄 수 있다. 그 경로일 때만 덮어써서, 직행에서 설계 먼저로 올라간 실행은 경로가 바뀌고 조사 먼저는 그대로다(D97).
+- 수정: Claude Desktop에서 fork한 세션의 pane이 비어 있던 문제. fork한 세션은 첫 도구 호출에서 원래 세션의 작업을 이어받는다(D96).
+
 ## 0.7.4 (2026-11-12)
 
 - 수정: GitHub remote(origin)가 없는 저장소에서 `bake adapter approve`한 adapter가 골라지지 않아 `bake verify`가 "no verify.command"로 실패하던 문제. 이제 adapter `match.path`(저장소 폴더의 절대 경로)로 고른다. `bake adapter infer`가 이 값을 쓰고, 예전에 `match` 없이 써진 adapter는 `bake adapter approve`를 다시 하면 채워진다.
