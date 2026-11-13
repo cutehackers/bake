@@ -12,5 +12,5 @@ await runHook((input) => {
   const resumed = process.env.BAKE_HEADLESS === '1' && ev.text.startsWith('Answer to your question')
   if (!ev.text.trimStart().startsWith('/') && !resumed) return
   const p = resolveProject(input.cwd ?? process.cwd())
-  applyEvent(p, input.session_id, ev)
+  applyEvent(p, input.session_id, ev, Date.now(), undefined, input.transcript_path)
 })

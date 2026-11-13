@@ -121,7 +121,10 @@
       "passes": [
         "triage"
       ],
-      "actor": "specifier"
+      "actor": "specifier",
+      "force_route": [
+        "direct"
+      ]
     },
     {
       "on": "pre",
@@ -162,7 +165,9 @@
       "route": "direct",
       "passes": [
         "triage"
-      ]
+      ],
+      "field": "file_path",
+      "match": "^(?!(?:.*/)?(?:\\.tasks|docs/design/specs|docs/research)/)"
     },
     {
       "on": "pre",
@@ -287,6 +292,12 @@
       {
         "id": "handoff",
         "label": "Handoff"
+      }
+    ],
+    "cycles": [
+      {
+        "from": "accept",
+        "to": "implement"
       }
     ]
   },

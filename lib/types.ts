@@ -36,8 +36,8 @@ export interface StageRule {
   when?: (StageId | 'none')[]
   stage?: StageId
   route?: string
-  // Set the route even when one is already set.
-  force_route?: boolean
+  // Set the route even when one is already set. A list replaces only those routes (D97).
+  force_route?: boolean | string[]
   // "start": a gate question is open on the stage; "end": the answer came back.
   wait?: 'start' | 'end'
   // Entry into the workflow: clears done, route and waiting.
@@ -78,6 +78,8 @@ export interface Graph {
   branch_after?: StageId
   // Absent: every move back is a rework. Present: a move back not listed is drawn with "?".
   rework?: GraphRework[]
+  // D95: moves back that are the normal flow (a wave's accept -> implement). Not a rework, not counted.
+  cycles?: { from: StageId; to: StageId }[]
 }
 
 export interface Adapter {

@@ -312,6 +312,22 @@ test('A99 a resumed project-skill run that waits for its task finds it on the ne
   expect(await paneText($)).toMatch(/Task: Fix login/)
 })
 
+test('D96 a forked session with no state file takes the task its first hook event wrote and starts from its last stage', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/team-app.json', JSON.stringify(SHIP))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const p = record('team-app', 'T9')
+  w.append(p, { type: 'created', mode: 'interactive', title: 'Fix login', project: 'team-app', auto: true })
+  w.append(p, { type: 'bound', session_id: 'PARENT' })
+  w.append(p, stageLine('PARENT', 'slice', { route: 'design-first', done: ['intake', 'triage', 'spec', 'spec-review'] }))
+  w.append(p, { type: 'bound', session_id: A })
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T9', forked_from: 'PARENT' }))
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  const t = await paneText($)
+  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/Now · slice/)
+})
+
 test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the repo name finds the same tasks/', async ($: any, on: any) => {
   const w = world(on)
   w.write('/h/adapters/team-app.json', JSON.stringify({ ...SHIP, skill: undefined, stage_map: [], graph: { nodes: [], routes: [] } }))

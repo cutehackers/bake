@@ -177,8 +177,9 @@ function point(id: string | null): void {
 async function loadPointer($: any): Promise<void> {
   const st = await readJson($, home + '/' + state.project + '/state/' + sessionId + '.json')
   point(typeof st?.task_id === 'string' && st.task_id ? st.task_id : null)
-  // A resumed project skill run that has no task yet keeps waiting for it (D57).
-  awaitTask = !taskId && typeof st?.pending_task === 'string' && st.pending_task !== ''
+  // A resumed project skill run that has no task yet keeps waiting for it (D57). A session with no state file
+  // may be a fork: its first hook event writes the parent's task (D96).
+  awaitTask = !taskId && (!st || (typeof st.pending_task === 'string' && st.pending_task !== ''))
 }
 
 // D57: while waiting, the own state file names the task the hook made. The hook and this pane see the same event
@@ -192,8 +193,9 @@ async function awaitAutoTask($: any): Promise<void> {
   if (!st) return
   ownStateMtime = m
   if (typeof st.task_id === 'string' && st.task_id) {
-    // A task just made keeps this session's stage (no seed).
+    // A task just made keeps this session's stage (no seed). A fork starts from the record's last stage (D96).
     point(st.task_id)
+    seed = typeof st.forked_from === 'string'
     awaitTask = false
   }
 }

@@ -176,3 +176,85 @@ test('artifacts: an invalid regex keeps the adapter and matches nothing', () => 
   assert.equal(artifactMatches(bad.artifacts.tasks, 'docs/specs/x/tasks/1.md'), true)
   assert.equal(artifactMatches(undefined, 'docs/specs/x/spec.md'), false)
 })
+
+// 2026-11-13 sgp /ship design-first run: a note written under .tasks/ before the spec made the route direct,
+// the specifier did not change it, and each wave's accept -> implement counted as rework (D94, D95).
+test('D94: a design-first run that writes notes before the spec keeps its route and counts no wave as rework', () => {
+  const states = replay([
+    { kind: 'prompt', text: '/ship FG 기록 비교 화면' },
+    pre('AskUserQuestion', { questions: [{ question: '케이스: 설계 먼저로 갈까요?' }] }),
+    post('AskUserQuestion', {}),
+    pre('Write', { file_path: '/repo/.tasks/fg-compare/figma-notes.md' }),
+    pre('Write', { file_path: '/repo/docs/research/fg.md' }),
+    pre('Write', { file_path: '/repo/docs/design/specs/fg/spec.md' }),
+    pre('Agent', { subagent_type: 'specifier' }),
+    pre('AskUserQuestion', { questions: [{ question: 'Spec 승인?' }] }),
+    post('AskUserQuestion', {}),
+    pre('Agent', { subagent_type: 'tasker' }),
+    pre('Agent', { subagent_type: 'implementer' }),
+    pre('Bash', { command: 'git diff --stat' }),
+    pre('Agent', { subagent_type: 'implementer' }),
+    pre('Bash', { command: 'git diff --stat' }),
+  ])
+  assert.equal(states[5].stage, 'triage', 'notes, research and spec files are not implementation')
+  assert.equal(states[5].route, null)
+  const last = states.at(-1)!
+  assert.equal(last.route, 'design-first')
+  assert.equal(last.stage, 'accept')
+  assert.deepEqual(last.rounds ?? {}, {}, 'a wave is a cycle, not a rework')
+  assert.equal(states[12].rework, null)
+  assert.equal(states[12].uncertain, false)
+  assert.ok(!last.done.slice(0, last.done.indexOf('spec')).includes('implement'))
+})
+
+test('D94: a code edit after triage still means the direct route', () => {
+  const states = replay([{ kind: 'prompt', text: '/ship 오타' }, pre('Edit', { file_path: '/repo/packages/a/lib/a.dart' })])
+  assert.equal(states[1].stage, 'implement')
+  assert.equal(states[1].route, 'direct')
+})
+
+test('D95: graph.cycles is validated and a listed move back is no rework; others still are', () => {
+  assert.equal(validateAdapter({ ...ship, graph: { ...ship.graph, cycles: [{ from: 'accept', to: 'nope' }] } } as unknown as Adapter).length, 1)
+  assert.equal(validateAdapter({ ...ship, graph: { ...ship.graph, cycles: {} } } as unknown as Adapter).length, 1)
+  const states = replay([
+    { kind: 'prompt', text: '/ship x' },
+    pre('Agent', { subagent_type: 'implementer' }),
+    pre('Bash', { command: 'tools/verify.sh' }),
+    pre('Agent', { subagent_type: 'implementer' }),
+  ])
+  assert.deepEqual(states.at(-1)!.rounds, { 'verify>implement': 1 })
+})
+
+// D97: /ship promotes 직행 to 설계 먼저 on a design gap (SKILL §7). The specifier then replaces direct only;
+// a 조사 먼저 run that goes on to the specifier keeps research-first.
+test('D97: a direct run promoted to design-first takes the new route at the specifier', () => {
+  const states = replay([
+    { kind: 'prompt', text: '/ship 버튼 색' },
+    pre('Edit', { file_path: '/repo/packages/a/lib/a.dart' }),
+    pre('Agent', { subagent_type: 'specifier' }),
+  ])
+  assert.equal(states[1].route, 'direct')
+  assert.equal(states[2].route, 'design-first')
+  assert.equal(states[2].rework?.kind, 'route')
+  assert.deepEqual(states[2].rounds ?? {}, { 'implement>spec': 1 })
+})
+
+test('D97: research-first keeps its route through the specifier and the implementers', () => {
+  const states = replay([
+    { kind: 'prompt', text: '/ship 지도 SDK' },
+    pre('Agent', { subagent_type: 'Explore' }),
+    pre('Write', { file_path: '/repo/docs/research/RESEARCH-map.md' }),
+    pre('Agent', { subagent_type: 'specifier' }),
+    pre('Agent', { subagent_type: 'tasker' }),
+    pre('Agent', { subagent_type: 'implementer' }),
+    pre('Bash', { command: 'git diff -- packages/map' }),
+    pre('Agent', { subagent_type: 'implementer' }),
+  ])
+  assert.ok(states.slice(1).every((s) => s.route === 'research-first'))
+  assert.deepEqual(states.at(-1)!.rounds ?? {}, {})
+})
+
+test('D97: force_route as a list is validated', () => {
+  const bad = { ...ship, stage_map: [{ on: 'pre', tool: 'Agent', route: 'x', force_route: [1] }] }
+  assert.equal(validateAdapter(bad as unknown as Adapter).length, 1)
+})

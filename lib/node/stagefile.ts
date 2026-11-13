@@ -12,6 +12,7 @@ import type { TaskView } from '../taskrecord.ts'
 import { gateRecords } from '../gates.ts'
 import { maskSecrets } from '../mask.ts'
 import { artifactMatches } from '../adapter.ts'
+import { forkParent } from '../fork.ts'
 import { artifactPatterns } from '../speclayout.ts'
 import { afterSlice, emptyFlow, stepFlow } from '../mixedflow.ts'
 import type { Flow, FlowWarning } from '../mixedflow.ts'
@@ -29,6 +30,27 @@ export interface StateFile extends StageState {
   pending_task?: string | null
   // D69: mixed-flow counts of this run (project skill sessions only).
   flow?: Flow
+  // D96: the session this one was forked from, when its first event took over that session's task.
+  forked_from?: string
+}
+
+// D96: the parent's task, for a session with no state file yet whose transcript starts with another session.
+function forkedTask(p: Project, sessionId: string, transcriptPath: string | undefined): { parent: string; task: string } | null {
+  if (!transcriptPath || fs.existsSync(stateFile(p, sessionId))) return null
+  let head = ''
+  try {
+    const fd = fs.openSync(transcriptPath, 'r')
+    const buf = Buffer.alloc(65536)
+    const n = fs.readSync(fd, buf, 0, buf.length, 0)
+    fs.closeSync(fd)
+    head = buf.subarray(0, n).toString('utf8')
+  } catch {
+    return null
+  }
+  const parent = forkParent(head, sessionId)
+  if (!parent) return null
+  const task = readJson<StateFile>(stateFile(p, parent))?.task_id
+  return typeof task === 'string' && task ? { parent, task } : null
 }
 
 const EDIT_TOOL = /^(?:Edit|Write|MultiEdit|NotebookEdit)$/
@@ -147,10 +169,12 @@ function makeAutoTask(p: Project, sessionId: string, enteredAt: number | null, t
 // a bind appends `bound` and one `stage` line, any other stage change appends a `stage` line only when this
 // session holds the task (or the task has no `bound` line: an unattended run). A record that cannot be read
 // gets no lines; the state file is still written. An unattended session (BAKE_TASK_ID) keeps its task.
-export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = Date.now(), toolUseId?: string): StateFile {
+export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = Date.now(), toolUseId?: string, transcriptPath?: string): StateFile {
+  const fork = process.env.BAKE_TASK_ID || isSubagentCall(ev) ? null : forkedTask(p, sessionId, transcriptPath)
   const cur = readState(p, sessionId)
   const envTask = process.env.BAKE_TASK_ID || null
-  const binding = envTask ? undefined : taskBinding(ev)
+  const own = envTask ? undefined : taskBinding(ev)
+  const binding = own === undefined && fork ? fork.task : own
   let bindTo: { id: string; view: TaskView } | null = null
   let base: StateFile = cur
   if (typeof binding === 'string') {
@@ -270,7 +294,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
     link()
     return cur
   }
-  const next: StateFile = { ...cur, ...r.state, task_id: taskId, skill: p.adapter.skill ?? 'bake', pending_task: pending, ...(flowOn ? { flow } : {}) }
+  const next: StateFile = { ...cur, ...r.state, task_id: taskId, skill: p.adapter.skill ?? 'bake', pending_task: pending, ...(flowOn ? { flow } : {}), ...(fork && bindTo ? { forked_from: fork.parent } : {}) }
   if (bindTo || made) {
     const id = (bindTo?.id ?? made)!
     appendEvent(p.key, id, { type: 'bound', at: now, session_id: sessionId })

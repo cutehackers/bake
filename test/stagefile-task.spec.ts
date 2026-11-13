@@ -438,3 +438,28 @@ test('A-11: an unattended session (BAKE_TASK_ID) writes no artifact line and no 
   assert.equal(s.inbox().length, 0)
   assert.ok(s.lines().some((l) => l.type === 'stage' && l.stage === 'implement'))
 })
+
+// D96: a forked session (Claude Desktop "fork") gets a new id, but its transcript starts with the parent's
+// lines. Its first event binds it to the parent's task and starts from the record's last stage.
+test('D96: a forked session takes over the parent session task on its first event', () => {
+  const s = sandbox()
+  const a = session(s, 'SA')
+  a.prompt('/bake add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  a.bash('bake stage triage')
+  const transcript = path.join(s.home, 'SB.jsonl')
+  fs.writeFileSync(transcript, ['{"type":"bridge-session","sessionId":"SA"}', '{"type":"user","sessionId":"SA"}', '{"type":"user","sessionId":"SB"}'].join('\n') + '\n')
+  const e = { BAKE_HOME: s.home }
+  hook('stage-detect', { session_id: 'SB', cwd: s.repo, transcript_path: transcript, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }, e)
+  const st = s.state('SB')
+  assert.equal(st.task_id, TASK)
+  assert.equal(st.forked_from, 'SA')
+  assert.equal(st.stage, 'triage')
+  assert.deepEqual(types(s.lines()).slice(-2), ['bound:SB', 'stage:SB:triage'])
+  // A session whose transcript is its own is not a fork.
+  const own = path.join(s.home, 'SC.jsonl')
+  fs.writeFileSync(own, '{"type":"user","sessionId":"SC"}\n')
+  hook('stage-detect', { session_id: 'SC', cwd: s.repo, transcript_path: own, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: 'x.ts' } }, e)
+  assert.ok(!fs.existsSync(path.join(s.home, KEY, 'state', 'SC.json')) || !s.state('SC').task_id)
+})

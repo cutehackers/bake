@@ -108,6 +108,7 @@ function moveBack(graph: Graph, state: StageState, from: StageId | null, to: Sta
   const a = from ? at(from) : -1
   const b = at(to)
   if (from && a >= 0 && b >= 0 && b < a) {
+    if (graph.cycles?.some((e) => e.from === from && e.to === to)) return { rework: cur, rounds, uncertain: false }
     if (cur?.kind === 'route' && cur.from === from) return { rework: cur, rounds, uncertain: false }
     const key = `${from}>${to}`
     const round = (rounds[key] ?? 0) + 1
@@ -229,7 +230,8 @@ function detectOne(adapter: Adapter, state: StageState, ev: BakeEvent, now: numb
   }
 
   const route = fill(rule.route, m)
-  if (route && route !== next.route && (rule.force_route || next.route === null)) {
+  const force = Array.isArray(rule.force_route) ? next.route !== null && rule.force_route.includes(next.route) : rule.force_route === true
+  if (route && route !== next.route && (force || next.route === null)) {
     // A route changed while a stage runs: the move back that follows is the new route's (D52).
     if (next.route !== null && next.stage) next.rework = { kind: 'route', from: next.stage, round: 0, route: next.route }
     next.route = route

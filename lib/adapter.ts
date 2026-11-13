@@ -116,6 +116,13 @@ export function validateAdapter(value: unknown): ValidationError[] {
       if (typeof n.label !== 'string') errs.push({ path: `graph.nodes[${i}].label`, message: 'label must be a string' })
     })
     if (!Array.isArray(a.graph.routes)) errs.push({ path: 'graph.routes', message: 'graph.routes must be an array' })
+    if (a.graph.cycles !== undefined) {
+      if (!Array.isArray(a.graph.cycles)) errs.push({ path: 'graph.cycles', message: 'graph.cycles must be an array' })
+      else
+        a.graph.cycles.forEach((e, i) => {
+          if (!isStageId(e?.from) || !isStageId(e?.to)) errs.push({ path: `graph.cycles[${i}]`, message: 'from and to must be stage ids' })
+        })
+    }
     if (a.graph.rework !== undefined) {
       if (!Array.isArray(a.graph.rework)) errs.push({ path: 'graph.rework', message: 'graph.rework must be an array' })
       else
@@ -203,6 +210,9 @@ function validateRule(r: StageRule, path: string): ValidationError[] {
   if (r.stage !== undefined && !isStageId(r.stage)) errs.push({ path: `${path}.stage`, message: `unknown stage id "${r.stage}"` })
   if (r.match !== undefined && !isRegex(r.match)) errs.push({ path: `${path}.match`, message: 'invalid regex' })
   if (r.tool !== undefined && !isRegex(r.tool)) errs.push({ path: `${path}.tool`, message: 'invalid regex' })
+  if (r.force_route !== undefined && typeof r.force_route !== 'boolean' && !(Array.isArray(r.force_route) && r.force_route.every((x) => typeof x === 'string'))) {
+    errs.push({ path: `${path}.force_route`, message: 'force_route must be true, false or a list of route ids' })
+  }
   if (r.when !== undefined) {
     for (const w of r.when) if (w !== 'none' && !isStageId(w)) errs.push({ path: `${path}.when`, message: `unknown stage id "${w}"` })
   }
