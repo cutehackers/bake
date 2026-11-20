@@ -83,8 +83,8 @@ function world() {
   const claudeLog = path.join(dir, 'claude.log')
   fs.writeFileSync(fakeClaude, `#!/bin/sh\necho ran >> ${claudeLog}\n`)
   fs.chmodSync(fakeClaude, 0o755)
-  const env = { BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_CLAUDE_BIN: fakeClaude, BAKE_NO_LAUNCHCTL: '1', PATH: `${bin}:${process.env.PATH}` }
-  const bake = (args: string[]) => spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...args], { cwd: repo, encoding: 'utf8', env: { ...process.env, ...env } })
+  const env = { BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_CLAUDE_BIN: fakeClaude, BAKE_NO_LAUNCHCTL: '1', BAKE_LAUNCH_AGENTS_DIR: path.join(dir, 'agents'), PATH: `${bin}:${process.env.PATH}` }
+  const bake = (args: string[]) => spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...args], { cwd: repo, encoding: 'utf8', env: { ...process.env, ...env, BAKE_GH_ACCOUNTS: process.env.BAKE_GH_ACCOUNTS ?? '' } })
   const taskDir = (id: string) => path.join(home, 'tool', 'tasks', id)
   const write = (id: string, evs: TaskEvent[]) => {
     fs.mkdirSync(taskDir(id), { recursive: true })
@@ -101,8 +101,11 @@ function world() {
 
 test('A27 tick: interactive task is manual with no inbox item; archived after merge (pushed branch) or abandon', () => {
   const w = world()
-  w.write('t-live', [created, bound, stage])
-  w.write('t-gone', [created, bound, stage])
+  // Fresh lines: an idle task is asked about (D106), a live one is not.
+  const at = Date.now()
+  const fresh = [{ ...created, at }, { ...bound, at }, { ...stage, at }]
+  w.write('t-live', fresh)
+  w.write('t-gone', fresh)
   let r = w.bake(['tick'])
   assert.equal(r.status, 0, r.stderr)
   assert.equal(w.status('t-live'), 'manual')
@@ -215,4 +218,72 @@ test('D104 (2): a status item whose branch has no PR and is in neither the check
   assert.match(r.stdout, /would close tool\/vw-gone {2}branch-gone/, r.stderr)
   // main is a branch of the checkout: it stays.
   assert.doesNotMatch(r.stdout, /vw-here/)
+})
+
+// D106: ended pr with no PR anywhere is archived; an idle task asks once and is archived on Finished.
+test('D106: ended pr with no PR address and no PR on the branch is archived', () => {
+  const ended: TaskEvent = { type: 'ended', at: 5, reason: 'pr', branch: 'main' }
+  assert.deepEqual(computeStatus(base({ events: [created, ended], pr: 'none' })).action, { kind: 'archive' })
+  // With a PR address it waits for the merge.
+  const withPr: TaskEvent = { type: 'ended', at: 5, reason: 'pr', branch: 'b', pr: 'u' }
+  assert.deepEqual(computeStatus(base({ events: [created, withPr], pr: 'none' })).action, { kind: 'none' })
+})
+
+test('D106: a task idle for three days asks once; Finished archives it, Keep open leaves it', () => {
+  const day = 24 * 60 * 60_000
+  const now = Date.parse('2026-11-20T00:00:00Z')
+  const last: TaskEvent = { ...stage, at: now - 3 * day - 1 }
+  const evs = [{ ...created, at: last.at - 10 }, { ...bound, at: last.at - 5 }, last]
+  const r = computeStatus(base({ now, taskId: 't1', events: evs }))
+  assert.deepEqual(r, { status: 'manual', action: { kind: 'ensure-idle-item', item_id: 't1'.replace(/^/, 'idle-') + '-2026-11-16' } })
+  assert.deepEqual(computeStatus(base({ now, taskId: 't1', events: evs, answers: new Set(['idle-t1-2026-11-16']), answerChoices: { 'idle-t1-2026-11-16': 'Finished' } })).action, { kind: 'archive' })
+  assert.deepEqual(computeStatus(base({ now, taskId: 't1', events: evs, answers: new Set(['idle-t1-2026-11-16']), answerChoices: { 'idle-t1-2026-11-16': 'Keep open' } })).action, { kind: 'none' })
+  // Not idle yet.
+  assert.deepEqual(computeStatus(base({ now: last.at + 2 * day, taskId: 't1', events: evs })).action, { kind: 'none' })
+})
+
+test('D105: floor and bake tasks draw a task row the same way', async () => {
+  const { taskListRow, foldRecord } = await import('../lib/taskrecord.ts')
+  const v = foldRecord('t1', [created, bound, stage])
+  assert.deepEqual(taskListRow('t1', v, null, null), { status: 'manual', title: 't', listed: true })
+  assert.deepEqual(taskListRow('t1', v, { status: 'failed' }, { title: 'req' }), { status: 'failed', title: 'req', listed: true })
+  const u = foldRecord('q1', [])
+  assert.deepEqual(taskListRow('q1', u, null, { title: 'queued' }), { status: 'pending', title: 'queued', listed: true })
+  assert.equal(taskListRow('x', u, null, null).listed, false)
+  const e = foldRecord('t2', [created, { type: 'ended', at: 9, reason: 'pr', branch: 'b', pr: 'u' }])
+  assert.equal(taskListRow('t2', e, null, null).listed, false)
+  assert.equal(taskListRow('t1', v, { status: 'merged' }, null).listed, false)
+})
+
+test('D105, D106, D107: tick of one project archives an agentless project task and asks about an idle one', () => {
+  const w = world()
+  // A second project with no launchd plist, found through project.json.
+  const other = path.join(w.home, 'side')
+  const oldAt = Date.now() - 4 * 24 * 60 * 60_000
+  const mk = (id: string, evs: TaskEvent[]) => {
+    fs.mkdirSync(path.join(other, 'tasks', id), { recursive: true })
+    fs.writeFileSync(path.join(other, 'tasks', id, 'events.jsonl'), evs.map((e) => JSON.stringify(e) + '\n').join(''))
+  }
+  fs.mkdirSync(other, { recursive: true })
+  fs.writeFileSync(path.join(other, 'project.json'), JSON.stringify({ repo: path.dirname(w.home) + '/tool', remote: 'https://github.com/me/side.git' }))
+  mk('s-main', [{ ...created, project: 'side', at: oldAt }, { type: 'ended', at: oldAt + 1, reason: 'pr', branch: 'main' }])
+  mk('s-idle', [{ ...created, project: 'side', title: 'idle one', at: oldAt }, { ...bound, at: oldAt + 1 }])
+  fs.mkdirSync(path.join(other, 'tasks', 'junk'))
+  fs.writeFileSync(path.join(other, 'tasks', '.DS_Store'), '')
+  fs.writeFileSync(w.ghState, 'NONE')
+  const bin = path.join(path.dirname(w.home), 'ghbin')
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "pr view" ] && echo 'no pull requests found for branch' >&2 && exit 1\nexit 1\n`)
+  const r = w.bake(['tick'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(fs.existsSync(path.join(other, 'tasks', 's-main')), false)
+  const idleItem = fs.readdirSync(path.join(other, 'inbox')).find((n) => n.startsWith('idle-s-idle-'))
+  assert.ok(idleItem)
+  const item = JSON.parse(fs.readFileSync(path.join(other, 'inbox', idleItem!), 'utf8'))
+  assert.deepEqual([item.kind, item.blocking, item.questions[0].options], ['idle-task', false, ['Finished', 'Keep open']])
+  // The person answers Finished; the next tick archives it.
+  assert.equal(w.bake(['answer', item.id, '--option', '1', '--project', 'side']).status, 0)
+  w.bake(['tick'])
+  assert.equal(fs.existsSync(path.join(other, 'tasks', 's-idle')), false)
+  // Junk is not a task.
+  assert.doesNotMatch(w.bake(['tasks', '--project', 'side']).stdout, /junk|DS_Store/)
 })

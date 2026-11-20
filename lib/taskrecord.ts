@@ -112,6 +112,20 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
 
 // Open: no `ended` line. The open check does not look at time (결정10); only the cleanup flag does
 // (`needsCleanup`, D71). Archiving removes the folder instead.
+// D105: one task row for the factory floor and `bake tasks`. `listed` is false for what is not a task (no
+// request and no `created` line), an ended task, and a merged one.
+export function taskListRow(
+  id: string,
+  v: TaskView,
+  statusFile: { status?: string } | null,
+  req: { title?: unknown } | null,
+): { status: string; title: string; listed: boolean } {
+  const status = statusFile?.status ?? (v.mode === 'interactive' ? 'manual' : 'pending')
+  const title = typeof req?.title === 'string' && req.title ? req.title : (v.title ?? id)
+  const isTask = Boolean(req) || v.updatedAt > 0
+  return { status, title, listed: isTask && isOpen(v) && status !== 'merged' }
+}
+
 export function isOpen(v: TaskView): boolean {
   return v.ended === null
 }

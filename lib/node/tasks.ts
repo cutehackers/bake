@@ -94,7 +94,8 @@ export function runLockFile(project: string, id: string): string {
 export function taskIds(project: string): string[] {
   const dirs = projectDirs(project)
   const ids = new Set<string>(listFiles(dirs.queue).map((f) => path.basename(f, '.json')))
-  for (const d of listDirs(dirs.tasks)) ids.add(d)
+  // D105: an empty folder is not a task.
+  for (const d of listDirs(dirs.tasks)) if (listFiles(path.join(dirs.tasks, d), '').length > 0) ids.add(d)
   return [...ids].sort()
 }
 

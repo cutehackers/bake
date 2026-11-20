@@ -18,7 +18,7 @@ import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '..
 import { copyNotice, paneModel, paneResources, progressSummary, renderFloorLines, renderFloorSvg, renderLines, renderSvg, resourceChip, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
 import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
-import { foldRecord, isOpen, seedState } from '../lib/taskrecord.ts'
+import { foldRecord, isOpen, seedState, taskListRow } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
 import { emptyState } from '../lib/types.ts'
 import { specLocation } from '../lib/speclayout.ts'
@@ -497,8 +497,9 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       const text = await safe(async () => String(await $.fs.read(dir + '/events.jsonl')), '')
       const events = parseEvents(text).events
       const view = foldRecord(id, events)
-      // Listed until it ends or is archived; time is not looked at (결정10).
-      if (!isOpen(view)) continue
+      // D105: the same row as `bake tasks`: listed until it ends, is merged or archived (결정10).
+      const row = taskListRow(id, view, st, req)
+      if (!row.listed) continue
       // The stage comes from the record's last `stage` line; a record without one falls back to the state
       // file of the last session that started the task.
       let stage: string | null = view.state?.stage ?? null
@@ -525,11 +526,11 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
           }
         }
       }
-      const status = st?.status ?? (view.mode === 'interactive' ? 'manual' : 'pending')
+      const status = row.status
       const specFile = view.specId ? await specFileOf(view.specId) : null
       const title = specFile ? await floorSpecTitle($, specFile) : null
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
-      tasks.push({ id, project, title: req?.title ?? view.title ?? id, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
+      tasks.push({ id, project, title: row.title, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
     }
     for (const name of await listNames($, root + '/inbox', 'file')) {
       const id = name.replace(/\.json$/, '')
@@ -538,8 +539,7 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       if (it) items.push({ id, project, kind: it.kind, blocking: Boolean(it.blocking), title: it.title })
     }
   }
-  const active = tasks.filter((t) => t.status !== 'merged')
-  return { model: { tasks: active, items }, sig: sig.join(',') + '|' + active.length + '|' + items.length }
+  return { model: { tasks, items }, sig: sig.join(',') + '|' + tasks.length + '|' + items.length }
 }
 
 async function refreshFloor($: any): Promise<void> {

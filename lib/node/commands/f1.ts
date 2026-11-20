@@ -16,7 +16,9 @@ import type { PrLookup } from '../inbox.ts'
 import { answeredIds, closeStatusItems, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
 import { isProposalKind } from '../../inboxclose.ts'
 import type { InboxItem } from '../inbox.ts'
-import { computeStatus, parseEvents } from '../../status.ts'
+import { IDLE_FINISHED, IDLE_KEEP, computeStatus, parseEvents } from '../../status.ts'
+import { foldRecord, taskListRow } from '../../taskrecord.ts'
+import { plistPath } from './launchd.ts'
 import { gateRecords } from '../../gates.ts'
 import type { StageId } from '../../types.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
@@ -190,6 +192,18 @@ function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: 
   createItem(p.key, { id: `${kind}-${taskId}-${suffix}`, kind, task_id: taskId, title, body, branch: branchOf(p, taskId, readRequest(p.key, taskId)), created_by: 'tick' })
 }
 
+// D106: the chosen label of this task's answered idle questions.
+function idleChoices(project: string, id: string, answers: Set<string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const itemId of answers) {
+    if (!itemId.startsWith(`idle-${id}-`)) continue
+    const a = readAnswer(project, itemId)
+    const chosen = a?.choices ? Object.values(a.choices)[0] : a?.text
+    if (typeof chosen === 'string') out[itemId] = chosen
+  }
+  return out
+}
+
 function hasBlockingItem(p: Project, taskId: string): boolean {
   const answered = answeredIds(p.key)
   return listItems(p.key).some((i) => i.task_id === taskId && i.blocking && !answered.has(i.id))
@@ -231,12 +245,15 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
   const pr = prOf(p, id, req, events)
   // gh could not answer (network, auth): decide nothing about this task now.
   if (pr === 'error') return { task: id, status: readStatus(p.key, id)?.status ?? 'pending', action: 'skipped: gh pr view failed' }
+  const answers = answeredIds(p.key)
   const r = computeStatus({
     now,
     statusFile: readStatus(p.key, id),
     events,
     lockHeld,
-    answers: answeredIds(p.key),
+    answers,
+    taskId: id,
+    answerChoices: idleChoices(p.key, id, answers),
     pr,
     queued: isQueued(p.key, id),
     taskMinutes: Math.min(p.adapter.limits?.task_minutes ?? DEFAULT_TASK_MINUTES, DEFAULT_TASK_MINUTES),
@@ -275,6 +292,12 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
     case 'over-time':
       blockOnce(p, id, 'over-time', startedN, `${req?.title ?? id} has run ${act.minutes} minutes`, `Over limits.task_minutes. Inspect with: bake open ${id}`)
       break
+    case 'ensure-idle-item':
+      if (!readItem(p.key, act.item_id)) {
+        const title = req?.title ?? foldRecord(id, events).title ?? id
+        createItem(p.key, { id: act.item_id, kind: 'idle-task', task_id: id, title: `Is ${title} finished?`, body: `No change for three days. Finished archives the task; Keep open leaves it.\nTask: ${id}`, questions: [{ question: `Is ${title} finished?`, options: [IDLE_FINISHED, IDLE_KEEP] }], created_by: 'tick' })
+      }
+      break
     case 'ensure-interactive-item':
       if (!readItem(p.key, act.item_id)) createItem(p.key, { id: act.item_id, kind: 'interactive', task_id: id, title: `${req?.title ?? id} needs a person`, body: `Continue with: bake open ${id}`, created_by: 'tick' })
       break
@@ -300,7 +323,7 @@ function pendingSignature(p: Project): string {
   return names(p.dirs.queue) + '|' + names(p.dirs.answers)
 }
 
-export async function tickProject(p: Project): Promise<TickReport[] | null> {
+export async function tickProject(p: Project, opts: { interactiveOnly?: boolean } = {}): Promise<TickReport[] | null> {
   const held = await acquire(p.dirs.tickLock, 0)
   if (!held) return null
   try {
@@ -309,7 +332,10 @@ export async function tickProject(p: Project): Promise<TickReport[] | null> {
     for (let pass = 0; pass < 3; pass++) {
       const before = pendingSignature(p)
       const now = Date.now()
-      for (const id of taskIds(p.key)) reports.push(await tickTask(p, id, now))
+      for (const id of taskIds(p.key)) {
+        if (opts.interactiveOnly && foldRecord(id, readEvents(p.key, id).events).mode !== 'interactive') continue
+        reports.push(await tickTask(p, id, now))
+      }
       if (pendingSignature(p) === before) break
     }
     return reports
@@ -379,7 +405,26 @@ export async function tick(a: Args): Promise<number> {
   for (const r of reports) out(`${r.task}: ${r.status} (${r.action})`)
   closeStale(p)
   autoPrune(p, Date.now())
+  await sweepAgentless(p.key)
   return 0
+}
+
+// D107: projects with no launchd agent of their own get their interactive tasks and status items looked
+// after by any project's tick. Their unattended tasks are never launched from here. Never fails tick.
+async function sweepAgentless(self: string): Promise<void> {
+  for (const key of listDirs(bakeHome())) {
+    if (key === self || key === 'adapters' || fs.existsSync(plistPath(key))) continue
+    try {
+      const other = resolveProjectByKey(key)
+      if (!other || !fs.existsSync(other.dirs.tasks) && !fs.existsSync(other.dirs.inbox)) continue
+      const reports = await tickProject(other, { interactiveOnly: true })
+      if (reports === null) continue
+      for (const r of reports) out(`${key}/${r.task}: ${r.status} (${r.action})`)
+      closeStale(other)
+    } catch (e) {
+      err(`${key}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
 }
 
 // ---------- run-task ----------
@@ -717,9 +762,8 @@ export function tasks(a: Args): number {
   const rows: string[] = []
   for (const project of projects) {
     for (const id of taskIds(project)) {
-      const req = readRequest(project, id)
-      const st = readStatus(project, id)
-      rows.push(`${project}/${id}  ${st?.status ?? 'pending'}  ${req?.title ?? ''}`)
+      const row = taskListRow(id, foldRecord(id, readEvents(project, id).events), readStatus(project, id), readRequest(project, id))
+      if (row.listed) rows.push(`${project}/${id}  ${row.status}  ${row.title}`)
     }
   }
   out(rows.length ? rows.join('\n') : 'no tasks')

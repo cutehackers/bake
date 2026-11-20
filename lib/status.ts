@@ -76,6 +76,9 @@ export interface StatusInput {
   // Item ids that have an answer file in answers/.
   answers: Set<string>
   pr: 'open' | 'merged' | 'closed' | 'none'
+  // D106: the task's id, for the idle question's item id, and the chosen label of each answered item.
+  taskId?: string
+  answerChoices?: Record<string, string>
   // queue/<task-id>.json exists.
   queued: boolean
   taskMinutes: number
@@ -89,6 +92,7 @@ export type TaskAction =
   | { kind: 'fail-launch'; reason: string }
   | { kind: 'none' }
   | { kind: 'ensure-interactive-item'; item_id: string }
+  | { kind: 'ensure-idle-item'; item_id: string }
   | { kind: 'resume'; answer_id: string }
   | { kind: 'over-time'; minutes: number }
   | { kind: 'resume-dead' }
@@ -101,6 +105,15 @@ export interface StatusResult {
 }
 
 export const LAUNCH_TIMEOUT_MS = 2 * 60_000
+
+// D106: an open interactive task this long without a line is asked about.
+export const IDLE_MS = 3 * 24 * 60 * 60_000
+export const IDLE_FINISHED = 'Finished'
+export const IDLE_KEEP = 'Keep open'
+
+export function idleItemId(taskId: string, lastAt: number): string {
+  return `idle-${taskId}-${new Date(lastAt).toISOString().slice(0, 10)}`
+}
 
 function lastIndex<T>(list: T[], pred: (x: T) => boolean): number {
   for (let i = list.length - 1; i >= 0; i--) if (pred(list[i])) return i
@@ -120,6 +133,20 @@ export function computeStatus(input: StatusInput): StatusResult {
     if (input.events.some((e) => e.type === 'ended' && e.reason === 'abandoned')) return { status: 'manual', action: { kind: 'archive' } }
     // D57: no one ends an auto task by hand, so a closed (unmerged) PR closes it too.
     if (input.pr === 'closed' && input.events.some((e) => e.type === 'created' && e.auto === true)) return { status: 'manual', action: { kind: 'archive' } }
+    // D106 (1): ended for a PR that has no address and that gh does not know: no merge to wait for.
+    const ended = input.events.findLast((e) => e.type === 'ended')
+    if (ended?.type === 'ended') {
+      const hasPr = Boolean(ended.pr) || input.events.some((e) => e.type === 'pr')
+      if (ended.reason === 'pr' && !hasPr && input.pr === 'none') return { status: 'manual', action: { kind: 'archive' } }
+      return { status: 'manual', action: { kind: 'none' } }
+    }
+    // D106 (2): three days without a line: ask the person once per quiet spell.
+    const last = Math.max(0, ...input.events.map((e) => (typeof e.at === 'number' ? e.at : 0)))
+    if (input.taskId && last > 0 && input.now - last > IDLE_MS) {
+      const itemId = idleItemId(input.taskId, last)
+      if (input.answers.has(itemId)) return { status: 'manual', action: input.answerChoices?.[itemId] === IDLE_FINISHED ? { kind: 'archive' } : { kind: 'none' } }
+      return { status: 'manual', action: { kind: 'ensure-idle-item', item_id: itemId } }
+    }
     return { status: 'manual', action: { kind: 'none' } }
   }
 

@@ -28,6 +28,8 @@ export type ItemKind =
   | 'gate-reduction'
   | 'rollback'
   | 'mixed-flow'
+  // D106: is an open interactive task finished?
+  | 'idle-task'
 
 export const BLOCKING: ItemKind[] = ['gate', 'push-gate', 'failed', 'interactive', 'verify-weak', 'over-time', 'broken-log']
 
