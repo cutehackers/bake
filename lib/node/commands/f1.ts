@@ -706,7 +706,8 @@ export function openTask(a: Args): number {
   if (!id) throw new CliError('bake open <task-id>')
   const p = projectFor(a)
   const { events } = readEvents(p.key, id)
-  const session = lastSession(events)
+  // An interactive task's session is the one holding it (its last `bound`), an unattended one's the last `started`.
+  const session = lastSession(events) ?? foldRecord(id, events).holder
   const branch = branchOf(p, id, readRequest(p.key, id))
   const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.path ?? (branch ? findWorktree(p.mainWorktree ?? '.', branch) : null)
   appendEvent(p.key, id, { type: 'opened', at: Date.now() })

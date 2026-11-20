@@ -315,4 +315,13 @@ test('D108: bake inbox plan prints the item plan; bake open --terminal starts cl
   assert.deepEqual([answerOf(w.home, 'interactive-t-open')?.closed_by, answerOf(w.home, 'interactive-t-open')?.reason], ['person', 'opened'])
   const script = fs.readFileSync(log, 'utf8')
   assert.match(script, /tell application "Terminal" to do script ".*claude .*'--resume' 'sess-1'/)
+  // An interactive task resumes the session that holds it.
+  w.write('t-held', [{ ...created, at: Date.now() }, { ...bound, at: Date.now(), session_id: 'held-1' }])
+  process.env.BAKE_OSASCRIPT = fake
+  try {
+    assert.equal(w.bake(['open', 't-held', '--terminal']).status, 0)
+  } finally {
+    delete process.env.BAKE_OSASCRIPT
+  }
+  assert.match(fs.readFileSync(log, 'utf8'), /'--resume' 'held-1'/)
 })

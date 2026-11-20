@@ -367,5 +367,13 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
   `main`) 하나가 `archived`, 3일 넘게 멈춘 작업이 `ensure-idle-item`으로 찍혔다. sgp-981-app과 vault-graph 에이전트도 kickstart했다. 그 뒤
   `bake tasks`는 제목과 함께 열린 대화형 작업 24개, `bake inbox`는 `idle-task` 21개와 mixed-flow 1개만 보였다. 모두 사람이 정할 항목이다.
 - **알림 applet(D113)**: 설치본 코드의 `postThroughApp`으로 시험 알림 한 건을 보냈다. applet이 `pending/`을 비우고 `last.json`을 남겼다.
-- **사람이 확인할 것**: (1) 새 세션의 `/bake-floor`에서 inbox 행을 누르면 권장 선택이 펼쳐지고, 선택지를 누르면 항목이 닫히며 목록이 바로
-  바뀌는지. (2) 위 시험 알림을 누르면 Terminal에서 doctor 작업의 `claude`가 열리는지. 결과는 이 절에 덧붙인다.
+- **설치본 floor 버튼(D109)**: Claude Code 2.1.330 터미널(tmux 160x50)에서 이 worktree를 열고 scratch `BAKE_HOME`(gate 항목 하나)으로
+  `claude`를 띄웠다. 설치본 0.7.6이 실렸다. `/bake-floor`가 `bake floor opened: 0 tasks, 1 inbox items`를 찍었다. 항목 행을 마우스로 누르자
+  본문, `Recommended: Approve (Recommended) · The run marked this option recommended.`, `[ Revise ] [ Approve (Recommended) ]`가 펼쳐졌다.
+  `Approve`를 누르자 `answers/gate-1.json`(`choices`, `closed_by: person`)이 써졌고 floor가 곧바로 `inbox: 0 blocking, 0 other`로 바뀌었다.
+  키보드(ctrl+x tab, Tab, Down)로는 포커스가 항목 버튼에 가지 않았다. 마우스로는 눌렸다.
+- **알림 클릭(D113)**: 대기 알림이 없을 때 applet을 띄우면(macOS가 알림 클릭에서 하는 일) applet이 `notifier click`을 불렀고,
+  `bake open <task> --terminal`이 Terminal에 `cd <repo> && claude --plugin-dir <설치본>`을 넘기는 `osascript`를 실행했다. 처음에는 macOS가
+  자동화 권한(Terminal 제어)을 묻고, 사람이 허용해야 창이 열린다. 이 확인에서 대화형 작업은 `--resume`이 빠지는 것을 찾았다(`bake open`이
+  무인 작업의 `started`만 읽음). 잡은 세션(`bound`)으로 잇게 고쳤다(`test/tick-interactive.spec.ts` D108).
+- **사람이 확인할 것**: Desktop pane에서 같은 버튼을 누르는 것, 알림 센터에서 알림을 직접 누르는 것, 자동화 권한 허용.
