@@ -13,6 +13,7 @@ import { CliError, err, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { migrateAdapterFiles, rememberProject, resolveProject } from '../project.ts'
 import { agentsDir, installAgent, uninstallAgentFile } from './launchd.ts'
+import { buildNotifier } from '../notifier.ts'
 
 export const MARKETPLACE = 'bake'
 export const PLUGIN_ID = `bake@${MARKETPLACE}`
@@ -104,6 +105,9 @@ export function setup(a: Args): number {
     }
     else out('not in a git repository: run `bake agent install` in a project to run its tasks unattended')
   }
+  // D113: the notifier applet, so a click on a notification reaches its item.
+  const n = buildNotifier(process.execPath, launcher)
+  out(n.applet ? `notifications: ${n.applet} (macOS asks once to allow its notifications)` : `notifications: osascript (${n.reason})`)
   out('bake is set up. Remove everything with: bake remove')
   return 0
 }

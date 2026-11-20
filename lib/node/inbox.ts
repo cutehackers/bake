@@ -99,7 +99,7 @@ export function createItem(
     // the next tick closes them
   }
   // D27: the creator notifies at once for blocking items.
-  if (full.blocking && opts.notify !== false) notify(`bake: ${project}`, `${full.kind}: ${full.title}`)
+  if (full.blocking && opts.notify !== false) notify(`bake: ${project}`, `${full.kind}: ${full.title}`, { project, item_id: full.id, task_id: full.task_id })
   return full
 }
 

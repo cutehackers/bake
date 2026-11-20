@@ -57,6 +57,11 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
   on('process.run', (_$: any, e: any) => {
     const argv = e.argv.join(' ')
     // D109: the floor runs bake through node and the plugin's bin/bake.ts.
+    // D112: open and open -R on the Mac.
+    if (e.argv[0] === 'open') {
+      w.log.push('run ' + argv)
+      return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    }
     if (argv.includes('bin/bake.ts')) {
       w.log.push('run ' + e.argv.slice(e.argv.findIndex((x: string) => x.endsWith('bin/bake.ts')) + 1).join(' '))
       return { value: { exitCode: 0, stdout: 'answered\n', stderr: '' } }
@@ -941,4 +946,26 @@ test('D109 a task row opens that task, from another project too, with a way back
   const back = (await term.findAll({ type: 'Text' })).map((f: any) => f.text).join('\n')
   expect(back).toMatch(/factory floor/)
   await term.unmount()
+})
+
+// D112: a local path opens in its default application or in Finder on the Mac's own screens; a phone draws neither.
+test('D112 Open and Reveal run open on the Mac; a phone draws neither', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.append(record('repo', 'T1'), { type: 'spec', spec_id: '2026-10-27-login' })
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  await desk.press({ key: 'open-1' })
+  await desk.press({ key: 'reveal-1' })
+  expect(w.log.filter((l) => l.startsWith('run open'))).toEqual(['run open /h/repo/specs/2026-10-27-login/spec.md', 'run open -R /h/repo/specs/2026-10-27-login/spec.md'])
+  expect(w.toasts.slice(-2)).toEqual(['Opened Spec', 'Revealed Spec'])
+  await desk.unmount()
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect(await term.find({ key: 'open-1' })).toBeDefined()
+  await term.unmount()
+  const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...PANE })
+  expect(await phone.find({ key: 'open-1' })).toBeUndefined()
+  expect(await phone.find({ key: 'reveal-1' })).toBeUndefined()
+  await phone.unmount()
 })

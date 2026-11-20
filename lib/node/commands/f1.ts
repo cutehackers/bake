@@ -37,6 +37,7 @@ import { layoutOf } from '../specs.ts'
 import { layoutRoots, matchLayout } from '../../speclayout.ts'
 import { isSpecId } from '../../spec.ts'
 import { notify } from '../notify.ts'
+import { lastTarget, notifierNext } from '../notifier.ts'
 import { pruneDue, pruneFiles, trimTickLog, writePruneRecord } from '../prune.ts'
 import { CliError, err, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
@@ -730,6 +731,28 @@ export function openTask(a: Args): number {
   return r
 }
 
+// D113: what bake's notifier applet calls. `next` hands over one queued notification; `click` goes to the last one.
+export function notifierCmd(a: Args): number {
+  const sub = a._[0]
+  if (sub === 'next') {
+    out(notifierNext())
+    return 0
+  }
+  if (sub === 'click') {
+    const t = lastTarget()
+    if (t?.task_id) {
+      try {
+        return openTask({ _: [t.task_id], flags: { terminal: true, project: t.project }, multi: {} })
+      } catch (e) {
+        err(`notifier: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    const r = run(process.env.BAKE_OPEN || 'open', ['-a', 'Claude'], { timeoutMs: 15_000 })
+    return r.code === 0 ? 0 : 1
+  }
+  throw new CliError('bake notifier next|click (used by the notifier applet)')
+}
+
 function spawnSyncInherit(cmd: string, args: string[], cwd: string): number {
   const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, BAKE_HEADLESS: '' } })
   return r.status ?? 1
@@ -1038,7 +1061,7 @@ export function handoff(a: Args): number {
   const prUrl = pr.stdout.trim().split('\n').pop() ?? ''
   if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url: prUrl })
   const stat = G.out('diff', '--shortstat', `${rangeBase}...HEAD`) ?? ''
-  createItem(p.key, {
+  const prItem = createItem(p.key, {
     kind: 'pr-ready',
     task_id: taskId,
     title: `PR ready to merge: ${title}`,
@@ -1047,7 +1070,7 @@ export function handoff(a: Args): number {
     details: { url: prUrl, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings' },
     created_by: 'handoff',
   })
-  notify(`bake: ${p.key}`, `PR ready: ${title}`)
+  notify(`bake: ${p.key}`, `PR ready: ${title}`, prItem ? { project: p.key, item_id: prItem.id, task_id: taskId } : null)
   out(prUrl)
   return 0
 }

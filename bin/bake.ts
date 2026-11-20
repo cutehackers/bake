@@ -69,6 +69,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   retry: f1.retry,
   ask: f1.ask,
   open: f1.openTask,
+  notifier: f1.notifierCmd,
   inbox: f1.inbox,
   tasks: f1.tasks,
   agent: agentCmd,

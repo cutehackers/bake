@@ -611,14 +611,40 @@ async function copyResource($: any, r: PaneResource, surface: unknown): Promise<
 // only https, so there it is a Button that copies the path. A branch is copied everywhere.
 // D54: the terminal keeps its list; remote surfaces draw each resource as a round chip (badge, name, dim
 // meta, and on hover a copy icon and, for a PR, an open link), wrapped in a spaced row.
-function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]): unknown[] {
+// D112: open a local path in its default application (`open`) or in Finder (`open -R`) on the Mac, and say so. A press
+// from a phone does nothing: the window would open where no one sees it (D110).
+async function openResource($: any, r: PaneResource, reveal: boolean, press: any): Promise<void> {
+  if (press?.surface === 'mobile') return
+  let text: string
+  try {
+    const res = await $.process.run(reveal ? ['open', '-R', r.target] : ['open', r.target])
+    text = res.exitCode === 0 ? `${reveal ? 'Revealed' : 'Opened'} ${r.label}` : `Could not open ${r.label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
+  } catch (err) {
+    text = `Could not open ${r.label} (${firstLine(err)})`
+  }
+  try {
+    $.ui.toast(text)
+  } catch {
+    // the open stands
+  }
+}
+
+function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[], surface = ''): unknown[] {
   if (!list.length) return []
   const copy = (r: PaneResource) => (press: any) => copyResource($, r, press.surface)
+  const local = surface !== 'mobile'
+  const opener = (r: PaneResource, i: number, plain: boolean) =>
+    r.kind === 'path' && local
+      ? [
+          el.Button({ key: `open-${i}`, ...(plain ? { plain: true, label: '⤢' } : { children: ['Open'] }), onPress: (press: any) => openResource($, r, false, press) }),
+          el.Button({ key: `reveal-${i}`, ...(plain ? { plain: true, label: 'Finder' } : { children: ['Reveal'] }), onPress: (press: any) => openResource($, r, true, press) }),
+        ]
+      : []
   if (terminal) {
     const items = list.map((r, i) => {
       const key = `resource-${i}`
       if (r.kind === 'url') return el.Link({ key, href: r.target, label: r.label })
-      if (r.kind === 'path') return el.Link({ key, href: 'file://' + r.target, label: r.label })
+      if (r.kind === 'path') return el.Box({ key: `path-${i}`, flexDirection: 'row', gap: 1, children: [el.Link({ key, href: 'file://' + r.target, label: r.label }), ...opener(r, i, false)] })
       return el.Button({ key, onPress: copy(r), children: [r.label] })
     })
     return [el.Text({ children: ['Files'], bold: true }), ...items]
@@ -629,7 +655,7 @@ function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]):
       r.kind === 'url'
         ? el.Link({ key: `resource-${i}`, href: r.target, label: c.title })
         : el.Button({ key: `resource-${i}`, plain: true, label: c.title, onPress: copy(r) })
-    const actions = [el.Button({ key: `copy-${i}`, plain: true, label: '⧉', onPress: copy(r) })]
+    const actions = [el.Button({ key: `copy-${i}`, plain: true, label: '⧉', onPress: copy(r) }), ...opener(r, i, true)]
     if (r.kind === 'url') actions.push(el.Link({ key: `open-${i}`, href: r.target, label: '↗' }))
     return el.Box({
       key: `chip-${i}`,
@@ -904,8 +930,8 @@ export function register(on: any): void {
       const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((f) => f.label).join(', ')}` : '')
       const svg = Svg({ source: renderSvg(model, width), alt })
       if (!files.length && !top.length && !below.length) return svg
-      return Box({ flexDirection: 'column', children: [...top, svg, ...resourceTree($, el, false, files), ...below] })
+      return Box({ flexDirection: 'column', children: [...top, svg, ...resourceTree($, el, false, files, String(e.surface)), ...below] })
     }
-    return Box({ flexDirection: 'column', children: [...top, ...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...resourceTree($, el, true, files), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
+    return Box({ flexDirection: 'column', children: [...top, ...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...resourceTree($, el, true, files, String(e.surface)), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
   })
 }
