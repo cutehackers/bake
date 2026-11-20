@@ -287,3 +287,32 @@ test('D105, D106, D107: tick of one project archives an agentless project task a
   // Junk is not a task.
   assert.doesNotMatch(w.bake(['tasks', '--project', 'side']).stdout, /junk|DS_Store/)
 })
+
+test('D108: bake inbox plan prints the item plan; bake open --terminal starts claude in a Terminal window', () => {
+  const w = world()
+  putItem(w.home, 'improvement-1', 'improvement', 'improvement ready: x', '2026-11-01T00:00:00Z', { body: 'a\n{"pass":3}\nAccept with: bake improve accept c-1', details: { candidate: 'c-1' } })
+  const r = w.bake(['inbox', 'plan', 'improvement-1'])
+  assert.equal(r.status, 0, r.stderr)
+  const plan = JSON.parse(r.stdout)
+  assert.deepEqual(plan.actions[0], { label: 'Accept', args: ['improve', 'accept', 'c-1', '--project', 'tool'], recommended: true })
+  assert.equal(plan.reason, '{"pass":3}')
+  assert.notEqual(w.bake(['inbox', 'plan', 'nope']).status, 0)
+  // --terminal hands osascript a Terminal script that resumes the task's session.
+  w.write('t-open', [{ ...created, at: Date.now() }, { type: 'started', at: Date.now(), session_id: 'sess-1' }])
+  putItem(w.home, 'interactive-t-open', 'interactive', 't needs a person', '2026-11-01T00:00:00Z', { task_id: 't-open' })
+  const fake = path.join(path.dirname(w.home), 'osascript.sh')
+  const log = path.join(path.dirname(w.home), 'osascript.log')
+  fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$@" >> ${log}\n`)
+  fs.chmodSync(fake, 0o755)
+  process.env.BAKE_OSASCRIPT = fake
+  try {
+    const o = w.bake(['open', 't-open', '--terminal'])
+    assert.equal(o.status, 0, o.stderr)
+  } finally {
+    delete process.env.BAKE_OSASCRIPT
+  }
+  // Opening the task answers its interactive item (D108).
+  assert.deepEqual([answerOf(w.home, 'interactive-t-open')?.closed_by, answerOf(w.home, 'interactive-t-open')?.reason], ['person', 'opened'])
+  const script = fs.readFileSync(log, 'utf8')
+  assert.match(script, /tell application "Terminal" to do script ".*claude .*'--resume' 'sess-1'/)
+})

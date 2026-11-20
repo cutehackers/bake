@@ -13,8 +13,9 @@ import { addTask, appendEvent, isQueued, readEvents, readRequest, readStatus, ru
 import type { TaskRequest } from '../tasks.ts'
 import { acquire, isLocked, FLOCK, readFirstLine, withLock } from '../lock.ts'
 import type { PrLookup } from '../inbox.ts'
-import { answeredIds, closeStatusItems, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
+import { answeredIds, closeItem, closeStatusItems, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
 import { isProposalKind } from '../../inboxclose.ts'
+import { itemPlan } from '../../inboxplan.ts'
 import type { InboxItem } from '../inbox.ts'
 import { IDLE_FINISHED, IDLE_KEEP, computeStatus, parseEvents } from '../../status.ts'
 import { foldRecord, taskListRow } from '../../taskrecord.ts'
@@ -708,11 +709,23 @@ export function openTask(a: Args): number {
   const branch = branchOf(p, id, readRequest(p.key, id))
   const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.path ?? (branch ? findWorktree(p.mainWorktree ?? '.', branch) : null)
   appendEvent(p.key, id, { type: 'opened', at: Date.now() })
+  // D108: opening the task is the answer to its interactive items.
+  for (const it of openItems(p.key)) if (it.task_id === id && it.kind === 'interactive') closeItem(p.key, it.id, 'person', 'opened', 'opened')
   if (has(a, 'no-launch')) {
     out(`opened ${id}: session ${session ?? 'none'} in ${wt ?? p.mainWorktree}`)
     return 0
   }
   const args = ['--plugin-dir', BAKE_ROOT, ...(session ? ['--resume', session] : [])]
+  // D108: from a pane button there is no terminal, so the session opens in a new Terminal window.
+  if (has(a, 'terminal')) {
+    const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+    const cmd = `cd ${q(wt ?? p.mainWorktree ?? process.cwd())} && claude ${args.map(q).join(' ')}`
+    const as = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const r = run(process.env.BAKE_OSASCRIPT || 'osascript', ['-e', `tell application "Terminal" to do script "${as(cmd)}"`, '-e', 'tell application "Terminal" to activate'], { timeoutMs: 30_000 })
+    if (r.code !== 0) throw new CliError(`could not open Terminal: ${r.stderr.trim().split('\n')[0]}`)
+    out(`opened ${id} in Terminal${session ? `: session ${session.slice(0, 8)}` : ''}`)
+    return 0
+  }
   const r = spawnSyncInherit('claude', args, wt ?? p.mainWorktree ?? process.cwd())
   return r
 }
@@ -720,6 +733,15 @@ export function openTask(a: Args): number {
 function spawnSyncInherit(cmd: string, args: string[], cwd: string): number {
   const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, BAKE_HEADLESS: '' } })
   return r.status ?? 1
+}
+
+// D108: how one item is answered, as JSON, for /bake-retro.
+function inboxPlan(a: Args): number {
+  const id = a._[1]
+  if (!id) throw new CliError('bake inbox plan <item-id> [--project p]')
+  const { project, item } = findItem(a, id)
+  out(JSON.stringify(itemPlan({ ...item, project }), null, 2))
+  return 0
 }
 
 // D101: show the open status items D99 would close, and close them with --apply (closed_by tick).
@@ -739,7 +761,8 @@ function inboxPrune(a: Args, projects: string[]): number {
 export function inbox(a: Args): number {
   const projects = flag(a, 'project') ? [flag(a, 'project')!] : listDirs(bakeHome())
   if (a._[0] === 'prune') return inboxPrune(a, projects)
-  if (a._[0]) throw new CliError('bake inbox [--long] [--all] [--proposals] | prune [--apply]')
+  if (a._[0] === 'plan') return inboxPlan(a)
+  if (a._[0]) throw new CliError('bake inbox [--long] [--all] [--proposals] | prune [--apply] | plan <item-id>')
   const rows: string[] = []
   for (const project of projects) {
     // D100: --proposals lists only the improvement proposals /bake-retro walks through.

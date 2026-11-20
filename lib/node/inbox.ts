@@ -63,7 +63,7 @@ export interface Answer {
   choices?: Record<string, string>
   // D99: who closed the item. Absent means person (answers written before D99).
   closed_by?: 'person' | 'tick'
-  reason?: CloseReason | 'accepted' | 'rejected'
+  reason?: CloseReason | 'accepted' | 'rejected' | 'opened'
 }
 
 export function closedByPerson(a: Answer): boolean {

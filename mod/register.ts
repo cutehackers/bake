@@ -15,13 +15,15 @@
 
 import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
-import { copyNotice, paneModel, paneResources, progressSummary, renderFloorLines, renderFloorSvg, renderLines, renderSvg, resourceChip, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
+import { copyNotice, paneModel, paneResources, progressSummary, renderLines, renderSvg, resourceChip, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
 import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState, taskListRow } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
 import { emptyState } from '../lib/types.ts'
 import { specLocation } from '../lib/speclayout.ts'
+import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
+import type { ItemPlan } from '../lib/inboxplan.ts'
 import type { SpecLocation } from '../lib/speclayout.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
@@ -70,7 +72,12 @@ let pickList: ProgressSummary[] | null = null
 let pickReadAt = 0
 // D73: the task picked from that list, drawn view only: its record's mtime when last read, what was read, and
 // whether its folder is gone. Picking writes nothing and never changes taskId.
-let picked: { id: string; mtime: number; view: TaskView | null; archived: boolean; spec: string | null } | null = null
+let picked: { id: string; project: string; mtime: number; view: TaskView | null; archived: boolean; spec: string | null } | null = null
+// D109: the floor item opened in place, the options chosen for its questions, and a choice waiting for Confirm on a
+// phone (D110).
+let floorOpen: string | null = null
+let floorChoices: Record<string, string> = {}
+let floorConfirm: { key: string; label: string; args: string[] } | null = null
 // What was last drawn, so a read record that draws the same does not redraw.
 let drawnSig = ''
 // Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
@@ -235,6 +242,7 @@ function locate(a: Adapter): (specId: string) => SpecLocation | null {
 function resources(): PaneResource[] {
   if (picked) {
     if (!picked.view || picked.archived || !adapter) return []
+    if (picked.project !== state.project) return []
     return paneResources(picked.view, { taskDir: home + '/' + state.project + '/tasks/' + picked.id, locate: locate(adapter), specStatus: home + '/' + state.project + '/specs' })
   }
   if (!task || !taskId || taskArchived || !adapter) return []
@@ -300,7 +308,7 @@ function drawnPicked(p: NonNullable<typeof picked>): { state: StageState; ctx: P
     spec: v?.specId ? (p.spec ?? v.specId) : null,
     picked: true,
   }
-  const st = v?.state ? { ...v.state, project: state.project } : emptyState(sessionId, state.project, 0)
+  const st = v?.state ? { ...v.state, project: p.project } : emptyState(sessionId, p.project, 0)
   return { state: st, ctx }
 }
 
@@ -381,11 +389,11 @@ async function loadPickList($: any): Promise<void> {
 // (D16, no timer). A missing folder means archived: keep what was read and stop reading.
 async function refreshPicked($: any): Promise<void> {
   if (!picked || picked.archived) return
-  const path = home + '/' + state.project + '/tasks/' + picked.id + '/events.jsonl'
+  const path = home + '/' + picked.project + '/tasks/' + picked.id + '/events.jsonl'
   const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
   if (m === picked.mtime) return
   if (m < 0) {
-    const folder = await safe(() => $.fs.exists(home + '/' + state.project + '/tasks/' + picked!.id), true)
+    const folder = await safe(() => $.fs.exists(home + '/' + picked!.project + '/tasks/' + picked!.id), true)
     if (!folder) picked.archived = true
     return
   }
@@ -393,14 +401,14 @@ async function refreshPicked($: any): Promise<void> {
     const v = foldRecord(picked.id, parseEvents(String(await $.fs.read(path))).events)
     picked.view = v
     picked.mtime = m
-    picked.spec = await readSpecTitle($, v.specId)
+    if (picked.project === state.project) picked.spec = await readSpecTitle($, v.specId)
   } catch {
     // read error: try again on the next event
   }
 }
 
-async function pick($: any, id: string): Promise<void> {
-  picked = { id, mtime: -2, view: null, archived: false, spec: null }
+async function pick($: any, id: string, project = state.project, spec: string | null = null): Promise<void> {
+  picked = { id, project, mtime: -2, view: null, archived: false, spec }
   await refreshPicked($)
   await redraw($)
 }
@@ -432,6 +440,15 @@ function pickTree($: any, el: any, terminal: boolean): unknown[] {
 function backButton($: any, el: any, terminal: boolean): unknown {
   const onPress = () => unpick($)
   return terminal ? el.Button({ key: 'pick-back', onPress, children: ['← This session'] }) : el.Button({ key: 'pick-back', plain: true, label: '← This session', onPress })
+}
+
+// D109: back from a task opened on the floor.
+function floorBack($: any, el: any, terminal: boolean): unknown {
+  const onPress = () => {
+    picked = null
+    $.ui.invalidate('ui.render')
+  }
+  return terminal ? el.Button({ key: 'floor-back', onPress, children: ['← Floor'] }) : el.Button({ key: 'floor-back', plain: true, label: '← Floor', onPress })
 }
 
 function toolInput(e: Record<string, unknown>): Record<string, unknown> {
@@ -536,7 +553,7 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       const id = name.replace(/\.json$/, '')
       if (answered.has(id)) continue
       const it = await readJson($, root + '/inbox/' + name)
-      if (it) items.push({ id, project, kind: it.kind, blocking: Boolean(it.blocking), title: it.title })
+      if (it) items.push({ id, project, kind: it.kind, blocking: Boolean(it.blocking), title: it.title, body: typeof it.body === 'string' ? it.body : '', task_id: typeof it.task_id === 'string' ? it.task_id : null, questions: Array.isArray(it.questions) ? it.questions : undefined, details: it.details && typeof it.details === 'object' ? it.details : undefined })
     }
   }
   return { model: { tasks, items }, sig: sig.join(',') + '|' + tasks.length + '|' + items.length }
@@ -572,10 +589,6 @@ function textLines(Text: any, lines: TermLine[]): unknown[] {
         wrap: 'truncate-end',
       }),
     )
-}
-
-function linesTree(Box: any, Text: any, lines: TermLine[]): unknown {
-  return Box({ flexDirection: 'column', children: textLines(Text, lines) })
 }
 
 // D54: copy the resource's text and toast what happened. A thrown copy counts as failed; a thrown toast is
@@ -649,6 +662,127 @@ function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[]):
       ],
     }),
   ]
+}
+
+// D109: run one bake command through node and the plugin's own bin/bake.ts, toast its first line, and read the
+// floor again at once. bake writes; the floor never does (D20).
+async function runBake($: any, args: string[]): Promise<void> {
+  let text: string
+  try {
+    const r = await $.process.run(["node", $.plugin.root + "/bin/bake.ts", ...args], { timeoutMs: 120_000 })
+    const outText = String(r.stdout ?? '').trim() || String(r.stderr ?? '').trim()
+    text = (r.exitCode === 0 ? '' : 'bake failed: ') + (outText.split('\n')[0] || (r.exitCode === 0 ? 'done' : `exit ${r.exitCode}`))
+  } catch (err) {
+    text = `bake failed: ${firstLine(err)}`
+  }
+  try {
+    $.ui.toast(text)
+  } catch {
+    // the command's result stands
+  }
+  floorOpen = null
+  floorChoices = {}
+  floorConfirm = null
+  floorSig = ''
+  await refreshFloor($)
+  $.ui.invalidate('ui.render')
+}
+
+// D110: a press from a phone waits for Confirm on the Mac; other screens are the Mac's own.
+async function act($: any, press: any, key: string, label: string, args: string[]): Promise<void> {
+  if (press?.surface === 'mobile') {
+    floorConfirm = { key, label, args }
+    $.ui.invalidate('ui.render')
+    return
+  }
+  await runBake($, args)
+}
+
+function itemKey(i: FloorItem): string {
+  return `${i.project}/${i.id}`
+}
+
+function planOf(i: FloorItem): ItemPlan {
+  return itemPlan({ id: i.id, project: i.project, kind: i.kind, title: i.title, body: i.body ?? '', task_id: i.task_id ?? null, questions: i.questions, details: i.details })
+}
+
+// The opened item: its body, the recommendation, a row of options per question, and its actions.
+function itemDetail($: any, el: any, i: FloorItem, surface: string): unknown[] {
+  const key = itemKey(i)
+  const plan = planOf(i)
+  const out: unknown[] = []
+  const body = (i.body ?? '').split('\n').filter((l) => l.trim()).slice(0, 8)
+  for (const [n, l] of body.entries()) out.push(el.Text({ key: `body-${key}-${n}`, dimColor: true, children: ['    ' + l], wrap: 'truncate-end' }))
+  const rec = plan.questions.length ? plan.questions.map((q) => q.recommended).join(', ') : plan.actions.find((a) => a.recommended)?.label
+  if (rec) out.push(el.Text({ key: `rec-${key}`, children: [`    Recommended: ${rec}${plan.reason ? ` · ${plan.reason}` : ''}`], wrap: 'truncate-end' }))
+  if (floorConfirm?.key === key) {
+    const c = floorConfirm
+    out.push(el.Box({ key: `confirm-row-${key}`, flexDirection: 'row', gap: 'sm', children: [
+      el.Button({ key: `confirm-${key}`, label: `Confirm on the Mac: ${c.label}`, variant: 'primary', onPress: () => runBake($, c.args) }),
+      el.Button({ key: `cancel-${key}`, label: 'Cancel', onPress: () => { floorConfirm = null; $.ui.invalidate('ui.render') } }),
+    ] }))
+    return out
+  }
+  for (const [qi, q] of plan.questions.entries()) {
+    if (plan.questions.length > 1) out.push(el.Text({ key: `q-${key}-${qi}`, children: ['    ' + q.question], wrap: 'truncate-end' }))
+    const buttons = q.options.map((o, oi) => {
+      const chosen = floorChoices[q.question] === o
+      return el.Button({
+        key: `choice-${key}-${qi}-${oi}`,
+        label: (chosen ? '✓ ' : '') + o,
+        ...(o === q.recommended ? { variant: 'primary' } : {}),
+        onPress: (press: any) => {
+          floorChoices = { ...floorChoices, [q.question]: o }
+          if (plan.questions.length === 1) return act($, press, key, o, answerArgs(i, floorChoices))
+          $.ui.invalidate('ui.render')
+        },
+      })
+    })
+    out.push(el.Box({ key: `choices-${key}-${qi}`, flexDirection: 'row', flexWrap: 'wrap', gap: 'sm', children: buttons }))
+  }
+  if (plan.questions.length > 1) {
+    const ready = plan.questions.every((q) => floorChoices[q.question])
+    if (ready) out.push(el.Button({ key: `send-${key}`, label: 'Send', variant: 'primary', onPress: (press: any) => act($, press, key, 'Send', answerArgs(i, floorChoices)) }))
+  }
+  const actions = plan.actions
+    .map((a, ai) => ({ a, ai }))
+    .filter(({ a }) => !(a.mac && surface === 'mobile'))
+    .map(({ a, ai }) => {
+      const k = `action-${key}-${ai}`
+      if (a.link) return el.Link({ key: k, href: a.link, label: a.label })
+      return el.Button({ key: k, label: a.label, ...(a.recommended ? { variant: 'primary' } : {}), onPress: (press: any) => (a.args ? act($, press, key, a.label, a.args) : (floorOpen = null, $.ui.invalidate('ui.render'))) })
+    })
+  if (actions.length) out.push(el.Box({ key: `actions-${key}`, flexDirection: 'row', flexWrap: 'wrap', gap: 'sm', children: actions }))
+  return out
+}
+
+// D109: the floor as Box/Text/Button on every screen. A task row opens that task; an item row opens its plan.
+function floorTree($: any, el: any, surface: string): unknown {
+  const rows: unknown[] = [el.Text({ key: 'floor-head', children: ['factory floor'], bold: true })]
+  if (!floor.tasks.length) rows.push(el.Text({ key: 'floor-none', dimColor: true, children: ['  no tasks'] }))
+  for (const s of sortSummaries(floor.tasks.map((t) => t.summary))) {
+    const t = floor.tasks.find((x) => x.summary === s)!
+    const [head, sub] = summaryLines(s, { project: true })
+    const label = el.Text({ children: ['  ' + head.text], ...(head.color ? { color: head.color } : {}), ...(head.bold ? { bold: true } : {}), wrap: 'truncate-end' })
+    rows.push(el.Button({ key: `task-${t.project}/${t.id}`, plain: true, onPress: () => pick($, t.id, t.project, s.title ?? null), children: [label] }))
+    rows.push(el.Text({ dimColor: true, children: [`    ${sub.text} · ${t.status}${t.mode === 'unattended' ? ' · unattended' : ''}`], wrap: 'truncate-end' }))
+  }
+  const blocking = floor.items.filter((i) => i.blocking)
+  const other = floor.items.filter((i) => !i.blocking)
+  rows.push(el.Text({ key: 'inbox-head', children: [`inbox: ${blocking.length} blocking, ${other.length} other`], bold: true }))
+  for (const i of [...blocking, ...other]) {
+    const key = itemKey(i)
+    const line = `  ${i.blocking ? '!' : '·'} ${key}  ${i.kind}: ${i.title}`
+    const label = el.Text({ children: [line], ...(i.blocking ? { color: 'yellow', bold: true } : {}), wrap: 'truncate-end' })
+    rows.push(el.Button({ key: `item-${key}`, plain: true, onPress: () => {
+      floorOpen = floorOpen === key ? null : key
+      floorChoices = {}
+      floorConfirm = null
+      $.ui.invalidate('ui.render')
+    }, children: [label] }))
+    if (floorOpen === key) rows.push(...itemDetail($, el, i, surface))
+  }
+  return el.Box({ flexDirection: 'column', children: rows })
 }
 
 function firstLine(err: unknown): string {
@@ -750,20 +884,21 @@ export function register(on: any): void {
     const graphical = e.surface === 'desktop' || e.surface === 'vscode'
     const width = Math.max(260, Math.min(520, ((e.props?.bodyColumns as number) ?? 40) * 8))
     const drawSvg = graphical && Boolean(Svg)
-    if (view === 'floor') {
-      await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', tasks: floor.tasks.length, items: floor.items.length })
-      if (drawSvg) return Svg({ source: renderFloorSvg(floor, width), alt: renderFloorLines(floor).map((l) => l.text).join('\n') })
-      return linesTree(Box, Text, renderFloorLines(floor))
+    if (view === 'floor' && !picked) {
+      await logRender($, { surface: e.surface, view, kind: 'tree', tasks: floor.tasks.length, items: floor.items.length })
+      return floorTree($, el, String(e.surface))
     }
     if (!adapter) return Text({ children: ['bake: no project yet'] })
     const d = drawn()
-    const model = paneModel(adapter.graph, d.state, skillName, d.ctx)
+    // A task picked on the floor may be another project's: draw it with that project's graph.
+    const own = picked && picked.project !== state.project ? effectiveAdapter(adapters.find((a) => a.project === picked!.project) ?? null, picked.project) : adapter
+    const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx)
     await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: d.state.project, stage: d.state.stage, waiting: d.state.waiting, route: d.state.route, task: d.ctx?.id ?? null })
     const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)
     const files = resources()
     const lines = renderLines(model, cols)
     // D73: a picked task gets a way back on top; the own view gets the pick list below.
-    const top = picked ? [backButton($, el, !drawSvg)] : []
+    const top = picked ? [view === 'floor' ? floorBack($, el, !drawSvg) : backButton($, el, !drawSvg)] : []
     const below = picked ? [] : pickTree($, el, !drawSvg)
     if (drawSvg) {
       const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((f) => f.label).join(', ')}` : '')

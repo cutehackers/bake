@@ -56,6 +56,11 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
   on('command.register', () => ({ value: undefined }))
   on('process.run', (_$: any, e: any) => {
     const argv = e.argv.join(' ')
+    // D109: the floor runs bake through node and the plugin's bin/bake.ts.
+    if (argv.includes('bin/bake.ts')) {
+      w.log.push('run ' + e.argv.slice(e.argv.findIndex((x: string) => x.endsWith('bin/bake.ts')) + 1).join(' '))
+      return { value: { exitCode: 0, stdout: 'answered\n', stderr: '' } }
+    }
     if (argv.includes('remote get-url')) return { value: { exitCode: 0, stdout: REMOTE, stderr: '' } }
     if (argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: '/repo/.git', stderr: '' } }
     return { value: { exitCode: 1, stdout: '', stderr: '' } }
@@ -867,4 +872,73 @@ test('spec 2026-11-12 D9: pane and floor follow a flat layout', async ($: any, o
   await term.unmount()
   await $.command.run({ command: 'bake-floor', args: '' })
   expect(await paneText($)).toMatch(/Flat spec title/)
+})
+
+// D109, D110: the floor answers in place: an item opens its plan, a choice runs bake and the floor is read again.
+const GATE_ITEM = { id: 'gate-1', project: 'repo', task_id: null, kind: 'gate', blocking: true, title: 'Approve the spec?', body: 'Approve the spec?\n  - Revise\n  - Approve (Recommended)', questions: [{ question: 'Approve the spec?', options: ['Revise', 'Approve (Recommended)'] }], created_at: '2026-11-20T00:00:00Z', created_by: 't' }
+
+test('D109 a floor item opens its plan; a choice runs bake answer, toasts and reads the floor again', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/repo/inbox/gate-1.json', JSON.stringify(GATE_ITEM))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  await desk.press({ key: 'item-repo/gate-1' })
+  await desk.redraw()
+  const texts = (await desk.findAll({ type: 'Text' })).map((f: any) => f.text).join('\n')
+  expect(texts).toMatch(/Recommended: Approve \(Recommended\) · The run marked this option recommended\./)
+  const lists = w.log.filter((l) => l === 'list /h').length
+  await desk.press({ key: 'choice-repo/gate-1-0-1' })
+  await desk.redraw()
+  expect(w.log).toContain('run answer gate-1 --project repo --choice Approve the spec?=Approve (Recommended)')
+  expect(w.toasts.at(-1)).toBe('answered')
+  expect(w.log.filter((l) => l === 'list /h').length).toBeGreaterThan(lists)
+  await desk.unmount()
+})
+
+test('D110 on a phone a choice waits for Confirm on the Mac; Mac-only actions are not drawn', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/repo/inbox/gate-1.json', JSON.stringify(GATE_ITEM))
+  w.write('/h/repo/inbox/interactive-1.json', JSON.stringify({ ...GATE_ITEM, id: 'interactive-1', kind: 'interactive', task_id: 'T9', questions: undefined, title: 'needs a person', body: 'Continue with: bake open T9' }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...PANE })
+  await phone.press({ key: 'item-repo/gate-1' })
+  await phone.redraw()
+  await phone.press({ key: 'choice-repo/gate-1-0-1' })
+  await phone.redraw()
+  expect(w.log.some((l) => l.startsWith('run '))).toBe(false)
+  expect(await phone.find({ key: 'confirm-repo/gate-1' })).toBeDefined()
+  await phone.press({ key: 'confirm-repo/gate-1' })
+  await phone.redraw()
+  expect(w.log).toContain('run answer gate-1 --project repo --choice Approve the spec?=Approve (Recommended)')
+  await phone.press({ key: 'item-repo/interactive-1' })
+  await phone.redraw()
+  expect(await phone.find({ key: 'action-repo/interactive-1-0' })).toBeUndefined()
+  await phone.unmount()
+  // The same opened item on the Mac's own screen offers Open in Terminal.
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  expect(await desk.find({ key: 'action-repo/interactive-1-0' })).toBeDefined()
+  await desk.unmount()
+})
+
+test('D109 a task row opens that task, from another project too, with a way back to the floor', async ($: any, on: any) => {
+  const w = world(on)
+  const t = record('other', 'T5')
+  w.append(t, { type: 'created', mode: 'interactive', title: 'Other work', project: 'other' })
+  w.append(t, { type: 'bound', session_id: 'dddd4444' })
+  w.append(t, stageLine('dddd4444', 'implement'))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  await term.press({ key: 'task-other/T5' })
+  await term.redraw()
+  const shown = (await term.findAll({ type: 'Text' })).map((f: any) => f.text).join('\n')
+  expect(shown).toMatch(/Task: Other work/)
+  expect(await term.find({ key: 'floor-back' })).toBeDefined()
+  await term.press({ key: 'floor-back' })
+  await term.redraw()
+  const back = (await term.findAll({ type: 'Text' })).map((f: any) => f.text).join('\n')
+  expect(back).toMatch(/factory floor/)
+  await term.unmount()
 })

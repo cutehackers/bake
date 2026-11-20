@@ -597,6 +597,11 @@ export interface FloorItem {
   kind: string
   blocking: boolean
   title: string
+  // D109: what the floor needs to answer the item in place.
+  body?: string
+  task_id?: string | null
+  questions?: { question: string; options: string[] }[]
+  details?: Record<string, unknown>
 }
 
 export interface FloorModel {

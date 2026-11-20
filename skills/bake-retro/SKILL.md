@@ -97,19 +97,13 @@ Run `bake inbox --proposals --long --project <project>` once. It lists the open 
 prints `inbox: empty`, report that one line and go on. bake never closes these by itself (D100); the
 person decides each one here.
 
-For each item, read its body and recommend one choice with a one-line reason taken from that body: the
-evaluation numbers for an improvement, the metrics that got worse for a rollback, the evidence for a
-gate reduction. Do not invent evidence the body does not have. Ask with AskUserQuestion, one item per
-question, the recommended option first with "(Recommended)":
-
-- improvement: `Accept` → `bake improve accept <candidate-id>`, `Reject` → `bake improve reject <candidate-id>`.
-- rollback: `Roll back` → `bake improve rollback <candidate-id>`, `Keep` → `bake answer <item-id> --text keep`.
-- gate-reduction: `Accept` → the `bake gates accept|revert <kind>` its body names.
-- promotion, project-proposal, mixed-flow: `Done` → `bake answer <item-id> --text done`.
-- Every item also has `Not now`: change nothing, the item stays open.
-
-The candidate id and the command are in the item's body. The accept, reject and rollback commands answer
-their item themselves; report what each command prints.
+For each item, run `bake inbox plan <item-id> --project <project>`. It prints the same plan the factory
+floor draws (D108): `actions` (each with `label`, `args` for `bake`, or a `link`, and `recommended`) and
+`reason`, the evidence from the item's body. Ask with AskUserQuestion, one item per question: the
+recommended action first with "(Recommended)" and the plan's `reason` as the description; then the other
+actions; then `Not now` (change nothing, the item stays open). Do not invent evidence the plan does not
+have. On a choice, run `bake <args>` exactly as the plan gives them, or show the `link`. An action with
+`args: null` changes nothing. The commands answer their item themselves; report what each prints.
 
 ## 8. Report
 
