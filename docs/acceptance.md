@@ -351,3 +351,21 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
   저장소에도 골라지지 않았다(`24998a7:lib/node/commands/f2.ts:73`부터 있던 동작). 그래서 실행 중 `bake verify`가 "no verify.command"로 실패했고
   메인 세션이 `--command "npm test"`로 돌렸다.
 - 끝난 뒤 scratch 저장소와 scratch `BAKE_HOME`은 이 세션의 scratchpad에만 있고, 사용자 `~/.bake`에는 쓰지 않았다.
+
+## goal 2026-11-20 "bake가 기다리는 일을 floor 한 곳에서" (D98–D113, 0.7.6)
+
+2026-11-21, bake 0.7.6(설치본 `~/.claude/plugins/cache/bake/bake/0.7.6`), node v26, gh 2.104.0, macOS.
+
+- **설치와 삭제(D113 setup)**: 임시 `HOME`과 `CLAUDE_CONFIG_DIR`에서 `claude plugin install bake --marketplace <checkout>` → 설치본의
+  `bake setup --no-agent` → `bake doctor`(첫 줄 `bake 0.7.6`) → `bake remove --purge`. setup이 실제 `osacompile`로
+  `$HOME/.bake/bin/Bake Notifier.app`을 만들었고, remove가 `bin/`째 지웠다.
+- **inbox 정리(D99–D104)**: 0.7.5 설치본 아래에서 이 checkout의 `bake inbox prune --apply`로 27개, D102–D104 뒤 15개를 닫았다. 남은 열린
+  항목은 사람이 정할 mixed-flow 제안 하나였다. bake 저장소의 pr-ready 3개는 활성 gh 계정이 저장소를 보지 못해 남아 있었고(`gh pr view 4`가
+  "Could not resolve to a Repository"), D102의 다른 계정 재시도로 `MERGED`를 읽어 닫혔다.
+- **설치본 launchd tick(D105–D107)**: `launchctl kickstart -k gui/<uid>/com.bake.bake` 뒤 `tick.log`에 bake의 `ended pr`인데 PR이 없는
+  작업 2개가 `archived`, 에이전트가 없는 981park-flutter-app과 vault-builder의 병합된 작업 8개가 `merged (archived)`, `ended pr`(branch
+  `main`) 하나가 `archived`, 3일 넘게 멈춘 작업이 `ensure-idle-item`으로 찍혔다. sgp-981-app과 vault-graph 에이전트도 kickstart했다. 그 뒤
+  `bake tasks`는 제목과 함께 열린 대화형 작업 25개, `bake inbox`는 `idle-task` 21개와 mixed-flow 1개만 보였다. 모두 사람이 정할 항목이다.
+- **알림 applet(D113)**: 설치본 코드의 `postThroughApp`으로 시험 알림 한 건을 보냈다. applet이 `pending/`을 비우고 `last.json`을 남겼다.
+- **사람이 확인할 것**: (1) 새 세션의 `/bake-floor`에서 inbox 행을 누르면 권장 선택이 펼쳐지고, 선택지를 누르면 항목이 닫히며 목록이 바로
+  바뀌는지. (2) 위 시험 알림을 누르면 Terminal에서 doctor 작업의 `claude`가 열리는지. 결과는 이 절에 덧붙인다.
