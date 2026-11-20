@@ -4,7 +4,7 @@
 export const STATUS_KINDS = ['pr-ready', 'push-gate', 'failed', 'verify-weak'] as const
 export const PROPOSAL_KINDS = ['improvement', 'promotion', 'gate-reduction', 'rollback', 'project-proposal', 'mixed-flow'] as const
 
-export type CloseReason = 'pr-merged' | 'pr-closed' | 'superseded'
+export type CloseReason = 'pr-merged' | 'pr-closed' | 'superseded' | 'branch-gone' | 'handed-off'
 export type PrStateName = 'open' | 'merged' | 'closed' | 'none' | 'error'
 
 export interface ClosableItem {
@@ -13,6 +13,7 @@ export interface ClosableItem {
   title: string
   created_at: string
   branch?: string | null
+  cause?: string
   body?: string
   details?: Record<string, unknown>
 }
@@ -50,12 +51,40 @@ export function itemBranch(it: ClosableItem): string | null {
   return null
 }
 
-// What gh is asked about for this item: its branch, else a pr-ready item's PR address.
+// D104 (1): the sha a title names when it names no branch (a review record for a commit).
+const TITLE_SHA = /^no bake-reviewer Ready record for ([0-9a-f]{7,40})$/
+
+// What gh is asked about for this item: its branch, else a pr-ready item's PR address, else `sha:<sha>`
+// for a title that names only a commit.
 export function prRef(it: ClosableItem): string | null {
   const branch = itemBranch(it)
   if (branch) return branch
   const url = it.details?.url
-  return it.kind === 'pr-ready' && typeof url === 'string' && url ? url : null
+  if (it.kind === 'pr-ready' && typeof url === 'string' && url) return url
+  const sha = TITLE_SHA.exec(it.title)
+  return sha ? `sha:${sha[1]}` : null
+}
+
+// D103: what failed. A failed item's title without its branch, shas and numbers; for the other status kinds
+// the kind, since each run judges the whole branch again. An item's own `cause` wins.
+export function itemCause(it: ClosableItem): string {
+  if (typeof it.cause === 'string' && it.cause) return it.cause
+  if (it.kind !== 'failed') return it.kind
+  let t = it.title
+  const branch = itemBranch(it)
+  if (branch) t = t.split(branch).join('{branch}')
+  return t.replace(/\b[0-9a-f]{7,40}\b/g, '{sha}').replace(/\d+/g, '#').trim()
+}
+
+const sameKey = (a: ClosableItem, b: ClosableItem): boolean => {
+  const ba = itemBranch(a)
+  return Boolean(ba) && a.kind === b.kind && ba === itemBranch(b) && itemCause(a) === itemCause(b)
+}
+
+// D103: the open items a just-written status item replaces: same kind, branch and cause, and older.
+export function supersededBy(open: ClosableItem[], fresh: ClosableItem): string[] {
+  if (!isStatusKind(fresh.kind) || !itemBranch(fresh)) return []
+  return open.filter((it) => it.id !== fresh.id && sameKey(it, fresh) && !newer(it, fresh)).map((it) => it.id).sort()
 }
 
 // The refs to ask gh about: one per ref of an open status item.
@@ -71,23 +100,34 @@ export function refsToCheck(items: ClosableItem[]): string[] {
 
 const newer = (a: ClosableItem, b: ClosableItem) => a.created_at > b.created_at || (a.created_at === b.created_at && a.id > b.id)
 
-// D99: open status items to close. (2) An item with a newer item of the same kind and branch is superseded.
-// (1) Every other item whose PR was merged or closed is closed for that. Items that are not status items,
-// or whose branch is unknown, are never in the result. `items` are the open items only.
-export function closeDecisions(items: ClosableItem[], prStates: Record<string, PrStateName>): CloseDecision[] {
-  const status = items.filter((it) => isStatusKind(it.kind))
-  const latest = new Map<string, ClosableItem>()
-  for (const it of status) {
+// D104 (2): the branches to look for on the remote and in the main checkout: those of open status items
+// whose ref gh answered `none` (no pull request).
+export function branchesToCheck(items: ClosableItem[], prStates: Record<string, PrStateName>): string[] {
+  const out = new Set<string>()
+  for (const it of items) {
+    if (!isStatusKind(it.kind)) continue
     const branch = itemBranch(it)
-    if (!branch) continue
-    const key = `${it.kind}\u0000${branch}`
-    const cur = latest.get(key)
-    if (!cur || newer(it, cur)) latest.set(key, it)
+    if (branch && prStates[branch] === 'none') out.add(branch)
   }
+  return [...out].sort()
+}
+
+// D99, D103, D104: open status items to close. (2) An item with a newer item of the same kind, branch and
+// cause is superseded. (1) Every other item whose PR was merged or closed is closed for that; one with no PR
+// whose branch is gone everywhere (`gone`) is branch-gone. An item whose branch stays unknown is handed-off
+// once a newer pr-ready item exists in `all` (every item of the project, answered or not). Items that are not
+// status items are never in the result. `items` are the open items only.
+export function closeDecisions(
+  items: ClosableItem[],
+  prStates: Record<string, PrStateName>,
+  opts: { gone?: Set<string>; all?: ClosableItem[] } = {},
+): CloseDecision[] {
+  const status = items.filter((it) => isStatusKind(it.kind))
   const out: CloseDecision[] = []
+  const handedOff = (opts.all ?? items).filter((it) => it.kind === 'pr-ready')
   for (const it of status) {
     const branch = itemBranch(it)
-    if (branch && latest.get(`${it.kind}\u0000${branch}`) !== it) {
+    if (branch && status.some((o) => o !== it && sameKey(o, it) && newer(o, it))) {
       out.push({ id: it.id, reason: 'superseded' })
       continue
     }
@@ -95,6 +135,8 @@ export function closeDecisions(items: ClosableItem[], prStates: Record<string, P
     const st = ref ? prStates[ref] : undefined
     if (st === 'merged') out.push({ id: it.id, reason: 'pr-merged' })
     else if (st === 'closed') out.push({ id: it.id, reason: 'pr-closed' })
+    else if (st === 'none' && branch && opts.gone?.has(branch)) out.push({ id: it.id, reason: 'branch-gone' })
+    else if (!ref && handedOff.some((p) => p !== it && newer(p, it))) out.push({ id: it.id, reason: 'handed-off' })
   }
   return out.sort((a, b) => a.id.localeCompare(b.id))
 }

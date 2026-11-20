@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { closeDecisions, itemBranch, itemsDecidedBy, prRef, refsToCheck } from '../lib/inboxclose.ts'
 import type { ClosableItem } from '../lib/inboxclose.ts'
+import * as mod from '../lib/inboxclose.ts'
 
 const item = (id: string, kind: string, title: string, at: string, more: Partial<ClosableItem> = {}): ClosableItem => ({ id, kind, title, created_at: at, ...more })
 
@@ -66,4 +67,54 @@ test('D100: a person command answers only the proposal items that name it', () =
   assert.deepEqual(itemsDecidedBy(items, { cmd: 'gates', action: 'revert', kind: 'plan' }), ['gate-revert-plan-2026-11-01'])
   assert.deepEqual(itemsDecidedBy(items, { cmd: 'improve', action: 'reject', id: 'c-1' }), ['improvement-1', 'improvement-3', 'improvement-4'])
   assert.deepEqual(itemsDecidedBy(items, { cmd: 'improve', action: 'rollback', id: 'c-1' }), ['rollback-c-1'])
+})
+
+// D103: the cause of a status item; only items with the same cause supersede each other.
+test('D103: cause is the title without branch, sha and numbers for failed; the kind for other status items', () => {
+  const { itemCause } = mod
+  assert.equal(itemCause(item('a', 'failed', 'no bake-reviewer Ready record for 16a2feff', 't')), itemCause(item('b', 'failed', 'no bake-reviewer Ready record for 8d4ecb2f', 't')))
+  assert.notEqual(itemCause(item('a', 'failed', 'no bake-reviewer Ready record for 16a2feff', 't')), itemCause(item('b', 'failed', 'gh pr create failed for feat/a', 't')))
+  assert.equal(itemCause(item('a', 'failed', 'gh pr create failed for feat/a', 't', { branch: 'feat/a' })), itemCause(item('b', 'failed', 'gh pr create failed for feat/b', 't', { branch: 'feat/b' })))
+  assert.equal(itemCause(item('a', 'push-gate', 'push gate found 4 finding(s) on feat/a', 't')), 'push-gate')
+  assert.equal(itemCause(item('a', 'verify-weak', 'not pushing feat/a: no test ran', 't')), 'verify-weak')
+  assert.equal(itemCause(item('a', 'failed', 'x', 't', { cause: 'given' })), 'given')
+})
+
+test('D103: a different failure on the same branch does not close an earlier one', () => {
+  const items = [
+    item('rw', 'failed', 'bake-reviewer still requires changes on feat/a after 3 rounds', '2026-11-01T00:00:00Z', { branch: 'feat/a' }),
+    item('f-1', 'failed', 'feat/a is waiting for a person after three review rounds', '2026-11-02T00:00:00Z', { branch: 'feat/a' }),
+    item('f-2', 'failed', 'gh pr create failed for feat/a', '2026-11-03T00:00:00Z', { branch: 'feat/a' }),
+    item('f-3', 'failed', 'gh pr create failed for feat/a', '2026-11-04T00:00:00Z', { branch: 'feat/a' }),
+  ]
+  assert.deepEqual(closeDecisions(items, {}), [{ id: 'f-2', reason: 'superseded' }])
+  const fresh = item('f-4', 'failed', 'gh pr create failed for feat/a', '2026-11-05T00:00:00Z', { branch: 'feat/a' })
+  assert.deepEqual(mod.supersededBy(items, fresh), ['f-2', 'f-3'])
+  assert.deepEqual(mod.supersededBy(items, item('pm', 'promotion', 'x', 'z', { branch: 'feat/a' })), [])
+})
+
+test('D104 (1): a title with only a sha is asked about by that sha', () => {
+  const it = item('a', 'failed', 'no bake-reviewer Ready record for 16a2feff', 't')
+  assert.equal(prRef(it), 'sha:16a2feff')
+  assert.deepEqual(closeDecisions([it], { 'sha:16a2feff': 'merged' }), [{ id: 'a', reason: 'pr-merged' }])
+})
+
+test('D104 (2): a status item whose branch has no PR and is gone everywhere closes as branch-gone', () => {
+  const items = [
+    item('f-1', 'failed', 'gh pr create failed for feat/g', '2026-11-01T00:00:00Z'),
+    item('vw', 'verify-weak', 'not pushing feat/h: no test ran', '2026-11-01T00:00:00Z'),
+  ]
+  const states = { 'feat/g': 'none', 'feat/h': 'none' } as const
+  assert.deepEqual(mod.branchesToCheck(items, states), ['feat/g', 'feat/h'])
+  assert.deepEqual(closeDecisions(items, states, { gone: new Set(['feat/g']) }), [{ id: 'f-1', reason: 'branch-gone' }])
+  // An error state never asks about the branch.
+  assert.deepEqual(mod.branchesToCheck(items, { 'feat/g': 'error' }), [])
+})
+
+test('D104 (3): a status item with no branch closes when a newer pr-ready exists in the project', () => {
+  const dirty = item('f-1', 'failed', 'working tree is not clean', '2026-11-01T00:00:00Z')
+  const older = item('pr-0', 'pr-ready', 'PR ready to merge: z', '2026-10-01T00:00:00Z', { branch: 'feat/z' })
+  assert.deepEqual(closeDecisions([dirty], {}, { all: [dirty, older] }), [])
+  const newer = item('pr-1', 'pr-ready', 'PR ready to merge: y', '2026-11-02T00:00:00Z', { branch: 'feat/y' })
+  assert.deepEqual(closeDecisions([dirty], {}, { all: [dirty, older, newer] }), [{ id: 'f-1', reason: 'handed-off' }])
 })

@@ -26,7 +26,7 @@ function world(remote = 'https://github.com/me/tool.git') {
   fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
   fs.copyFileSync(path.join(ROOT, 'test', 'fixtures', 'adapters', 'team-app.json'), path.join(home, 'adapters', 'team-app.json'))
   const log = path.join(dir, 'fake.log')
-  const env = { BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_CLAUDE_BIN: FAKE, FAKE_LOG: log, BAKE_NO_LAUNCHCTL: '1', BAKE_LAUNCH_AGENTS_DIR: path.join(dir, 'agents') }
+  const env = { BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_GH_ACCOUNTS: '', BAKE_CLAUDE_BIN: FAKE, FAKE_LOG: log, BAKE_NO_LAUNCHCTL: '1', BAKE_LAUNCH_AGENTS_DIR: path.join(dir, 'agents') }
   const bake = (args: string[], extra: Record<string, string> = {}, cwd = repo) =>
     spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...env, ...extra } })
   return { dir, home, repo, g, bake, log, env }

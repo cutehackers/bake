@@ -85,9 +85,11 @@ export function resolveProject(cwd: string): Project {
 export function resolveProjectByKey(key: string): Project | null {
   const l = loadAdapters().find((x) => x.adapter.project === key)
   const dirs = projectDirs(key)
-  const meta = readJson<{ repo: string }>(path.join(dirs.root, 'project.json'))
+  const meta = readJson<{ repo: string; remote?: string | null }>(path.join(dirs.root, 'project.json'))
   const repo = meta?.repo && fs.existsSync(meta.repo) ? meta.repo : null
-  if (!l && !repo) return null
+  // D102: a moved checkout still has its remote, so gh can be asked by owner/name.
+  const knownRemote = typeof meta?.remote === 'string' && meta.remote ? meta.remote : null
+  if (!l && !repo && !knownRemote) return null
   return {
     key,
     selected: l?.adapter ?? null,
@@ -96,7 +98,7 @@ export function resolveProjectByKey(key: string): Project | null {
     cwd: repo ?? process.cwd(),
     repoRoot: repo,
     mainWorktree: repo,
-    remote: repo ? remoteUrl(repo) : null,
+    remote: (repo ? remoteUrl(repo) : null) ?? knownRemote,
     dirs,
   }
 }

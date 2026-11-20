@@ -12,6 +12,7 @@ import { appendJsonl, ensureDir, listDirs, readJson, writeJsonAtomic } from '../
 import { addTask, appendEvent, isQueued, readEvents, readRequest, readStatus, runLockFile, taskIds, writeStatus, lastSession } from '../tasks.ts'
 import type { TaskRequest } from '../tasks.ts'
 import { acquire, isLocked, FLOCK, readFirstLine, withLock } from '../lock.ts'
+import type { PrLookup } from '../inbox.ts'
 import { answeredIds, closeStatusItems, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
 import { isProposalKind } from '../../inboxclose.ts'
 import type { InboxItem } from '../inbox.ts'
@@ -19,7 +20,8 @@ import { computeStatus, parseEvents } from '../../status.ts'
 import { gateRecords } from '../../gates.ts'
 import type { StageId } from '../../types.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
-import { defaultBranch, git, headSha, isClean, prState, remoteUrl, run, topLevel } from '../git.ts'
+import { branchGone, defaultBranch, gh, git, headSha, isClean, prState, remoteUrl, run, topLevel } from '../git.ts'
+import { repoSlug } from '../../github.ts'
 import { createWorktree, disposeWorktree, findWorktree, taskBranch } from '../worktree.ts'
 import type { Worktree } from '../worktree.ts'
 import { effectiveAllowed, allowedToolsArg, protectedBranches } from '../../headless.ts'
@@ -181,8 +183,7 @@ function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent
   if (!ref || !p.mainWorktree) return 'none'
   const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
   if (!touched) return 'none'
-  const st = prState(p.mainWorktree, ref).state
-  return st
+  return prState(p.mainWorktree, ref, repoSlug(p.remote)).state
 }
 
 function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): void {
@@ -350,13 +351,18 @@ function autoPrune(p: Project, now: number): void {
 
 // D99: after the tasks, close the status items whose PR was merged or closed or that a newer item replaced.
 // gh is asked once per branch of an open status item. A failure is reported and never fails tick.
-function prStateIn(cwd: string | null): ((ref: string) => 'open' | 'merged' | 'closed' | 'none' | 'error') | null {
-  return cwd ? (ref) => prState(cwd, ref).state : null
+// D102: with no checkout, gh is asked by the remote's owner/name; with neither, nothing is asked.
+function prLookup(p: Project | null): PrLookup | null {
+  if (!p) return null
+  const repo = repoSlug(p.remote)
+  const dir = p.mainWorktree ?? null
+  if (!dir && !repo) return null
+  return { state: (ref) => prState(dir ?? process.cwd(), ref, repo).state, gone: (b) => branchGone(dir, repo, b) }
 }
 
 function closeStale(p: Project): void {
   try {
-    const closed = closeStatusItems(p.key, { apply: true, prState: prStateIn(p.mainWorktree ?? null) })
+    const closed = closeStatusItems(p.key, { apply: true, pr: prLookup(p) })
     for (const c of closed) out(`closed ${c.item.id} (${c.decision.reason})`)
   } catch (e) {
     err(`close: ${e instanceof Error ? e.message : String(e)}`)
@@ -676,8 +682,7 @@ function inboxPrune(a: Args, projects: string[]): number {
   const apply = has(a, 'apply')
   const rows: string[] = []
   for (const project of projects) {
-    const repo = resolveProjectByKey(project)?.mainWorktree ?? null
-    for (const c of closeStatusItems(project, { apply, prState: prStateIn(repo) })) {
+    for (const c of closeStatusItems(project, { apply, pr: prLookup(resolveProjectByKey(project)) })) {
       rows.push(`${apply ? 'closed' : 'would close'} ${project}/${c.item.id}  ${c.decision.reason}  ${c.item.kind}: ${c.item.title}`)
     }
   }
@@ -853,6 +858,8 @@ export function handoff(a: Args): number {
     out(`handoff stopped: ${title}`)
     return 2
   }
+  // D104: every stop names the branch it is about, the early ones included.
+  stopBranch = git(cwd, 'branch', '--show-current') || null
   // D10: bake's own changes are never pushed by a run.
   if (p.mainWorktree && realish(p.mainWorktree) === realish(BAKE_ROOT)) return block('failed', 'refusing to hand off the bake repository itself', 'Changes to bake are committed by the person (D10).')
   // In a task, git paths and the base commit come from the record made outside the sandbox (D41).
@@ -942,7 +949,8 @@ export function handoff(a: Args): number {
   const leaked = findSecrets(title + '\n' + body)
   if (leaked.length) return block('push-gate', `the PR title or body matches a secret pattern (${leaked.join(', ')})`, 'The branch is pushed; write the PR by hand.')
   // D52: a fix after the PR opened (CI, review comments) goes to the PR the branch already has.
-  const existing = run('gh', ['pr', 'view', branch, '--json', 'state,url'], { cwd, env, timeoutMs: 60_000 })
+  const ghKey = repoSlug(url) ?? cwd
+  const existing = gh(['pr', 'view', branch, '--json', 'state,url'], { cwd, env, timeoutMs: 60_000, key: ghKey })
   if (existing.code === 0) {
     try {
       const v = JSON.parse(existing.stdout) as { state?: string; url?: string }
@@ -957,8 +965,8 @@ export function handoff(a: Args): number {
     }
   }
   const prArgs = ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body]
-  let pr = run('gh', prArgs, { cwd, env, timeoutMs: 120_000 })
-  if (pr.code !== 0) pr = run('gh', prArgs, { cwd, env, timeoutMs: 120_000 })
+  let pr = gh(prArgs, { cwd, env, timeoutMs: 120_000, key: ghKey })
+  if (pr.code !== 0) pr = gh(prArgs, { cwd, env, timeoutMs: 120_000, key: ghKey })
   if (pr.code !== 0) return block('failed', `gh pr create failed for ${branch}`, `${pr.stderr.trim().slice(0, 600)}\nThe branch is pushed (§8).`)
   const prUrl = pr.stdout.trim().split('\n').pop() ?? ''
   if (taskId) appendEvent(p.key, taskId, { type: 'pr', at: Date.now(), url: prUrl })

@@ -8,7 +8,7 @@ import { listFiles, readJson, writeOnce } from './fsx.ts'
 import { projectDirs } from './home.ts'
 import { notify } from './notify.ts'
 import { sanitize } from '../mask.ts'
-import { closeDecisions, itemsDecidedBy, refsToCheck } from '../inboxclose.ts'
+import { branchesToCheck, closeDecisions, isStatusKind, itemCause, itemsDecidedBy, refsToCheck, supersededBy } from '../inboxclose.ts'
 import type { CloseDecision, CloseReason, PersonCommand, PrStateName } from '../inboxclose.ts'
 
 export type ItemKind =
@@ -49,6 +49,8 @@ export interface InboxItem {
   gate?: { stage: string | null; session_id: string | null }
   // D99: the branch a status item is about.
   branch?: string | null
+  // D103: what failed, so only the same failure on the same branch replaces it.
+  cause?: string
 }
 
 export interface Answer {
@@ -85,8 +87,15 @@ export function createItem(
     body: sanitize(item.body).text,
     created_at: new Date().toISOString(),
   }
+  if (isStatusKind(full.kind)) full.cause = itemCause(full)
   const ok = writeOnce(path.join(dirs.inbox, `${full.id}.json`), JSON.stringify(full, null, 2) + '\n')
   if (!ok) return null
+  // D103: the same failure on the same branch is open once. Closing the older ones never fails the creator.
+  try {
+    for (const id of supersededBy(openItems(project), full)) closeItem(project, id, 'tick', 'superseded')
+  } catch {
+    // the next tick closes them
+  }
   // D27: the creator notifies at once for blocking items.
   if (full.blocking && opts.notify !== false) notify(`bake: ${project}`, `${full.kind}: ${full.title}`)
   return full
@@ -139,18 +148,27 @@ export function closeItem(project: string, id: string, by: 'person' | 'tick', re
   return writeAnswer(project, { item_id: id, answered_at: new Date().toISOString(), text: text || `closed: ${reason}`, closed_by: by, reason })
 }
 
-// D99, D101: the open status items to close in one project. `prState` asks gh about one ref; it is called
-// once per ref and only when `withPr` is true. With `apply` the answers are written (closed_by tick).
-export function closeStatusItems(
-  project: string,
-  opts: { apply: boolean; prState: ((ref: string) => PrStateName) | null },
-): { item: InboxItem; decision: CloseDecision }[] {
-  const open = openItems(project)
+// D99, D101, D104: the open status items to close in one project. `pr.state` asks gh about one ref and
+// `pr.gone` whether a branch is gone everywhere; each is called once per ref or branch. Without `pr` only
+// superseded and handed-off items close. With `apply` the answers are written (closed_by tick).
+export interface PrLookup {
+  state: (ref: string) => PrStateName
+  gone: (branch: string) => boolean
+}
+
+export function closeStatusItems(project: string, opts: { apply: boolean; pr: PrLookup | null }): { item: InboxItem; decision: CloseDecision }[] {
+  const all = listItems(project)
+  const answered = answeredIds(project)
+  const open = all.filter((i) => !answered.has(i.id))
   const states: Record<string, PrStateName> = {}
-  if (opts.prState) for (const ref of refsToCheck(open)) states[ref] = opts.prState(ref)
+  const gone = new Set<string>()
+  if (opts.pr) {
+    for (const ref of refsToCheck(open)) states[ref] = opts.pr.state(ref)
+    for (const b of branchesToCheck(open, states)) if (opts.pr.gone(b)) gone.add(b)
+  }
   const byId = new Map(open.map((i) => [i.id, i]))
   const out: { item: InboxItem; decision: CloseDecision }[] = []
-  for (const d of closeDecisions(open, states)) {
+  for (const d of closeDecisions(open, states, { gone, all })) {
     const item = byId.get(d.id)!
     if (opts.apply && !closeItem(project, d.id, 'tick', d.reason)) continue
     out.push({ item, decision: d })

@@ -181,3 +181,38 @@ test('D101: inbox prune lists what it would close and closes only with --apply',
   assert.equal(answerOf(w.home, 'f-1'), null)
   assert.match(w.bake(['inbox', 'prune']).stdout, /nothing to close/)
 })
+
+// D102: gh that only the second account can see; D104: a branch with no PR that is gone everywhere.
+function ghWorld(script: string) {
+  const w = world()
+  const bin = path.join(path.dirname(w.home), 'ghbin')
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n${script}\nexit 1\n`)
+  return w
+}
+
+test('D102: a repository the active gh account cannot see is asked again as another logged-in account', () => {
+  const w = ghWorld(`[ "$1 $2 $3" = "auth token --user" ] && [ "$4" = "second" ] && echo tok-2 && exit 0
+[ "$1 $2" = "pr view" ] && [ "$GH_TOKEN" = "tok-2" ] && echo '{"state":"MERGED","url":"u"}' && exit 0
+[ "$1 $2" = "pr view" ] && echo "GraphQL: Could not resolve to a Repository with the name 'me/tool'. (repository)" >&2 && exit 1`)
+  putItem(w.home, 'pr-1', 'pr-ready', 'PR ready to merge: a', '2026-11-03T00:00:00Z', { branch: 'feat/a' })
+  w.bake(['metrics'])
+  process.env.BAKE_GH_ACCOUNTS = 'second'
+  try {
+    const r = w.bake(['inbox', 'prune', '--apply'])
+    assert.match(r.stdout, /closed tool\/pr-1 {2}pr-merged/, r.stderr)
+  } finally {
+    delete process.env.BAKE_GH_ACCOUNTS
+  }
+})
+
+test('D104 (2): a status item whose branch has no PR and is in neither the checkout nor the remote closes', () => {
+  const w = ghWorld(`[ "$1 $2" = "pr view" ] && echo 'no pull requests found for branch' >&2 && exit 1
+[ "$1" = "api" ] && echo 'gh: Branch not found (HTTP 404)' >&2 && exit 1`)
+  putItem(w.home, 'vw-gone', 'verify-weak', 'not pushing feat/gone: no test ran', '2026-11-01T00:00:00Z')
+  putItem(w.home, 'vw-here', 'verify-weak', 'not pushing main: no test ran', '2026-11-01T00:00:00Z')
+  w.bake(['metrics'])
+  const r = w.bake(['inbox', 'prune'])
+  assert.match(r.stdout, /would close tool\/vw-gone {2}branch-gone/, r.stderr)
+  // main is a branch of the checkout: it stays.
+  assert.doesNotMatch(r.stdout, /vw-here/)
+})
