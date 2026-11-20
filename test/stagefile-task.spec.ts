@@ -498,3 +498,28 @@ test('D98: a held task gets the handoff item with its branch and a blocked line,
   c.bash('bake handoff', out)
   assert.deepEqual(inboxOf(u.home), [])
 })
+
+// D111: the spec gate answer marks the held task's spec approved; the hook tells the model.
+test('D111: an approved Spec gate is recorded by stage.detect and the model is told', () => {
+  const s = sandbox()
+  const a = session(s, 'SA')
+  a.prompt('/bake add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  fs.appendFileSync(s.events(), JSON.stringify({ type: 'spec', at: Date.now(), spec_id: '2026-11-20-add-a-flag' }) + '\n')
+  fs.mkdirSync(path.join(s.home, KEY, 'specs', '2026-11-20-add-a-flag'), { recursive: true })
+  fs.writeFileSync(path.join(s.home, KEY, 'specs', '2026-11-20-add-a-flag', 'spec.md'), '# S1\n')
+  const questions = [{ header: 'Spec gate', question: 'Approve the spec?', options: [{ label: 'Approve (Recommended)' }, { label: 'Revise' }] }]
+  const base = { session_id: 'SA', cwd: s.repo, tool_name: 'AskUserQuestion' }
+  const env = { BAKE_HOME: s.home }
+  hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_input: { questions } }, env)
+  const r = hook('stage-detect', { ...base, hook_event_name: 'PostToolUse', tool_input: { questions, answers: { 'Approve the spec?': 'Approve (Recommended)' } }, tool_response: {} }, env)
+  const status = fs.readFileSync(path.join(s.home, KEY, 'specs', '2026-11-20-add-a-flag', 'status.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(status.at(-1).status, 'approved')
+  const told = JSON.parse(r.out).hookSpecificOutput
+  assert.equal(told.hookEventName, 'PostToolUse')
+  assert.match(told.additionalContext, /bake recorded the answer: bake spec mark 2026-11-20-add-a-flag approved → 2026-11-20-add-a-flag: approved/)
+  // Revise records nothing and prints nothing.
+  const again = hook('stage-detect', { ...base, hook_event_name: 'PostToolUse', tool_input: { questions, answers: { 'Approve the spec?': 'Revise' } }, tool_response: {} }, env)
+  assert.equal(again.out, '')
+})

@@ -81,21 +81,23 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 3. Read the `bake doctor` output from section 0 (run it now in an unattended run). If it says `no adapter: /bake` or the adapter status is `inferred`: run
    `bake adapter infer`, show the draft (verify command, base branch, sensitive paths, allowed tools,
    and `layout` when infer found where the repository already keeps its specs and tasks),
-   and ask the adapter gate as three questions in one AskUserQuestion call:
-   - Verify command: "Does `<detected command>` run this repository's tests?" Options: it is right
-     (Recommended), or the person types the command. With no detected command, ask for it.
-   - Spec location, when the draft has a `layout`: adopt it (Recommended), specs and tasks where the
-     repository already keeps them, shown as the `layout` paths; or user, specs in
+   and ask the adapter gate as three questions in one AskUserQuestion call. The headers and the first
+   word of each option are exact: bake reads them (D111).
+   - header `Verify command`: "Does `<detected command>` run this repository's tests?" Options: `Yes
+     (Recommended)`, or `No` and the person types the command. With no detected command, ask for it.
+   - header `Spec location`, when the draft has a `layout`: `Adopt the layout (Recommended)`, specs and
+     tasks where the repository already keeps them, shown as the `layout` paths; or `User`, specs in
      `$BAKE_HOME/<project>/specs/`, never committed.
-   - Spec location, without a `layout` in the draft: user (Recommended), specs in
-     `$BAKE_HOME/<project>/specs/`, never committed; or project, specs in `docs/specs/` of the repository,
+   - header `Spec location`, without a `layout` in the draft: `User (Recommended)`, specs in
+     `$BAKE_HOME/<project>/specs/`, never committed; or `Project`, specs in `docs/specs/` of the repository,
      so they go into the pull request with the change (in a team repository, agree on it with the team first).
-   - Unattended runs: turn them on (launchd runs queued tasks), or not now.
-   Then run `bake adapter approve` once with the answers: `--verify` when the detected command is right,
-   or `--verify-command "<cmd>"`; no `--specs` flag when the person adopted the drafted `layout`,
-   otherwise `--specs user` or `--specs project` (`--specs-dir <path>` when the person named another
-   folder); `--unattended` when they turned it on. Report what it prints, including the old fields it
-   removed. The person never edits the adapter JSON.
+   - header `Unattended runs`: `Turn on` (launchd runs queued tasks), or `Not now`.
+   bake runs `bake adapter approve` with the answers itself and tells you in the tool result ("bake
+   recorded the answer: ..."). Report what it says. Only when the result says bake could not record the
+   answer, or the person named another specs folder, run `bake adapter approve` yourself: `--verify` when
+   the detected command is right, or `--verify-command "<cmd>"`; no `--specs` flag when the person adopted
+   the drafted `layout`, otherwise `--specs user` or `--specs project` (`--specs-dir <path>` for another
+   folder); `--unattended` when they turned it on. The person never edits the adapter JSON.
 4. If the current branch is the base branch, create a feature branch now:
    `git switch -c bake/<short-slug>`. Never commit on the base branch.
 
@@ -155,7 +157,10 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> â€
 3. `bake stage spec-review`: spec gate with the summary, the check warning lines, what could be wrong, and
    each open decision. Rewrite the blocks the answers change (`by` with the person's answer, `status:
    decided`), then run `bake spec index <spec-id>` and `bake spec check <spec-id>` again and fix what it
-   lists before you continue. When the person approves, run `bake spec mark <id> approved`.
+   lists before you continue. Ask the approval itself with the header `Spec gate` and the options
+   `Approve (Recommended)` and `Revise`: when the person approves, bake marks the spec approved itself and
+   says so in the tool result (D111). Run `bake spec mark <id> approved` only when that result says bake
+   could not record it.
 4. `bake stage slice`: dispatch `bake-tasker` with the spec path, and the `tasks` and `task_file` values
    from the `bake spec new` JSON (`task_file` is the task file name pattern); it returns a breakdown and writes nothing. Slice gate: approve, merge, or split. Write the approved breakdown to `breakdown.md` beside the
    brief (D63; you are its only writer). Then send it back to the same tasker with SendMessage so it writes
