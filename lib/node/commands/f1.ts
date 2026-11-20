@@ -12,7 +12,8 @@ import { appendJsonl, ensureDir, listDirs, readJson, writeJsonAtomic } from '../
 import { addTask, appendEvent, isQueued, readEvents, readRequest, readStatus, runLockFile, taskIds, writeStatus, lastSession } from '../tasks.ts'
 import type { TaskRequest } from '../tasks.ts'
 import { acquire, isLocked, FLOCK, readFirstLine, withLock } from '../lock.ts'
-import { answeredIds, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
+import { answeredIds, closeStatusItems, createItem, listItems, openItems, readAnswer, readItem, writeAnswer, itemsForTask } from '../inbox.ts'
+import { isProposalKind } from '../../inboxclose.ts'
 import type { InboxItem } from '../inbox.ts'
 import { computeStatus, parseEvents } from '../../status.ts'
 import { gateRecords } from '../../gates.ts'
@@ -185,7 +186,7 @@ function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent
 }
 
 function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): void {
-  createItem(p.key, { id: `${kind}-${taskId}-${suffix}`, kind, task_id: taskId, title, body, created_by: 'tick' })
+  createItem(p.key, { id: `${kind}-${taskId}-${suffix}`, kind, task_id: taskId, title, body, branch: branchOf(p, taskId, readRequest(p.key, taskId)), created_by: 'tick' })
 }
 
 function hasBlockingItem(p: Project, taskId: string): boolean {
@@ -347,6 +348,21 @@ function autoPrune(p: Project, now: number): void {
   }
 }
 
+// D99: after the tasks, close the status items whose PR was merged or closed or that a newer item replaced.
+// gh is asked once per branch of an open status item. A failure is reported and never fails tick.
+function prStateIn(cwd: string | null): ((ref: string) => 'open' | 'merged' | 'closed' | 'none' | 'error') | null {
+  return cwd ? (ref) => prState(cwd, ref).state : null
+}
+
+function closeStale(p: Project): void {
+  try {
+    const closed = closeStatusItems(p.key, { apply: true, prState: prStateIn(p.mainWorktree ?? null) })
+    for (const c of closed) out(`closed ${c.item.id} (${c.decision.reason})`)
+  } catch (e) {
+    err(`close: ${e instanceof Error ? e.message : String(e)}`)
+  }
+}
+
 export async function tick(a: Args): Promise<number> {
   const p = projectFor(a)
   const reports = await tickProject(p)
@@ -355,6 +371,7 @@ export async function tick(a: Args): Promise<number> {
     return 0
   }
   for (const r of reports) out(`${r.task}: ${r.status} (${r.action})`)
+  closeStale(p)
   autoPrune(p, Date.now())
   return 0
 }
@@ -616,7 +633,7 @@ export function answer(a: Args): number {
   const text = flag(a, 'text') ?? a._.slice(1).join(' ')
   if (item.kind === 'gate' && !Object.keys(choices).length && !text) throw new CliError('a gate needs --option, --choice, or --text')
   const answeredAt = new Date()
-  if (!writeAnswer(project, { item_id: id, answered_at: answeredAt.toISOString(), text, choices: Object.keys(choices).length ? choices : undefined })) {
+  if (!writeAnswer(project, { item_id: id, answered_at: answeredAt.toISOString(), text, choices: Object.keys(choices).length ? choices : undefined, closed_by: 'person' })) {
     throw new CliError(`${id} already has an answer`)
   }
   // Unattended gates feed the same gate records as interactive ones (D29).
@@ -654,11 +671,29 @@ function spawnSyncInherit(cmd: string, args: string[], cwd: string): number {
   return r.status ?? 1
 }
 
-export function inbox(a: Args): number {
-  const projects = flag(a, 'project') ? [flag(a, 'project')!] : listDirs(bakeHome())
+// D101: show the open status items D99 would close, and close them with --apply (closed_by tick).
+function inboxPrune(a: Args, projects: string[]): number {
+  const apply = has(a, 'apply')
   const rows: string[] = []
   for (const project of projects) {
-    const items = has(a, 'all') ? listItems(project) : openItems(project)
+    const repo = resolveProjectByKey(project)?.mainWorktree ?? null
+    for (const c of closeStatusItems(project, { apply, prState: prStateIn(repo) })) {
+      rows.push(`${apply ? 'closed' : 'would close'} ${project}/${c.item.id}  ${c.decision.reason}  ${c.item.kind}: ${c.item.title}`)
+    }
+  }
+  out(rows.length ? rows.join('\n') : 'inbox prune: nothing to close')
+  if (rows.length && !apply) out('Run again with --apply to close them.')
+  return 0
+}
+
+export function inbox(a: Args): number {
+  const projects = flag(a, 'project') ? [flag(a, 'project')!] : listDirs(bakeHome())
+  if (a._[0] === 'prune') return inboxPrune(a, projects)
+  if (a._[0]) throw new CliError('bake inbox [--long] [--all] [--proposals] | prune [--apply]')
+  const rows: string[] = []
+  for (const project of projects) {
+    // D100: --proposals lists only the improvement proposals /bake-retro walks through.
+    const items = (has(a, 'all') ? listItems(project) : openItems(project)).filter((i) => !has(a, 'proposals') || isProposalKind(i.kind))
     items.sort((x, y) => Number(y.blocking) - Number(x.blocking) || x.created_at.localeCompare(y.created_at))
     for (const i of items) {
       rows.push(`${i.blocking ? '!' : '·'} ${project}/${i.id}  ${i.kind}: ${i.title}`)
@@ -804,9 +839,17 @@ export function handoff(a: Args): number {
   const p = projectFor(a)
   const cwd = process.cwd()
   const taskId = process.env.BAKE_TASK_ID ?? null
+  // D99: the branch the stop is about, once it is known.
+  let stopBranch: string | null = null
   const block = (kind: InboxItem['kind'], title: string, body: string): number => {
-    createItem(p.key, { kind, task_id: taskId, title, body, created_by: 'handoff' })
-    if (taskId) appendEvent(p.key, taskId, { type: 'blocked', at: Date.now(), item_id: kind, reason: title })
+    if (taskId) {
+      createItem(p.key, { kind, task_id: taskId, title, body, branch: stopBranch, created_by: 'handoff' })
+      appendEvent(p.key, taskId, { type: 'blocked', at: Date.now(), item_id: kind, reason: title })
+    } else {
+      // D98: a command does not know its session. stage.detect reads this line and writes the item only
+      // when the session holds an open task; otherwise the stop stays in this output.
+      out(`handoff item: ${JSON.stringify({ kind, title: sanitize(title).text, body: sanitize(body).text, branch: stopBranch })}`)
+    }
     out(`handoff stopped: ${title}`)
     return 2
   }
@@ -818,6 +861,7 @@ export function handoff(a: Args): number {
   const G = gitOps(cwd, trusted)
   const env = trusted ? trustedEnv(trusted) : process.env
   const branch = trusted ? trusted.branch : G.out('branch', '--show-current')
+  stopBranch = branch || null
   if (trusted && G.out('branch', '--show-current') !== trusted.branch) return block('failed', `HEAD is not on the task branch ${trusted.branch}`, 'Switch back to the task branch.')
   const base = p.adapter.git?.base ?? defaultBranch(cwd) ?? 'main'
   // (1) never the default or a protected branch.
@@ -924,6 +968,7 @@ export function handoff(a: Args): number {
     task_id: taskId,
     title: `PR ready to merge: ${title}`,
     body: prUrl,
+    branch,
     details: { url: prUrl, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings' },
     created_by: 'handoff',
   })

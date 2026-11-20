@@ -141,6 +141,31 @@ const PR_URL = /https?:\/\/[^\s"'\\]+\/pull\/\d+/
 // `bake handoff` prints `handoff stopped: <reason>` when a check stops it (D52).
 const HANDOFF_COMMAND = /(?:^|[\s;&|(])(?:\S*\/)?bake(?:\.ts)?\s+handoff(?:\s|$)/
 const HANDOFF_STOPPED = /handoff stopped: ([^\n\r"\\]+)/
+// D98: outside an unattended run, `bake handoff` prints the item it did not write as one JSON line.
+const HANDOFF_ITEM = /^handoff item: (\{.*\})$/m
+const HANDOFF_KINDS = ['failed', 'push-gate', 'verify-weak']
+
+export interface HandoffItem {
+  kind: string
+  title: string
+  body: string
+  branch: string | null
+}
+
+// The item a stopped interactive handoff printed, read from the command's own stdout. Null when absent or malformed.
+export function handoffItem(response: unknown): HandoffItem | null {
+  const r = response as { stdout?: unknown } | null
+  const text = typeof response === 'string' ? response : typeof r?.stdout === 'string' ? r.stdout : ''
+  const m = HANDOFF_ITEM.exec(text)
+  if (!m) return null
+  try {
+    const v = JSON.parse(m[1]) as Record<string, unknown>
+    if (typeof v.kind !== 'string' || !HANDOFF_KINDS.includes(v.kind) || typeof v.title !== 'string' || !v.title || typeof v.body !== 'string') return null
+    return { kind: v.kind, title: v.title, body: v.body, branch: typeof v.branch === 'string' && v.branch ? v.branch : null }
+  } catch {
+    return null
+  }
+}
 
 // `bake task new|bind|unbind` prints `task: <id>` or `task: none` as its first line (D45). Only a command part
 // that is itself `bake task ...` counts, so quoted text inside another command never binds. The result is read,
@@ -163,6 +188,8 @@ export function postInput(input: Record<string, unknown>, response: unknown): Re
   if (HANDOFF_COMMAND.test(command)) {
     const why = HANDOFF_STOPPED.exec(responseText(response))?.[1]?.trim()
     if (why) out = { ...out, _handoff_stopped: why }
+    const item = handoffItem(response)
+    if (item) out = { ...out, _handoff_item: item }
   }
   if (command && commandParts(command).some((p) => TASK_COMMAND.test(p))) {
     // The first task line: the bake task command prints it first, and later output of a chained command

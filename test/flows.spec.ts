@@ -86,8 +86,18 @@ test('R6: a stopped handoff waits on the person with its reason; the next stage 
   assert.equal(s.stage, 'handoff')
   assert.equal(s.waiting, true)
   assert.equal(s.blocked, 'push gate found 1 finding(s) on bake/x')
-  const t = text(s)
+  // D98: a session with no task gets no inbox item, so the pane does not point there.
+  assert.match(text(s), /⏸ YOUR TURN · Handoff stopped\n {2}push gate found 1 finding\(s\) on bake\/x\.$/m)
+  // A task's pane (bound or unattended) points at the inbox, where the item is.
+  const ctx = { id: 't1', title: 't', holder: null, mine: true, ended: null, archived: false, spec: null }
+  const t = renderLines(paneModel(BAKE_GRAPH, s, 'bake', ctx), 100).map((l) => l.text).join('\n')
   assert.match(t, /⏸ YOUR TURN · Handoff stopped\n {2}push gate found 1 finding\(s\) on bake\/x\. See the inbox \(\/bake-floor\)\.$/m)
+  // D98: the item line an interactive handoff prints is read from its stdout.
+  const item = { kind: 'push-gate', title: 'push gate found 1 finding(s) on bake/x', body: 'secret: a.ts', branch: 'bake/x' }
+  const post = postInput({ command: 'bake handoff --title t' }, { stdout: `handoff item: ${JSON.stringify(item)}\nhandoff stopped: ${item.title}\n`, stderr: '' })
+  assert.deepEqual(post._handoff_item, item)
+  assert.equal(postInput({ command: 'bake handoff' }, { stdout: 'handoff item: {"kind":"pr-ready","title":"x","body":""}\n' })._handoff_item, undefined)
+  assert.equal(postInput({ command: 'echo' }, { stdout: `handoff item: ${JSON.stringify(item)}\n` })._handoff_item, undefined)
   const fixed = run([edit()], undefined, s)
   assert.equal(fixed.blocked, null)
   assert.equal(fixed.waiting, false)

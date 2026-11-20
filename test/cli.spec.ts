@@ -310,9 +310,11 @@ test('A10: no test ran -> commit stays, no push, blocking verify-weak item', () 
   assert.equal(h.status, 2)
   assert.match(h.stdout, /no test ran/)
   assert.equal(spawnSync('git', ['--git-dir', bare, 'branch', '--list', 'bake/feat'], { encoding: 'utf8' }).stdout.trim(), '')
-  const items = fs.readdirSync(path.join(w.home, 'tool', 'inbox')).map((f) => JSON.parse(fs.readFileSync(path.join(w.home, 'tool', 'inbox', f), 'utf8')))
-  assert.equal(items[0].kind, 'verify-weak')
-  assert.equal(items[0].blocking, true)
+  // D98: outside an unattended run the item is printed for stage.detect, not written.
+  assert.equal(fs.existsSync(path.join(w.home, 'tool', 'inbox')), false)
+  const item = JSON.parse(/^handoff item: (.*)$/m.exec(h.stdout)![1])
+  assert.equal(item.kind, 'verify-weak')
+  assert.equal(item.branch, 'bake/feat')
 })
 
 test('A9: push gate finds a secret in any commit of the range -> not pushed, push-gate item', () => {
@@ -331,10 +333,13 @@ test('A9: push gate finds a secret in any commit of the range -> not pushed, pus
   assert.equal(h.status, 2)
   assert.match(h.stdout, /push gate found/)
   assert.equal(spawnSync('git', ['--git-dir', bare, 'branch', '--list', 'bake/leak'], { encoding: 'utf8' }).stdout.trim(), '')
-  const item = fs.readdirSync(path.join(w.home, 'tool', 'inbox')).map((f) => JSON.parse(fs.readFileSync(path.join(w.home, 'tool', 'inbox', f), 'utf8')))[0]
+  // D98: the item is printed for stage.detect (which writes it for a held task), masked like the inbox.
+  assert.equal(fs.existsSync(path.join(w.home, 'tool', 'inbox')), false)
+  const item = JSON.parse(/^handoff item: (.*)$/m.exec(h.stdout)![1])
   assert.equal(item.kind, 'push-gate')
+  assert.equal(item.branch, 'bake/leak')
   assert.match(item.body, /secret: cfg.ts \(AWS access key\)/)
-  assert.ok(!item.body.includes('AKIA'))
+  assert.ok(!h.stdout.includes('AKIA'))
 })
 
 test('handoff: verified, reviewed, clean -> pushes; gh failure leaves the branch pushed and a blocking item (§8)', () => {
@@ -516,6 +521,13 @@ test('D41: handoff ignores a tampered .git pointer, a moved base ref, and a plan
   assert.match(h.stdout, /push gate found/)
   assert.equal(fs.existsSync(pwned), false)
   assert.equal(spawnSync('git', ['--git-dir', path.join(w.dir, 'remote.git'), 'branch', '--list', `bake/${id}`], { encoding: 'utf8' }).stdout.trim(), '')
+  // A9, D98: an unattended run writes its blocking item itself, with the task and branch.
+  assert.doesNotMatch(h.stdout, /^handoff item:/m)
+  const items = fs.readdirSync(path.join(w.home, 'tool', 'inbox')).map((f) => JSON.parse(fs.readFileSync(path.join(w.home, 'tool', 'inbox', f), 'utf8')))
+  const gate = items.find((i) => i.kind === 'push-gate')
+  assert.equal(gate.task_id, id)
+  assert.equal(gate.blocking, true)
+  assert.equal(gate.branch, rec.branch)
 })
 
 test('verify.record: only a real `bake verify` call writes the record, with the adapter command', async () => {

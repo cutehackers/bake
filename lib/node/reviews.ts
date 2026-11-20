@@ -44,7 +44,7 @@ export function recordReview(dirs: ProjectDirs, cwd: string, message: string | n
     const rounds = readJsonl<{ branch: string; ready: boolean }>(path.join(dirs.reviews, 'log.jsonl')).filter((r) => r.branch === branch && !r.ready).length
     if (rounds >= MAX_REWORK) {
       const project = path.basename(dirs.root)
-      createItem(project, { id: `rework-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}`, kind: 'failed', task_id: process.env.BAKE_TASK_ID ?? null, title: `bake-reviewer still requires changes on ${branch} after ${rounds} rounds`, body: v.lines.join('\n'), created_by: 'review.record' })
+      createItem(project, { id: `rework-${branch.replace(/[^A-Za-z0-9._-]+/g, '-')}`, kind: 'failed', task_id: process.env.BAKE_TASK_ID ?? null, title: `bake-reviewer still requires changes on ${branch} after ${rounds} rounds`, body: v.lines.join('\n'), branch, created_by: 'review.record' })
     }
   }
   return rec

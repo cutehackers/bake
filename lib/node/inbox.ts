@@ -8,6 +8,8 @@ import { listFiles, readJson, writeOnce } from './fsx.ts'
 import { projectDirs } from './home.ts'
 import { notify } from './notify.ts'
 import { sanitize } from '../mask.ts'
+import { closeDecisions, itemsDecidedBy, refsToCheck } from '../inboxclose.ts'
+import type { CloseDecision, CloseReason, PersonCommand, PrStateName } from '../inboxclose.ts'
 
 export type ItemKind =
   // blocking
@@ -45,6 +47,8 @@ export interface InboxItem {
   details?: Record<string, unknown>
   // For gate items: where the run was, for gate records (D29).
   gate?: { stage: string | null; session_id: string | null }
+  // D99: the branch a status item is about.
+  branch?: string | null
 }
 
 export interface Answer {
@@ -53,6 +57,13 @@ export interface Answer {
   text: string
   // question -> chosen label(s)
   choices?: Record<string, string>
+  // D99: who closed the item. Absent means person (answers written before D99).
+  closed_by?: 'person' | 'tick'
+  reason?: CloseReason | 'accepted' | 'rejected'
+}
+
+export function closedByPerson(a: Answer): boolean {
+  return (a.closed_by ?? 'person') === 'person'
 }
 
 export function newItemId(prefix: string): string {
@@ -121,4 +132,37 @@ export function itemsForTask(project: string, taskId: string): string[] {
     }
   }
   return out
+}
+
+// D99–D101: close an item by writing its answer once. False when it already has one.
+export function closeItem(project: string, id: string, by: 'person' | 'tick', reason: NonNullable<Answer['reason']>, text = ''): boolean {
+  return writeAnswer(project, { item_id: id, answered_at: new Date().toISOString(), text: text || `closed: ${reason}`, closed_by: by, reason })
+}
+
+// D99, D101: the open status items to close in one project. `prState` asks gh about one ref; it is called
+// once per ref and only when `withPr` is true. With `apply` the answers are written (closed_by tick).
+export function closeStatusItems(
+  project: string,
+  opts: { apply: boolean; prState: ((ref: string) => PrStateName) | null },
+): { item: InboxItem; decision: CloseDecision }[] {
+  const open = openItems(project)
+  const states: Record<string, PrStateName> = {}
+  if (opts.prState) for (const ref of refsToCheck(open)) states[ref] = opts.prState(ref)
+  const byId = new Map(open.map((i) => [i.id, i]))
+  const out: { item: InboxItem; decision: CloseDecision }[] = []
+  for (const d of closeDecisions(open, states)) {
+    const item = byId.get(d.id)!
+    if (opts.apply && !closeItem(project, d.id, 'tick', d.reason)) continue
+    out.push({ item, decision: d })
+  }
+  return out
+}
+
+// D100: a person's command answers the open proposal items that name it. Never throws.
+export function closeDecidedItems(project: string, c: PersonCommand, reason: 'accepted' | 'rejected'): string[] {
+  try {
+    return itemsDecidedBy(openItems(project), c).filter((id) => closeItem(project, id, 'person', reason))
+  } catch {
+    return []
+  }
 }

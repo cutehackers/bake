@@ -463,3 +463,38 @@ test('D96: a forked session takes over the parent session task on its first even
   hook('stage-detect', { session_id: 'SC', cwd: s.repo, transcript_path: own, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: 'x.ts' } }, e)
   assert.ok(!fs.existsSync(path.join(s.home, KEY, 'state', 'SC.json')) || !s.state('SC').task_id)
 })
+
+// D98: stage.detect writes a stopped interactive handoff's item only for the task the session holds.
+test('D98: a held task gets the handoff item with its branch and a blocked line, no notification; an unbound session gets none', () => {
+  const item = { kind: 'push-gate', title: 'push gate found 1 finding(s) on feat/x', body: 'secret: a.ts (AWS access key)', branch: 'feat/x' }
+  const out = `handoff item: ${JSON.stringify(item)}\nhandoff stopped: ${item.title}\n`
+  const inboxOf = (home: string) => {
+    const dir = path.join(home, KEY, 'inbox')
+    return fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : []
+  }
+
+  const s = sandbox()
+  const a = session(s, 'SA')
+  a.prompt('/bake add a flag')
+  s.created()
+  a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  a.bash('bake handoff', out)
+  const [written] = inboxOf(s.home)
+  assert.equal(written.kind, 'push-gate')
+  assert.equal(written.task_id, TASK)
+  assert.equal(written.branch, 'feat/x')
+  assert.equal(written.blocking, true)
+  assert.deepEqual(s.lines().filter((l) => l.type === 'blocked').map((l) => [l.item_id, l.reason]), [[written.id, item.title]])
+  assert.equal(fs.existsSync(path.join(s.home, 'notifications.jsonl')), false)
+
+  // Another session that does not hold the task, and a session with no task, write nothing.
+  const b = session(s, 'SB')
+  b.prompt('/bake other')
+  b.bash('bake handoff', out)
+  assert.equal(inboxOf(s.home).length, 1)
+  const u = sandbox()
+  const c = session(u, 'SC')
+  c.prompt('/bake x')
+  c.bash('bake handoff', out)
+  assert.deepEqual(inboxOf(u.home), [])
+})

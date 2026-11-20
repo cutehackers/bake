@@ -4,6 +4,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import { autoTaskStage, detect, isSubagentCall, taskBinding } from '../stage.ts'
+import type { HandoffItem } from '../stage.ts'
 import { emptyState } from '../types.ts'
 import type { BakeEvent, StageState } from '../types.ts'
 import type { TaskEvent } from '../status.ts'
@@ -19,6 +20,7 @@ import type { Flow, FlowWarning } from '../mixedflow.ts'
 import { currentBranch } from './git.ts'
 import { appendJsonl, readJson, writeJsonAtomic } from './fsx.ts'
 import { createItem } from './inbox.ts'
+import type { InboxItem } from './inbox.ts'
 import type { Project } from './project.ts'
 import { rememberProject } from './project.ts'
 import { appendEvent, eventsFile, newTaskId, readRecord } from './tasks.ts'
@@ -253,6 +255,22 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
       const branch = currentBranch(p.cwd)
       if (branch) appendEvent(p.key, taskId, { type: 'pushed', at: now, branch })
       appendEvent(p.key, taskId, { type: 'pr', at: now, url: prUrl })
+    }
+  }
+
+  // D98: a stopped handoff in a session that holds an open task becomes that task's inbox item, without a
+  // notification (the person is in this session). With no task held, nothing is written.
+  const stop = toolInput._handoff_item as HandoffItem | undefined
+  if (stop && taskId && !envTask) {
+    try {
+      const events = readRecord(p.key, taskId)
+      const view = events ? foldRecord(taskId, events) : null
+      if (view && !view.ended && view.holder === sessionId) {
+        const item = createItem(p.key, { kind: stop.kind as InboxItem['kind'], task_id: taskId, title: stop.title, body: stop.body, branch: stop.branch, created_by: 'stage.detect' }, { notify: false })
+        if (item) appendEvent(p.key, taskId, { type: 'blocked', at: now, item_id: item.id, reason: stop.title })
+      }
+    } catch {
+      // The item is lost; the hook never blocks (§8).
     }
   }
 

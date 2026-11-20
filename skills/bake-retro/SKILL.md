@@ -90,11 +90,32 @@ that one line and go on. Otherwise, for each proposal line (`auto-approve <kind>
   revert proposal. Report what it prints.
 - **Not now**: change nothing.
 
-## 7. Report
+## 7. Inbox proposals
+
+Run `bake inbox --proposals --long --project <project>` once. It lists the open improvement proposals
+(improvement, promotion, gate-reduction, rollback, project-proposal, mixed-flow) with their bodies. If it
+prints `inbox: empty`, report that one line and go on. bake never closes these by itself (D100); the
+person decides each one here.
+
+For each item, read its body and recommend one choice with a one-line reason taken from that body: the
+evaluation numbers for an improvement, the metrics that got worse for a rollback, the evidence for a
+gate reduction. Do not invent evidence the body does not have. Ask with AskUserQuestion, one item per
+question, the recommended option first with "(Recommended)":
+
+- improvement: `Accept` → `bake improve accept <candidate-id>`, `Reject` → `bake improve reject <candidate-id>`.
+- rollback: `Roll back` → `bake improve rollback <candidate-id>`, `Keep` → `bake answer <item-id> --text keep`.
+- gate-reduction: `Accept` → the `bake gates accept|revert <kind>` its body names.
+- promotion, project-proposal, mixed-flow: `Done` → `bake answer <item-id> --text done`.
+- Every item also has `Not now`: change nothing, the item stays open.
+
+The candidate id and the command are in the item's body. The accept, reject and rollback commands answer
+their item themselves; report what each command prints.
+
+## 8. Report
 
 Candidates in one line: how many were noted, dropped, and kept open. Then one "문제 → 교정 → 개선"
 line for each correction written in Candidates:
 `<candidate summary> → <correction_id> → <what changed: the promoted target with commit or PR link, or "아직 승격되지 않음">`.
 
 What was promoted where (commit or PR link), what was skipped or dismissed, which gate proposals were
-accepted or left, and what stays open.
+accepted or left, which inbox proposals were decided, and what stays open.

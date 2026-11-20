@@ -210,7 +210,7 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
       : ` · rework after ${fromLabel}, round ${rw.round}${rw.max ? ` of ${rw.max}` : ''}`
   let card: PaneModel['card']
   if (state.stage === null) card = { kind: 'idle', heading: 'Not started', body: `Run /${skill} <task> to start.`, next: null }
-  else if (state.waiting && state.blocked) card = { kind: 'you', heading: `YOUR TURN · ${label} stopped`, body: `${state.blocked}. ${SEE_INBOX}`, next: null }
+  else if (state.waiting && state.blocked) card = { kind: 'you', heading: `YOUR TURN · ${label} stopped`, body: ctx ? `${state.blocked}. ${SEE_INBOX}` : `${state.blocked}.`, next: null }
   else if (state.waiting) card = { kind: 'you', heading: `YOUR TURN · ${label}`, body: ctx && !ctx.mine ? OTHER_SESSION : (info?.you ?? ASK_IN_CHAT), next }
   else {
     const doing = state.stage === 'triage' && routeLabel ? `Route chosen: ${routeLabel}` : (info?.doing ?? 'Working')

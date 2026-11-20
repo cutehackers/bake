@@ -144,6 +144,29 @@ test('gates: accept writes auto_approve and commits; floor kinds refused; check 
   assert.equal(c.run(['gates', 'check', 'slice']).stdout.trim(), 'ask')
 })
 
+test('D100: gates accept answers its gate-reduction item as the person; metrics count only person answers (D99)', () => {
+  const c = clone()
+  const inbox = path.join(c.home, 'app', 'inbox')
+  const answers = path.join(c.home, 'app', 'answers')
+  fs.mkdirSync(inbox, { recursive: true })
+  fs.mkdirSync(answers, { recursive: true })
+  const at = new Date(Date.now() - 60_000).toISOString()
+  const put = (id: string, kind: string, body: string) => fs.writeFileSync(path.join(inbox, `${id}.json`), JSON.stringify({ id, project: 'app', task_id: null, kind, blocking: false, title: id, body, created_at: at, created_by: 'test' }))
+  put('gate-auto-approve-slice-x', 'gate-reduction', 'evidence\nApply with: bake gates accept slice')
+  put('gate-auto-approve-plan-x', 'gate-reduction', 'evidence\nApply with: bake gates accept plan')
+  assert.equal(c.run(['gates', 'accept', 'slice']).status, 0)
+  const ans = JSON.parse(fs.readFileSync(path.join(answers, 'gate-auto-approve-slice-x.json'), 'utf8'))
+  assert.equal(ans.closed_by, 'person')
+  assert.equal(ans.reason, 'accepted')
+  assert.equal(fs.existsSync(path.join(answers, 'gate-auto-approve-plan-x.json')), false)
+  // An item bake closed is not a response time.
+  put('pr-ready-old', 'pr-ready', 'u')
+  fs.writeFileSync(path.join(answers, 'pr-ready-old.json'), JSON.stringify({ item_id: 'pr-ready-old', answered_at: new Date(Date.parse(at) + 3_600_000 * 24 * 30).toISOString(), text: 'closed', closed_by: 'tick', reason: 'pr-merged' }))
+  // myTimeMinutes holds the person's answer (about a minute), not the 30 days before tick closed pr-ready-old.
+  const m = JSON.parse(c.run(['metrics']).stdout)
+  assert.ok(m.myTimeMinutes < 60, String(m.myTimeMinutes))
+})
+
 test('A-5: interview is never automatic; accept is refused without writing; revert succeeds (D47)', () => {
   const c = clone()
   const adapterFile = path.join(c.home, 'adapters', 'app.json')

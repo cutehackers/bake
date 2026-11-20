@@ -10,7 +10,7 @@ import type { Project } from '../project.ts'
 import { ensureDir, listDirs, listFiles, readJson, readJsonl, writeJsonAtomic, appendJsonl } from '../fsx.ts'
 import { loadCorrections } from '../corrections.ts'
 import { readEvents, taskIds } from '../tasks.ts'
-import { listItems, readAnswer, createItem } from '../inbox.ts'
+import { listItems, readAnswer, createItem, closedByPerson, closeDecidedItems } from '../inbox.ts'
 import { git, headSha, run } from '../git.ts'
 import { computeMetrics, regressed } from '../../metrics.ts'
 import type { Metrics, RunRecord, StageLogRecord } from '../../metrics.ts'
@@ -52,7 +52,8 @@ export function gatherMetrics(p: Project, since: number, until = Number.POSITIVE
   const latency: number[] = []
   for (const it of listItems(p.key)) {
     const ans = readAnswer(p.key, it.id)
-    if (ans) latency.push(Date.parse(ans.answered_at) - Date.parse(it.created_at))
+    // D99: only a person's answer is a response time; items bake closed are left out.
+    if (ans && closedByPerson(ans)) latency.push(Date.parse(ans.answered_at) - Date.parse(it.created_at))
   }
   return computeMetrics({
     since,
@@ -137,6 +138,7 @@ export function gatesCmd(a: Args): number {
     else delete enabled[kind]
     writeJsonAtomic(path.join(p.dirs.root, 'gates-enabled.json'), enabled)
     out(`${sub === 'accept' ? 'auto-approving' : 'asking again for'} ${kind} in ${file}`)
+    closeDecidedItems(p.key, { cmd: 'gates', action: sub, kind }, 'accepted')
     return 0
   }
   throw new CliError('bake gates stats | check <kind> [--boundary] | propose | accept <kind> | revert <kind>')
@@ -384,9 +386,9 @@ export function improve(a: Args): number {
         (evaluation.holdout.candidate === null || (evaluation.holdout.candidate ?? 0) >= (evaluation.holdout.baseline ?? 0))
       saveCandidate(p, { ...c, status: 'evaluated', evaluation: { ...evaluation, recommend: better } })
       if (partial) {
-        createItem(p.key, { kind: 'improvement', task_id: null, title: `evaluation of ${c.id} stopped at the cost cap`, body: `Spent $${cost.toFixed(2)} of $${maxCost}. Raise --max-cost or reject.`, created_by: 'improve' })
+        createItem(p.key, { kind: 'improvement', task_id: null, title: `evaluation of ${c.id} stopped at the cost cap`, body: `Spent $${cost.toFixed(2)} of $${maxCost}. Raise --max-cost or reject.`, details: { candidate: c.id }, created_by: 'improve' })
       } else {
-        createItem(p.key, { kind: 'improvement', task_id: null, title: `${better ? 'improvement ready' : 'no improvement'}: ${c.hypothesis.claim}`, body: `${c.target_path}\n${JSON.stringify(evaluation)}\n${c.rationale}\nAccept with: bake improve accept ${c.id}\nReject with: bake improve reject ${c.id}`, created_by: 'improve' })
+        createItem(p.key, { kind: 'improvement', task_id: null, title: `${better ? 'improvement ready' : 'no improvement'}: ${c.hypothesis.claim}`, body: `${c.target_path}\n${JSON.stringify(evaluation)}\n${c.rationale}\nAccept with: bake improve accept ${c.id}\nReject with: bake improve reject ${c.id}`, details: { candidate: c.id }, created_by: 'improve' })
       }
       out(JSON.stringify({ id: c.id, ...evaluation, recommend: better }, null, 2))
       return 0
@@ -409,12 +411,14 @@ export function improve(a: Args): number {
     saveCandidate(p, { ...c, status: 'accepted', commit: sha, metrics_before: before })
     appendJsonl(path.join(improveDir(p), 'releases.jsonl'), { at: Date.now(), id: c.id, commit: sha })
     out(`accepted ${c.id} as ${sha.slice(0, 12)}`)
+    closeDecidedItems(p.key, { cmd: 'improve', action: 'accept', id: c.id }, 'accepted')
     return 0
   }
   if (sub === 'reject') {
     const c = readCandidate(p, a._[1] ?? '')
     saveCandidate(p, { ...c, status: 'rejected' })
     out(`rejected ${c.id}`)
+    closeDecidedItems(p.key, { cmd: 'improve', action: 'reject', id: c.id }, 'rejected')
     return 0
   }
   if (sub === 'watch') {
@@ -441,6 +445,7 @@ export function improve(a: Args): number {
     if (r.code !== 0) throw new CliError(`git revert failed: ${r.stderr}`)
     saveCandidate(p, { ...c, status: 'rolled-back' })
     out(`rolled back ${c.id}`)
+    closeDecidedItems(p.key, { cmd: 'improve', action: 'rollback', id: c.id }, 'accepted')
     return 0
   }
   if (sub === 'list') {

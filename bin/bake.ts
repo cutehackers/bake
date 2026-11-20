@@ -30,7 +30,8 @@ const HELP = `bake: private software factory
   bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d]
                       [--named alias=path]... [--unattended]
 
-  bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all]
+  bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all] [--proposals]
+  bake inbox prune [--apply]    close status items whose PR ended or that a newer item replaced
   bake tick [--project p]       supervise one project bake answer <item> [--option n|--choice q=a|--text]
   bake retry <task>             start a failed task again
   bake run-task --project p id  run one task          bake open <task>
@@ -83,7 +84,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   monitor: f4.monitor,
 }
 
-const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended', 'drop']
+const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended', 'drop', 'apply', 'proposals']
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)

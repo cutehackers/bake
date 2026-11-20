@@ -127,3 +127,57 @@ test('A27 tick: interactive task is manual with no inbox item; archived after me
   assert.deepEqual(w.inbox(), [])
   assert.equal(fs.existsSync(w.claudeLog), false)
 })
+
+// D99, D101: tick closes status items whose PR ended or that a newer item replaced; prune shows the same first.
+function putItem(home: string, id: string, kind: string, title: string, at: string, more: Record<string, unknown> = {}) {
+  const dir = path.join(home, 'tool', 'inbox')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, project: 'tool', task_id: null, kind, blocking: kind !== 'pr-ready' && kind !== 'promotion', title, body: '', created_at: at, created_by: 'test', ...more }))
+}
+const answerOf = (home: string, id: string) => {
+  const f = path.join(home, 'tool', 'answers', `${id}.json`)
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null
+}
+
+test('D99: tick closes superseded status items, and every status item of a merged PR; proposals stay', () => {
+  const w = world()
+  putItem(w.home, 'pg-1', 'push-gate', 'push gate found 1 finding(s) on feat/a', '2026-11-01T00:00:00Z')
+  putItem(w.home, 'pg-2', 'push-gate', 'push gate found 2 finding(s) on feat/a', '2026-11-02T00:00:00Z')
+  putItem(w.home, 'pr-1', 'pr-ready', 'PR ready to merge: a', '2026-11-03T00:00:00Z', { branch: 'feat/a' })
+  putItem(w.home, 'pm-1', 'promotion', 'promote', '2026-11-01T00:00:00Z', { branch: 'feat/a' })
+  // The PR is open: only the superseded item closes.
+  let r = w.bake(['tick'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /closed pg-1 \(superseded\)/)
+  assert.deepEqual([answerOf(w.home, 'pg-1')?.closed_by, answerOf(w.home, 'pg-1')?.reason], ['tick', 'superseded'])
+  assert.equal(answerOf(w.home, 'pg-2'), null)
+  fs.writeFileSync(w.ghState, 'MERGED')
+  r = w.bake(['tick'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(answerOf(w.home, 'pg-2')?.reason, 'pr-merged')
+  assert.equal(answerOf(w.home, 'pr-1')?.reason, 'pr-merged')
+  assert.equal(answerOf(w.home, 'pm-1'), null)
+  // Item files stay; the open list no longer has them.
+  assert.equal(w.inbox().length, 4)
+  assert.doesNotMatch(w.bake(['inbox']).stdout, /pg-|pr-1/)
+  assert.match(w.bake(['inbox', '--proposals']).stdout, /pm-1/)
+})
+
+test('D101: inbox prune lists what it would close and closes only with --apply', () => {
+  const w = world()
+  fs.writeFileSync(w.ghState, 'CLOSED')
+  putItem(w.home, 'vw-1', 'verify-weak', 'not pushing feat/b: no test ran', '2026-11-01T00:00:00Z')
+  putItem(w.home, 'f-1', 'failed', 'working tree is not clean', '2026-11-01T00:00:00Z')
+  // prune reads the repository from project.json, as for a project with no adapter.
+  w.bake(['metrics'])
+  const preview = w.bake(['inbox', 'prune'])
+  assert.equal(preview.status, 0, preview.stderr)
+  assert.match(preview.stdout, /would close tool\/vw-1 {2}pr-closed/)
+  assert.doesNotMatch(preview.stdout, /f-1/)
+  assert.equal(answerOf(w.home, 'vw-1'), null)
+  const applied = w.bake(['inbox', 'prune', '--apply'])
+  assert.match(applied.stdout, /closed tool\/vw-1/)
+  assert.equal(answerOf(w.home, 'vw-1')?.closed_by, 'tick')
+  assert.equal(answerOf(w.home, 'f-1'), null)
+  assert.match(w.bake(['inbox', 'prune']).stdout, /nothing to close/)
+})
