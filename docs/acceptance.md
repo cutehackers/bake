@@ -363,9 +363,9 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
   항목은 사람이 정할 mixed-flow 제안 하나였다. bake 저장소의 pr-ready 3개는 활성 gh 계정이 저장소를 보지 못해 남아 있었고(`gh pr view 4`가
   "Could not resolve to a Repository"), D102의 다른 계정 재시도로 `MERGED`를 읽어 닫혔다.
 - **설치본 launchd tick(D105–D107)**: `launchctl kickstart -k gui/<uid>/com.bake.bake` 뒤 `tick.log`에 bake의 `ended pr`인데 PR이 없는
-  작업 2개가 `archived`, 에이전트가 없는 981park-flutter-app과 vault-builder의 병합된 작업 8개가 `merged (archived)`, `ended pr`(branch
+  작업 2개가 `archived`, 에이전트가 없는 981park-flutter-app과 vault-builder의 병합된 작업 7개가 `merged (archived)`, `ended pr`(branch
   `main`) 하나가 `archived`, 3일 넘게 멈춘 작업이 `ensure-idle-item`으로 찍혔다. sgp-981-app과 vault-graph 에이전트도 kickstart했다. 그 뒤
-  `bake tasks`는 제목과 함께 열린 대화형 작업 25개, `bake inbox`는 `idle-task` 21개와 mixed-flow 1개만 보였다. 모두 사람이 정할 항목이다.
+  `bake tasks`는 제목과 함께 열린 대화형 작업 24개, `bake inbox`는 `idle-task` 21개와 mixed-flow 1개만 보였다. 모두 사람이 정할 항목이다.
 - **알림 applet(D113)**: 설치본 코드의 `postThroughApp`으로 시험 알림 한 건을 보냈다. applet이 `pending/`을 비우고 `last.json`을 남겼다.
 - **사람이 확인할 것**: (1) 새 세션의 `/bake-floor`에서 inbox 행을 누르면 권장 선택이 펼쳐지고, 선택지를 누르면 항목이 닫히며 목록이 바로
   바뀌는지. (2) 위 시험 알림을 누르면 Terminal에서 doctor 작업의 `claude`가 열리는지. 결과는 이 절에 덧붙인다.
