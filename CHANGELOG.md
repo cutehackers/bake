@@ -2,6 +2,18 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.6 (2026-11-21)
+
+- 추가: factory floor에서 바로 답한다. 작업 행을 누르면 그 작업의 진행이 열리고(다른 프로젝트도), inbox 행을 누르면 본문, bake가 권하는 선택과 근거, 선택지와 동작 버튼이 펼쳐진다. 누르면 bake 명령이 실행되고 floor가 곧바로 다시 그려진다(D108, D109). 휴대폰에서 누르면 Mac에서 실행하기 전에 한 번 더 확인한다(D110).
+- 추가: `bake inbox plan <item>`(항목마다 할 일과 권장 선택, `/bake-retro`도 같은 규칙을 쓴다), `bake inbox prune [--apply]`(쌓인 상태 알림 정리), `bake inbox --proposals`, `bake open <task> --terminal`(Terminal 새 창에서 세션 잇기).
+- 추가: pane의 Files에서 로컬 파일을 기본 앱으로 열거나 Finder에서 본다(Open, Reveal). 휴대폰 화면에는 없다(D112).
+- 추가: 막는 항목의 알림을 누르면 그 작업의 세션을 Terminal에서 잇거나 Claude를 앞으로 띄운다. `bake setup`을 한 번 다시 실행하면 알림 전용 applet이 생긴다(D113).
+- 수정: 끝난 일의 inbox 항목이 쌓이던 문제. `tick`이 PR이 병합·종료된 상태 알림, 같은 원인의 이전 알림, 원격과 checkout 어디에도 없는 브랜치의 알림을 닫는다. 개선 제안은 사람이 정하고, `gates`·`improve` 명령이 자기 항목을 닫는다(D99–D104).
+- 수정: 활성 gh 계정이 볼 수 없는 저장소의 PR 상태를 묻지 못하던 문제. 로그인된 다른 계정으로 다시 묻는다(D102).
+- 수정: 대화형 handoff가 작업 없는 inbox 항목과 알림을 남기던 문제. 세션이 잡은 작업이 있을 때만 항목을 쓴다(D98).
+- 수정: floor와 `bake tasks`가 같은 작업을 다르게 보이던 문제. 끝난 대화형 작업은 보관하고, 3일 멈춘 작업은 끝났는지 묻는다. launchd가 없는 프로젝트도 다른 프로젝트의 `tick`이 돌본다(D105–D107).
+- 수정: 대화형 spec gate와 adapter gate에서 승인하면 hook이 `bake spec mark`·`bake adapter approve`를 실행한다. 모델이 명령을 빠뜨려 기록이 어긋나지 않는다(D111).
+
 ## 0.7.5 (2026-11-13)
 
 - 수정: 프로젝트 스킬에서 spec을 쓰기 전에 노트 파일 하나만 써도 pane이 직행·구현으로 보이던 문제. adapter 규칙에 `field: file_path` 조건을 넣어 노트·조사·spec 폴더를 뺄 수 있다(D94).
