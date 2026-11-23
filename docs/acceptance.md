@@ -385,3 +385,6 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
 - **함께 찾은 문제**: 같은 실행에서 남은 하나가 `branch-gone`으로 닫혔는데, 시험 저장소 `me/tool`은 GitHub에 없다. gh는 볼 수 없는 저장소에도
   404를 줘서 브랜치가 없어진 것과 구별하지 못했다. 저장소가 보일 때만 `branch-gone`을 판단하게 고쳤다(`test/tick-interactive.spec.ts`
   D104 (2)). 실제 데이터에서 `branch-gone`으로 닫힌 vault-builder 항목은 저장소가 보이고 브랜치만 404였으므로 맞게 닫혔다.
+- **설치본 0.7.8(2026-11-23)**: 배포하고 `claude plugin update bake@bake`, 설치본 `bake setup --no-agent` 뒤 `bake doctor` 첫 줄이 `bake 0.7.8`,
+  `plugin-root`가 0.7.8이었다. 같은 scratch 시험에서 `closed pg-1 (superseded)`만 나왔고, GitHub에 없는 `me/tool`의 `pg-2`는 열린 채
+  남았다. launchd tick은 `last exit code = 0`.
