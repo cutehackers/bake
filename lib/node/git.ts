@@ -156,6 +156,8 @@ export function prState(cwd: string, ref: string, repo?: string | null): { state
 export function branchGone(mainDir: string | null, repo: string | null, branch: string): boolean {
   if (!mainDir || !repo) return false
   if (git(mainDir, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)) return false
+  // gh answers 404 for a repository no account can see, too: only a visible repository can say a branch is gone.
+  if (gh(['api', `repos/${repo}`, '--silent'], { cwd: mainDir, timeoutMs: 30_000, key: repo }).code !== 0) return false
   const r = gh(['api', `repos/${repo}/branches/${encodeURIComponent(branch)}`, '--silent'], { cwd: mainDir, timeoutMs: 30_000, key: repo })
   return r.code !== 0 && /HTTP 404|Branch not found/i.test(r.stderr + r.stdout)
 }

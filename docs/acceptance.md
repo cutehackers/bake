@@ -379,3 +379,9 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
 - **0.7.7 다시 확인(2026-11-23)**: 배포 뒤 새로 띄운 `claude`(설치본 0.7.7)의 터미널 floor에서 같은 gate 항목을 열고 `Approve`를 눌렀다.
   답 파일이 써지고(`closed_by: person`) floor가 곧바로 `inbox: 0 blocking, 0 other`로 바뀌었다.
 - **사람이 확인(2026-11-23)**: Desktop 세션에서 `/bake-floor`가 `bake floor opened: 24 tasks, 22 inbox items`를 찍었고, 사람이 Desktop pane의 floor 버튼과 알림 클릭을 눌러 "확인했고 동작함"이라고 답했다.
+- **설치본 0.7.7 tick이 항목을 닫는다(2026-11-23)**: scratch `BAKE_HOME`에 같은 브랜치의 push-gate 두 개를 두고 설치본 0.7.7로 `bake tick`을
+  돌렸다. 이전 것이 `closed pg-1 (superseded)`, 답 파일 `closed_by: tick`으로 닫혔다. `launchctl kickstart -k gui/<uid>/com.bake.bake`의 실제
+  launchd tick도 0.7.7(`plugin-root`)로 `last exit code = 0`이었다.
+- **함께 찾은 문제**: 같은 실행에서 남은 하나가 `branch-gone`으로 닫혔는데, 시험 저장소 `me/tool`은 GitHub에 없다. gh는 볼 수 없는 저장소에도
+  404를 줘서 브랜치가 없어진 것과 구별하지 못했다. 저장소가 보일 때만 `branch-gone`을 판단하게 고쳤다(`test/tick-interactive.spec.ts`
+  D104 (2)). 실제 데이터에서 `branch-gone`으로 닫힌 vault-builder 항목은 저장소가 보이고 브랜치만 404였으므로 맞게 닫혔다.

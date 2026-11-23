@@ -210,6 +210,7 @@ test('D102: a repository the active gh account cannot see is asked again as anot
 
 test('D104 (2): a status item whose branch has no PR and is in neither the checkout nor the remote closes', () => {
   const w = ghWorld(`[ "$1 $2" = "pr view" ] && echo 'no pull requests found for branch' >&2 && exit 1
+[ "$1 $2" = "api repos/me/tool" ] && echo '{}' && exit 0
 [ "$1" = "api" ] && echo 'gh: Branch not found (HTTP 404)' >&2 && exit 1`)
   putItem(w.home, 'vw-gone', 'verify-weak', 'not pushing feat/gone: no test ran', '2026-11-01T00:00:00Z')
   putItem(w.home, 'vw-here', 'verify-weak', 'not pushing main: no test ran', '2026-11-01T00:00:00Z')
@@ -218,6 +219,15 @@ test('D104 (2): a status item whose branch has no PR and is in neither the check
   assert.match(r.stdout, /would close tool\/vw-gone {2}branch-gone/, r.stderr)
   // main is a branch of the checkout: it stays.
   assert.doesNotMatch(r.stdout, /vw-here/)
+})
+
+test('D104 (2): a repository gh cannot see closes nothing as branch-gone', () => {
+  const w = ghWorld(`[ "$1 $2" = "pr view" ] && echo 'no pull requests found for branch' >&2 && exit 1
+[ "$1 $2" = "api repos/me/tool" ] && echo 'gh: Not Found (HTTP 404)' >&2 && exit 1
+[ "$1" = "api" ] && echo 'gh: Not Found (HTTP 404)' >&2 && exit 1`)
+  putItem(w.home, 'vw-gone', 'verify-weak', 'not pushing feat/gone: no test ran', '2026-11-01T00:00:00Z')
+  w.bake(['metrics'])
+  assert.match(w.bake(['inbox', 'prune']).stdout, /nothing to close/)
 })
 
 // D106: ended pr with no PR anywhere is archived; an idle task asks once and is archived on Finished.
