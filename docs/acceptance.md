@@ -376,4 +376,6 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
   `bake open <task> --terminal`이 Terminal에 `cd <repo> && claude --plugin-dir <설치본>`을 넘기는 `osascript`를 실행했다. 처음에는 macOS가
   자동화 권한(Terminal 제어)을 묻고, 사람이 허용해야 창이 열린다. 이 확인에서 대화형 작업은 `--resume`이 빠지는 것을 찾았다(`bake open`이
   무인 작업의 `started`만 읽음). 잡은 세션(`bound`)으로 잇게 고쳤다(`test/tick-interactive.spec.ts` D108).
+- **0.7.7 다시 확인(2026-11-23)**: 배포 뒤 새로 띄운 `claude`(설치본 0.7.7)의 터미널 floor에서 같은 gate 항목을 열고 `Approve`를 눌렀다.
+  답 파일이 써지고(`closed_by: person`) floor가 곧바로 `inbox: 0 blocking, 0 other`로 바뀌었다.
 - **사람이 확인할 것**: Desktop pane에서 같은 버튼을 누르는 것, 알림 센터에서 알림을 직접 누르는 것, 자동화 권한 허용.
