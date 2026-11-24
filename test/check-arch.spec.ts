@@ -30,6 +30,15 @@ const GOOD: Record<string, string> = {
   'lib/node/io.ts': `${imp('fs', 'node:fs')}\n${imp('{ B }', '../record/fold.ts')}\nexport const C = [fs, B]\n`,
   'bin/bake.ts': `${imp('{ C }', '../lib/node/io.ts')}\nconsole.log(C)\n`,
   'docs/images/render.ts': `${imp('{ A }', '../../lib/types.ts')}\nconsole.log(A)\n`,
+  // The two probe files read the context's env names and run its git commands; lib/context.ts resolves.
+  'lib/node/probe.ts': `export const e = [process.env.BAKE_HOME, process.env.HOME, process.env['BAKE_PROJECT']]\nexport const g = ['rev-parse', '--show-toplevel', '--git-common-dir', 'remote', 'get-url']\n`,
+  'mod/io.ts': `export const f = ($: any) => [$.env.get('BAKE_ADAPTERS_DIR'), ['remote', 'get-url', 'origin']]\n`,
+  'lib/adapter.ts': 'export function selectAdapter() { return null }\nexport function projectKey() { return "" }\n',
+  'lib/context.ts': `${imp('{ projectKey, selectAdapter }', './adapter.ts')}\nexport const k = projectKey(selectAdapter())\n`,
+  // A test may read env and run git as it likes; a comment may name them; a facts object is not process env.
+  'test/x.spec.ts': `export const t = [process.env.BAKE_HOME, '--show-toplevel']\n`,
+  'mod/tests/x.test.ts': `export const t = ($: any) => $.env.get('HOME')\n`,
+  'lib/node/note.ts': `// process.env.BAKE_HOME and 'get-url' named in a comment, selectAdapter() too\nexport const n = (env: { HOME?: string }) => env.HOME\n`,
 }
 
 function runCheck(root: string) {
@@ -74,6 +83,55 @@ test('A1 rule import-exists: multi-line, export-from, side-effect and dynamic im
     'hooks/x.ts:4: import-exists: ./gone2.ts is not a file',
     'hooks/x.ts:5: import-exists: ./gone3.ts is not a file',
     'hooks/x.ts:6: import-exists: ./gone4.ts is not a file',
+  ])
+})
+
+test('A1 rule context-probe: context env reads outside the probe files are caught with their line', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      'hooks/h.ts': `export const a = 1\nexport const b = process.env.BAKE_PROJECT\nexport const c = process.env['BAKE_HOME'] ?? process.env.HOME\n`,
+      'mod/view.ts': `\nexport const v = ($: any) => $.env.get("BAKE_ADAPTERS_DIR")\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'hooks/h.ts:2: context-probe: reads BAKE_PROJECT from the environment (only lib/node/probe.ts and mod/io.ts read it, I2)',
+    'hooks/h.ts:3: context-probe: reads BAKE_HOME, HOME from the environment (only lib/node/probe.ts and mod/io.ts read it, I2)',
+    'mod/view.ts:2: context-probe: reads BAKE_ADAPTERS_DIR from the environment (only lib/node/probe.ts and mod/io.ts read it, I2)',
+  ])
+})
+
+test('A1 rule context-probe: context git commands outside the probe files are caught with their line', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      'lib/node/repo.ts': `export const g = (git: any) => [\n  git('rev-parse', '--show-toplevel'),\n  git('rev-parse', '--path-format=absolute', "--git-common-dir"),\n  git('remote', 'get-url', 'origin'),\n]\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'lib/node/repo.ts:2: context-probe: runs git --show-toplevel (only lib/node/probe.ts and mod/io.ts run it, I2)',
+    'lib/node/repo.ts:3: context-probe: runs git --git-common-dir (only lib/node/probe.ts and mod/io.ts run it, I2)',
+    'lib/node/repo.ts:4: context-probe: runs git remote get-url (only lib/node/probe.ts and mod/io.ts run it, I2)',
+  ])
+})
+
+test('A1 rule context-probe: selectAdapter, projectKey and pickRepo outside lib/context.ts are caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      'lib/node/project.ts': `${imp('{\n  projectKey,\n  selectAdapter,\n}', '../adapter.ts')}\nexport const k = projectKey(selectAdapter())\n`,
+      'lib/docs.ts': `export const r = pickRepo(['/a'])\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'lib/docs.ts:1: context-probe: calls pickRepo (only resolveContext in lib/context.ts resolves the context, I1)',
+    'lib/node/project.ts:2: context-probe: imports projectKey (only resolveContext in lib/context.ts resolves the context, I1)',
+    'lib/node/project.ts:3: context-probe: imports selectAdapter (only resolveContext in lib/context.ts resolves the context, I1)',
+    'lib/node/project.ts:5: context-probe: calls projectKey (only resolveContext in lib/context.ts resolves the context, I1)',
+    'lib/node/project.ts:5: context-probe: calls selectAdapter (only resolveContext in lib/context.ts resolves the context, I1)',
   ])
 })
 

@@ -8,11 +8,11 @@ import { BAKE_ROOT, bakeHome, homeWritable } from '../home.ts'
 import { resolveProject, loadAdapters, rememberProject } from '../project.ts'
 import type { Project } from '../project.ts'
 import { appendJsonl, writeTextAtomic } from '../fsx.ts'
-import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths, specRoot, specTemplate, taskFileTemplate } from '../specs.ts'
+import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths, specRepo, specRoot, specTemplate, taskFileTemplate } from '../specs.ts'
 import type { LoadedSpecs } from '../specs.ts'
 import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
-import { ignoredLocationFields, isFolderLayout, pickRepo } from '../../speclayout.ts'
+import { ignoredLocationFields, isFolderLayout } from '../../speclayout.ts'
 import { SPEC_STATUSES, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
 import type { SpecStatusLine } from '../../spec.ts'
 import { writeCorrection } from '../corrections.ts'
@@ -209,9 +209,9 @@ async function specNew(p: Project, a: Args): Promise<number> {
   const taskId = flag(a, 'task')
   if (has(a, 'task') && !taskId) throw new CliError('bake spec new <slug> --task <task-id>')
   if (taskId) await openTask(p.key, taskId, 'bake spec new')
-  // spec 2026-11-24-pane-workflow-docs D3, I3: a new spec has no recorded repo, so the calling toplevel, else the
-  // main checkout. That root goes into the `spec` line.
-  const repo = pickRepo([p.repoRoot, p.mainWorktree])
+  // spec 2026-11-24-arch-restructure D5 (repoFor): a new spec has no recorded repo, so the calling toplevel, else
+  // the main checkout. That root goes into the `spec` line.
+  const repo = specRepo(p)
   p = { ...p, repoRoot: repo }
   const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
   for (let n = 1; ; n++) {

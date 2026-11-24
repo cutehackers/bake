@@ -14,11 +14,15 @@ import { listFiles, readJson } from './fsx.ts'
 import { adaptersDir } from './project.ts'
 import { readOnce } from '../io.ts'
 import { nodeReader } from './reader.ts'
+import { repoFor } from '../context.ts'
+import { statOrNull } from './probe.ts'
 
 // The parts of a resolved project placement needs.
 export interface SpecProject {
   adapter: Adapter
   repoRoot: string | null
+  // The main checkout, the last repo root candidate (spec 2026-11-24-arch-restructure D5).
+  mainWorktree?: string | null
   cwd: string
   dirs: { specs: string }
 }
@@ -49,9 +53,15 @@ export function layoutOf(p: SpecProject): ResolvedLayout {
   return effectiveLayout(p.adapter, p.dirs.specs)
 }
 
+// spec 2026-11-24-arch-restructure D5, F9: the repo root spec paths resolve against, by repoFor: `recorded` (a task
+// record's repo) when it can be stat'ed, else the calling toplevel, else the main checkout.
+export function specRepo(p: Pick<SpecProject, 'repoRoot' | 'mainWorktree'>, recorded?: string | null): string | null {
+  return repoFor({ cwdTop: p.repoRoot, mainRepo: p.mainWorktree ?? null }, recorded, recorded ? statOrNull(recorded) : null)
+}
+
 // Relative templates are repo-root based (the calling worktree); $BAKE_HOME templates are absolute.
 function absolute(p: SpecProject, template: string): string {
-  return path.resolve(p.repoRoot ?? p.cwd, template)
+  return path.resolve(specRepo(p) ?? p.cwd, template)
 }
 
 function fillId(template: string, id: string): string {
@@ -212,7 +222,7 @@ function readText(file: string): Promise<string | null> {
 // Reads and parses every spec the layout finds. Paths in the parsed specs are relative to `base` when inside it.
 export async function readSpecs(p: SpecProject): Promise<LoadedSpecs> {
   const l = layoutOf(p)
-  const base = p.repoRoot ?? p.cwd
+  const base = specRepo(p) ?? p.cwd
   const shown = (abs: string) => {
     const r = path.relative(base, abs)
     return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : abs

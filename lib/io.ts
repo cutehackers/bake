@@ -120,14 +120,30 @@ export interface LoadedAdapter {
   adapter: Adapter
 }
 
+// The adapter list rule, shared by every loader (node probe and mod): the folder's `.json` names in name order,
+// each kept when it parses and passes validateAdapter.
+export function adapterNames(names: readonly string[]): string[] {
+  return names.filter((n) => n.endsWith('.json')).sort()
+}
+
+export function parseAdapter(text: string): Adapter | null {
+  let a: unknown
+  try {
+    a = JSON.parse(text)
+  } catch {
+    return null
+  }
+  return a && validateAdapter(a).length === 0 ? (a as Adapter) : null
+}
+
 export async function loadAdapters(reader: Reader, dir: string, names: readonly string[] | null): Promise<LoadedAdapter[]> {
   const out: LoadedAdapter[] = []
   if (!names) return out
   const base = dir.endsWith('/') ? dir : dir + '/'
-  for (const name of names.filter((n) => n.endsWith('.json')).sort()) {
+  for (const name of adapterNames(names)) {
     const file = base + name
-    const a = await readOnce(reader, file, (t) => JSON.parse(t) as unknown)
-    if (a && validateAdapter(a).length === 0) out.push({ file, adapter: a as Adapter })
+    const a = await readOnce(reader, file, parseAdapter)
+    if (a) out.push({ file, adapter: a })
   }
   return out
 }

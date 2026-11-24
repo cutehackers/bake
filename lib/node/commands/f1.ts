@@ -25,7 +25,9 @@ import { plistPath } from './launchd.ts'
 import { gateRecords } from '../../gates.ts'
 import type { StageId } from '../../types.ts'
 import type { TaskEvent, TaskStatus } from '../../status.ts'
-import { branchGone, defaultBranch, gh, git, headSha, isClean, prState, remoteUrl, run, topLevel } from '../git.ts'
+import { branchGone, defaultBranch, gh, git, headSha, isClean, prState, run } from '../git.ts'
+import { envFacts, remoteUrl, topLevel } from '../probe.ts'
+import { unattendedKey } from '../../context.ts'
 import { repoSlug } from '../../github.ts'
 import { createWorktree, disposeWorktree, findWorktree, taskBranch } from '../worktree.ts'
 import type { Worktree } from '../worktree.ts'
@@ -35,7 +37,7 @@ import { findSecrets, sanitize } from '../../mask.ts'
 import { isInside, realish } from '../paths.ts'
 import { gitOps, readTrusted, trustedEnv } from '../trusted.ts'
 import { evidenceParent, readReview } from '../reviews.ts'
-import { layoutOf } from '../specs.ts'
+import { layoutOf, specRepo } from '../specs.ts'
 import { layoutRoots, matchLayout } from '../../speclayout.ts'
 import { isSpecId } from '../../spec.ts'
 import { notify } from '../notify.ts'
@@ -51,7 +53,8 @@ const DEFAULT_DAILY = Number(process.env.BAKE_DAILY_TASKS ?? 10)
 
 function projectFor(a: Args): Project {
   // An unattended run works on its own project only.
-  const key = process.env.BAKE_HEADLESS === '1' ? process.env.BAKE_PROJECT : flag(a, 'project')
+  // spec 2026-11-24-arch-restructure I2: BAKE_PROJECT is read by the probe.
+  const key = process.env.BAKE_HEADLESS === '1' ? unattendedKey(envFacts()) : flag(a, 'project')
   if (key) {
     const p = resolveProjectByKey(key)
     if (!p) throw new CliError(`unknown project ${key}: run bake once inside its repository`)
@@ -568,9 +571,10 @@ export function sandboxSettings(p: Project, wt: Worktree, allowed: string[]): Re
   const others = listDirs(path.join(common, 'worktrees')).map((d) => path.join(common, 'worktrees', d)).filter((d) => d !== own)
   // Bake's private data: corrections, answers, records. The specs folder stays readable (§4.7).
   const privateData = ['corrections', 'answers', 'inbox', 'tasks', 'queue', 'reviews', 'verify', 'retro', 'improve', 'holdout', 'proposals', 'archive', 'state']
-  const home = process.env.HOME ?? ''
+  const home = envFacts().HOME ?? ''
   const secretsDirs = ['.ssh', '.aws', '.gnupg', '.config/gh', '.netrc', '.docker', '.kube'].map((d) => path.join(home, d))
-  const specs = layoutRoots(p.adapter, { repo: p.repoRoot ?? p.cwd, homeSpecs: p.dirs.specs })
+  // spec 2026-11-24-arch-restructure D5: the repo root by repoFor (no task record here).
+  const specs = layoutRoots(p.adapter, { repo: specRepo(p) ?? p.cwd, homeSpecs: p.dirs.specs })
   // Edits are allowed in the worktree and the layout's spec folders only; anything else is not in the list, and a
   // -p session has no one to approve it.
   const scoped = allowed.flatMap((t) => (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(t) ? [`${t}(/${worktree}/**)`, ...specs.map((s) => `${t}(/${s}/**)`)] : [t]))
@@ -632,7 +636,7 @@ export function retry(a: Args): number {
 // headless.guard denies every later tool call in the session.
 export async function ask(a: Args): Promise<number> {
   const taskId = process.env.BAKE_TASK_ID
-  const project = process.env.BAKE_PROJECT
+  const project = unattendedKey(envFacts())
   if (process.env.BAKE_HEADLESS !== '1' || !taskId || !project) throw new CliError('bake ask is for unattended runs; in a session with a person, use AskUserQuestion')
   const p = resolveProjectByKey(project) ?? resolveProject(process.cwd())
   const questionText = (a.multi.question ?? [flag(a, 'question') ?? a._.join(' ')]).filter(Boolean)
@@ -1009,7 +1013,9 @@ export function handoff(a: Args): number {
   const remote = process.env.BAKE_HEADLESS === '1' ? 'origin' : (flag(a, 'remote') ?? 'origin')
   if (!(p.adapter.git?.allowed_remotes ?? ['origin']).includes(remote)) return block('failed', `remote ${remote} is not in git.allowed_remotes`, 'Add it to the adapter or push by hand.')
   const url = G.out('remote', 'get-url', remote)
-  if (p.mainWorktree && url !== remoteUrl(p.mainWorktree, remote)) return block('failed', `remote ${remote} points somewhere else in this worktree`, 'The task worktree and the main checkout disagree on the remote URL.')
+  // The main checkout's origin is the context's remote (spec 2026-11-24-arch-restructure D3); another allowed remote
+  // is asked of the main checkout.
+  if (p.mainWorktree && url !== (remote === 'origin' ? p.remote : remoteUrl(p.mainWorktree, remote))) return block('failed', `remote ${remote} points somewhere else in this worktree`, 'The task worktree and the main checkout disagree on the remote URL.')
   // A same-name remote branch that is not behind HEAD would need a force push (§8): stop instead.
   const remoteSha = (G.raw(['ls-remote', '--heads', remote, branch], 60_000).stdout.split(/\s/)[0] ?? '').trim()
   if (remoteSha && G.raw(['merge-base', '--is-ancestor', remoteSha, 'HEAD']).code !== 0) {

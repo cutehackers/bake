@@ -15,6 +15,9 @@ import { BAKE_ROOT, bakeHome, homeWritable, taskDir } from '../lib/node/home.ts'
 import { readJson } from '../lib/node/fsx.ts'
 import { effectiveAllowed, explain, privilegedBake, protectedBranches } from '../lib/headless.ts'
 import { layoutRoots } from '../lib/speclayout.ts'
+import { unattendedKey } from '../lib/context.ts'
+import { envFacts } from '../lib/node/probe.ts'
+import { specRepo } from '../lib/node/specs.ts'
 import { spawnSync } from 'node:child_process'
 import type { TaskEvent } from '../lib/status.ts'
 import { loadState } from '../lib/io.ts'
@@ -59,7 +62,7 @@ async function main(): Promise<void> {
 function taskWorktree(): string | undefined {
   if (process.env.BAKE_WORKTREE) return process.env.BAKE_WORKTREE
   const id = process.env.BAKE_TASK_ID
-  const project = process.env.BAKE_PROJECT
+  const project = unattendedKey(envFacts())
   if (!id || !project) return undefined
   return readJson<{ path: string }>(path.join(taskDir(project, id), 'worktree.json'))?.path
 }
@@ -79,16 +82,18 @@ function editProblem(tool: string, ti: Record<string, unknown>, cwd: string): st
 }
 
 function specRoots(): string[] {
-  const project = process.env.BAKE_PROJECT
+  const project = unattendedKey(envFacts())
   if (!project) return []
   const p = resolveProjectByKey(project)
   if (!p) return []
-  return layoutRoots(p.adapter, { repo: p.repoRoot ?? p.cwd, homeSpecs: p.dirs.specs })
+  // spec 2026-11-24-arch-restructure D5: the repo root by repoFor.
+  return layoutRoots(p.adapter, { repo: specRepo(p) ?? p.cwd, homeSpecs: p.dirs.specs })
 }
 
 async function guard(input: HookInput): Promise<string | void> {
   const taskId = process.env.BAKE_TASK_ID
-  const projectKey = process.env.BAKE_PROJECT
+  // spec 2026-11-24-arch-restructure I2: BAKE_PROJECT is read by the probe.
+  const projectKey = unattendedKey(envFacts())
   if (!taskId || !projectKey) return stop('bake: headless session without a task id; stopping')
   const p = resolveProjectByKey(projectKey) ?? resolveProject(input.cwd ?? process.cwd())
   const tool = String(input.tool_name ?? '')

@@ -12,6 +12,8 @@ interface World {
   files: Map<string, string>
   mtimes: Map<string, number>
   log: string[]
+  // Paths whose read fails although the file is there.
+  unreadable: Set<string>
   invalidations: number
   everies: number
   out: Map<string, string>
@@ -32,6 +34,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     files: new Map(),
     mtimes: new Map(),
     log: [],
+    unreadable: new Set(),
     invalidations: 0,
     everies: 0,
     out: new Map(),
@@ -59,6 +62,8 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
   on('command.register', () => ({ value: undefined }))
   on('process.run', (_$: any, e: any) => {
     const argv = e.argv.join(' ')
+    // spec 2026-11-24-arch-restructure R1: where each git call runs.
+    if (e.argv[0] === 'git') w.log.push('git ' + (e.init?.cwd ?? '-') + ' ' + e.argv.slice(1).join(' '))
     // D109: the floor runs bake through node and the plugin's bin/bake.ts.
     // D112: open and open -R on the Mac.
     if (e.argv[0] === 'open') {
@@ -75,6 +80,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
   })
   on('fs.read', (_$: any, e: any) => {
     w.log.push('read ' + e.path)
+    if (w.unreadable.has(e.path)) return { deny: 'EIO: i/o error' }
     const t = w.files.get(e.path)
     return t === undefined ? { deny: 'ENOENT' } : { value: t }
   })
@@ -362,6 +368,96 @@ test('A29 BAKE_ADAPTERS_DIR overrides where adapters are read', async ($: any, o
   expect(await paneText($)).toMatch(/bake · team-app · flow/)
   expect(w.log).toContain('list /ad')
   expect(w.log).not.toContain('list /h/adapters')
+})
+
+// spec 2026-11-24-arch-restructure D4, A3: mod resolves its context by node's rules (lib/context.ts resolveContext).
+const TEAM = { project: 'team-app', match: { remote: 'github.com/acme/elsewhere' }, status: 'approved', stage_map: [], graph: { nodes: [{ id: 'intake', label: 'Team intake' }], routes: [] } }
+const intakeAdapter = (label: string) => JSON.stringify({ project: 'repo', match: { remote: 'github.com/acme/repo' }, status: 'approved', stage_map: [{ on: 'pre', tool: 'Skill', field: 'skill', match: '^bake$', stage: 'intake', reset: true }], graph: { nodes: [{ id: 'intake', label }], routes: [] } })
+
+test('D4 every context git call runs in the session cwd (R1)', async ($: any, on: any) => {
+  const w = world(on)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  const git = w.log.filter((l) => l.startsWith('git '))
+  expect(git.length).toBe(3)
+  for (const l of git) expect(l.startsWith('git /repo ')).toBe(true)
+})
+
+test('D4 an unattended pane takes its project from BAKE_PROJECT', async ($: any, on: any) => {
+  const w = world(on, { env: { BAKE_HOME: '/h', HOME: '/u', BAKE_TASK_ID: 'T1', BAKE_PROJECT: 'team-app' } })
+  w.write('/h/adapters/team-app.json', JSON.stringify(TEAM))
+  seedTask(w, 'team-app')
+  w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  const t = await paneText($)
+  expect(t).toMatch(/bake · team-app · bake/)
+  expect(t).toMatch(/Task: Fix login/)
+})
+
+test('D4 an interactive pane ignores BAKE_PROJECT', async ($: any, on: any) => {
+  const w = world(on, { env: { BAKE_HOME: '/h', HOME: '/u', BAKE_PROJECT: 'team-app' } })
+  w.write('/h/adapters/team-app.json', JSON.stringify(TEAM))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  expect(await paneText($)).toMatch(/bake · repo · bake/)
+})
+
+test('D4 a relative BAKE_HOME resolves against the session cwd', async ($: any, on: any) => {
+  const w = world(on, { env: { BAKE_HOME: 'h2/', HOME: '/u' } })
+  const p = '/repo/h2/repo/tasks/T1/events.jsonl'
+  w.append(p, { type: 'created', mode: 'interactive', title: 'Rel home', project: 'repo' })
+  w.append(p, { type: 'bound', session_id: A })
+  w.append(p, stageLine(A, 'spec-review'))
+  w.write('/repo/h2/repo/state/' + A + '.json', JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  expect(await paneText($)).toMatch(/Task: Rel home/)
+})
+
+test('D4 the floor does not count the adapters folder as a project', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/team-app.json', JSON.stringify(TEAM))
+  w.write('/h/adapters/tasks/X/events.jsonl', JSON.stringify({ type: 'created', at: 1, mode: 'interactive', title: 'Ghost', project: 'adapters' }) + '\n')
+  seedTask(w, 'repo', B)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  const t = await paneText($)
+  expect(t).toMatch(/Fix login/)
+  expect(t).not.toMatch(/Ghost/)
+  expect(w.log).not.toContain('list /h/adapters/tasks')
+})
+
+test('D4 an adapter is read again when its mtime moves, and only then', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/repo.json', intakeAdapter('First intake'))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  expect(await paneText($)).toMatch(/First intake/)
+  const reads = () => w.log.filter((l) => l === 'read /h/adapters/repo.json').length
+  const before = reads()
+  await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' })
+  expect(reads()).toBe(before)
+  w.write('/h/adapters/repo.json', intakeAdapter('Second intake'))
+  await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' })
+  expect(reads()).toBe(before + 1)
+  expect(await paneText($)).toMatch(/Second intake/)
+})
+
+test('D4 F7 an adapter file that fails to read is left out, as node leaves it out', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/adapters/repo.json', intakeAdapter('First intake'))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  expect(await paneText($)).toMatch(/First intake/)
+  // The file moves and can no longer be read: the built-in /bake adapter draws, not the last one read.
+  w.write('/h/adapters/repo.json', intakeAdapter('Second intake'))
+  w.unreadable.add('/h/adapters/repo.json')
+  await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' })
+  const t = await paneText($)
+  expect(t).not.toMatch(/First intake|Second intake/)
+  expect(t).toMatch(/Intake/)
+  // Readable again: it is read on the next event.
+  w.unreadable.delete('/h/adapters/repo.json')
+  await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' })
+  expect(await paneText($)).toMatch(/Second intake/)
 })
 
 test('A26 the floor lists interactive tasks until they end, with stage, holding session and waiting; one 10 s timer', async ($: any, on: any) => {
