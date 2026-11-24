@@ -68,25 +68,25 @@ export function register(on: any): void {
 
   on('prompt.submit', async ($: any, e: any, next: any) => {
     const ev: BakeEvent | null = e.origin?.kind === 'composer' && typeof e.text === 'string' ? { kind: 'prompt', text: e.text } : null
-    await send($, rt, { kind: 'event', ev, now: Date.now() })
+    await send($, rt, { kind: 'event', ev, now: Date.now() }, { queued: 'go-on' })
     return next(e)
   }).catch(passOn)
 
   on('tool.call', async ($: any, e: any, next: any) => {
     if (e.agentId) return next(e)
     const input = toolInput(e)
-    await send($, rt, { kind: 'event', ev: { kind: 'tool', phase: 'pre', tool: String(e.tool), input }, now: Date.now() })
+    await send($, rt, { kind: 'event', ev: { kind: 'tool', phase: 'pre', tool: String(e.tool), input }, now: Date.now() }, { queued: 'go-on' })
     if (e.tool !== 'AskUserQuestion' && e.tool !== 'Bash') return next(e)
     // Spike S2: next(e) returns when the person has answered. For Bash the result can show that a pull
     // request opened (stage.ts postInput).
     const result = await next(e)
-    await send($, rt, { kind: 'event', ev: { kind: 'tool', phase: 'post', tool: String(e.tool), input: e.tool === 'Bash' ? postInput(input, result) : input }, now: Date.now() })
+    await send($, rt, { kind: 'event', ev: { kind: 'tool', phase: 'post', tool: String(e.tool), input: e.tool === 'Bash' ? postInput(input, result) : input }, now: Date.now() }, { queued: 'go-on' })
     return result
   }).catch(passOn)
 
   // On the floor a turn reads a floor round; otherwise a turn of this session (not a subagent's) is an own event.
   on('turn.complete', async ($: any, e: any, next: any) => {
-    await send($, rt, { kind: 'turn', agentId: e.agentId, now: Date.now() })
+    await send($, rt, { kind: 'turn', agentId: e.agentId, now: Date.now() }, { queued: 'go-on' })
     return next(e)
   })
 

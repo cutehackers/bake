@@ -748,8 +748,9 @@ export function reduce(s: State, m: Msg): Out {
     case 'floor-command':
       return start({ ...s, view: 'floor', floorSig: '' }, { kind: 'floor', now: m.now, end: 'open' })
     case 'floor-tick':
-      // A tick after the floor closed reads nothing.
-      return s.view === 'floor' ? start(s, { kind: 'floor', now: m.now, end: null }) : { state: s, effects: [] }
+      // A tick after the floor closed reads nothing. A tick while a pass runs is dropped: the next tick reads, so floor
+      // rounds never pile up in the queue ahead of the session's own events.
+      return s.view === 'floor' && !s.busy ? start(s, { kind: 'floor', now: m.now, end: null }) : { state: s, effects: [] }
     case 'ui-close':
       return { state: m.id === PANE ? { ...s, placed: false, view: 'session', picked: null } : s, effects: [] }
     case 'pick': {

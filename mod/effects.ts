@@ -110,8 +110,11 @@ export function createRuntime(): Runtime {
 // --- sending ---
 
 // Sends one Msg from a Claude Code event or a press. It returns when the effects it set off are done and, when it
-// started a pass, when that pass ended (a pass queued behind another ends after it). It never throws.
-export async function send($: any, rt: Runtime, m: Msg): Promise<void> {
+// started a pass, when that pass ended. It never throws. With `queued: 'go-on'` (the Claude Code events that pass the
+// event on with next(e)), a pass that had to queue behind another is not waited for: the prompt, the tool call and
+// the turn go on, as they did when each handler ran its own refresh, and the queued pass still draws the pane later.
+export async function send($: any, rt: Runtime, m: Msg, opts: { queued?: 'wait' | 'go-on' } = {}): Promise<void> {
+  const wasBusy = rt.state.busy
   const before = rt.state.seq
   let out: { state: State; effects: Effect[] }
   try {
@@ -126,7 +129,7 @@ export async function send($: any, rt: Runtime, m: Msg): Promise<void> {
   const ended = seq === null ? null : new Promise<void>((resolve) => rt.waiters.set(seq, resolve))
   followView($, rt)
   await runAll($, rt, out.effects)
-  if (ended) await ended
+  if (ended && !(wasBusy && opts.queued === 'go-on')) await ended
 }
 
 // An effect's result: reduce it and run what it gives. A result reduce throws on is sent again as `failed`, so its

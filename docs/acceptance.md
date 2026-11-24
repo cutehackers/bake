@@ -405,4 +405,4 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
   fast-forward해서 시작했다.
 - **아직 사람이 확인할 것(A11, R1)**: 실제 Claude Code 세션은 돌리지 않았다. scratch 저장소에서 `bin/bake dev`로 대화형 세션과 worktree 세션의
   pane 단계, Files, floor가 전과 같은지, 무인 작업 하나가 tick으로 PR까지 가는지, mod의 맥락 git이 세션 cwd에서 도는지(R1, 코드는 `{ cwd }`를
-  넘기고 `mod/tests/task.test.ts`가 본다) 확인해야 한다. mod는 이제 pass를 하나씩 돌리므로 `$.ui.open`이 멈추면 뒤의 이벤트도 기다린다.
+  넘기고 `mod/tests/task.test.ts`가 본다) 확인해야 한다. mod는 pass를 하나씩 돌린다. 다른 pass가 도는 중에 온 prompt, tool call, turn은 자기 pass를 줄에 넣고 기다리지 않고 넘어가며, floor가 열린 동안의 tick은 pass가 돌면 버린다(리뷰 발견1, `mod/tests/task.test.ts`). 자기 pass가 바로 시작한 effect가 멈추면 그 이벤트는 전처럼 기다린다.
