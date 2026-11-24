@@ -512,8 +512,8 @@ const labels = (list: PaneResource[]) => list.map((r) => `${r.group} ${r.label}`
 
 test('A2: artifact lines without a spec id give Spec and Tasks; neither gives Task record and Delivery only', () => {
   const art = record([
-    { type: 'artifact', kind: 'spec', path: '/w/repo/plans/p1/design.md' },
-    { type: 'artifact', kind: 'tasks', path: '/w/repo/plans/p1/steps/' },
+    { type: 'artifact', kind: 'spec', path: 'plans/p1/design.md' },
+    { type: 'artifact', kind: 'tasks', path: 'plans/p1/steps/' },
   ])
   assert.deepEqual(paneResources(art, folderLayout, docRoots()), [
     { label: 'Task record', kind: 'path', target: TASK_DIR, group: 'task', role: 'record', pathKind: 'dir' },

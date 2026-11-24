@@ -42,8 +42,8 @@ test('A1: spec id with a folder layout: Spec group from the layout and $BAKE_HOM
 
 test('A1/D2: artifact lines without a spec id still give Spec and Tasks', () => {
   const v = view([
-    { type: 'artifact', kind: 'spec', path: '/w/repo/plans/p1/design.md' },
-    { type: 'artifact', kind: 'tasks', path: '/w/repo/plans/p1/steps/' },
+    { type: 'artifact', kind: 'spec', path: 'plans/p1/design.md' },
+    { type: 'artifact', kind: 'tasks', path: 'plans/p1/steps/' },
   ])
   assert.deepEqual(short(workflowDocs(v, folder, roots())), [
     'task record dir record Task record /h/.bake/demo/tasks/t1',
@@ -55,8 +55,8 @@ test('A1/D2: artifact lines without a spec id still give Spec and Tasks', () => 
 test('A1/F4/I5: an artifact path equal to the layout path is one entry; a different one shows with its file name', () => {
   const same = view([
     { type: 'spec', spec_id: 's1' },
-    { type: 'artifact', kind: 'spec', path: '/w/repo/docs/specs/s1/./spec.md' },
-    { type: 'artifact', kind: 'tasks', path: '/w/repo/docs/specs/s1/tasks/' },
+    { type: 'artifact', kind: 'spec', path: 'docs/specs/s1/./spec.md' },
+    { type: 'artifact', kind: 'tasks', path: 'docs/specs/s1/tasks/' },
   ])
   const a = workflowDocs(same, folder, roots())
   assert.equal(a.filter((e) => e.role === 'spec').length, 1)
@@ -65,7 +65,7 @@ test('A1/F4/I5: an artifact path equal to the layout path is one entry; a differ
   assert.equal(a.find((e) => e.role === 'spec')!.source, 'artifact')
   assert.equal(a.find((e) => e.role === 'spec')!.label, 'Spec')
 
-  const other = view([{ type: 'spec', spec_id: 's1' }, { type: 'artifact', kind: 'spec', path: '/w/repo/plans/s1/design.md' }])
+  const other = view([{ type: 'spec', spec_id: 's1' }, { type: 'artifact', kind: 'spec', path: 'plans/s1/design.md' }])
   const b = workflowDocs(other, folder, roots()).filter((e) => e.role === 'spec')
   assert.deepEqual(
     b.map((e) => [e.label, e.source, e.path]),
@@ -130,7 +130,7 @@ test('A1: all four sources together come out by group, and a named path equal to
   const named = layoutOf({ spec: 'docs/specs/{id}/spec.md', named: { current: 'docs/specs/s1/spec.md', guide: 'docs/guide.md' } })
   const v = view([
     { type: 'spec', spec_id: 's1' },
-    { type: 'artifact', kind: 'tasks', path: '/w/repo/other/tasks' },
+    { type: 'artifact', kind: 'tasks', path: 'other/tasks' },
     { type: 'task-files', total: 2, done: '1-a.md' },
     { type: 'pushed', branch: 'feat/x' },
     { type: 'pr', url: 'https://example.test/pr/7' },
@@ -196,4 +196,15 @@ test('task files sort by their leading number, so 10 comes after 9', () => {
   const names = (extra?: string[]) => workflowDocs(v, layout, { taskDir: '/h/p/tasks/T', specStatus: '/h/p/specs', repo: null, ...(extra ? { taskFileNames: extra } : {}) }).filter((d) => d.role === 'task-file').map((d) => d.label)
   assert.deepEqual(names(), ['2-b.md', '10-c.md'])
   assert.deepEqual(names(['10-c.md', '1-a.md', '2-b.md']), ['1-a.md', '2-b.md', '10-c.md'])
+})
+
+test('F5/D2: artifact paths are relative to the repository; without a repository root they are left out', () => {
+  const v = view([
+    { type: 'artifact', kind: 'spec', path: 'plans/p1/design.md' },
+    { type: 'artifact', kind: 'tasks', path: 'plans/p1/steps' },
+  ])
+  const withRepo = workflowDocs(v, folder, roots()).filter((e) => e.source === 'artifact').map((e) => e.path)
+  assert.deepEqual(withRepo, [`${REPO}/plans/p1/design.md`, `${REPO}/plans/p1/steps`])
+  const none = workflowDocs(v, folder, roots({ repo: null })).filter((e) => e.group === 'spec')
+  assert.deepEqual(none, [])
 })

@@ -74,8 +74,10 @@ export function workflowDocs(view: TaskView, layout: ResolvedLayout, roots: DocR
         { repo: roots.repo, homeSpecs: roots.specStatus },
       )
     : null
-  const specPath = view.specPath ? normalize(view.specPath) : null
-  const tasksDir = view.tasksDir ? normalize(view.tasksDir) : null
+  // `artifact` lines hold repo-relative paths (main:D68); without a repository root they are left out (F5).
+  const inRepo = (p: string | null): string | null => (!p ? null : p.startsWith('/') ? normalize(p) : roots.repo ? normalize(`${roots.repo}/${p}`) : null)
+  const specPath = inRepo(view.specPath)
+  const tasksDir = inRepo(view.tasksDir)
   const layoutSpec = loc ? normalize(loc.spec) : null
   const layoutTasks = loc?.tasks ? normalize(loc.tasks) : null
 
