@@ -11,6 +11,9 @@ import type { ContextFacts, EnvFacts } from '../lib/context.ts'
 import { projectDirs as nodeProjectDirs } from '../lib/node/home.ts'
 import { probeCwd, probeKey, readAdapters, statOrNull } from '../lib/node/probe.ts'
 import { resolveProject, resolveProjectByKey } from '../lib/node/project.ts'
+import { projectFor } from '../lib/node/projectfor.ts'
+import { CliError } from '../lib/node/cli.ts'
+import type { Args } from '../lib/node/cli.ts'
 import { builtinAdapter } from '../lib/adapter.ts'
 import type { Adapter } from '../lib/types.ts'
 
@@ -263,6 +266,61 @@ test('resolveProjectByKey wraps resolveContext: project.json repo and its remote
     assert.equal(moved.cwd, process.cwd())
     assert.equal(moved.mainWorktree, null)
     assert.equal(moved.remote, 'git@github.com:acme/thing.git')
+  })
+})
+
+function inDir<T>(dir: string, fn: () => T): T {
+  const saved = process.cwd()
+  process.chdir(dir)
+  try {
+    return fn()
+  } finally {
+    process.chdir(saved)
+  }
+}
+
+const args = (flags: Record<string, string> = {}): Args => ({ _: [], flags, multi: {} })
+
+test('D15: projectFor takes --project, then the current folder, and remembers the folder project', () => {
+  const s = repo('git@github.com:acme/here.git')
+  const other = repo('git@github.com:acme/there.git')
+  withEnv({ BAKE_HOME: s.home, BAKE_ADAPTERS_DIR: undefined, BAKE_PROJECT: undefined, BAKE_HEADLESS: undefined }, () => {
+    const here = inDir(s.repo, () => projectFor(args()))
+    assert.equal(here.key, 'here')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(s.home, 'here', 'project.json'), 'utf8')).repo, s.repo)
+    // remember: false leaves project.json unwritten (retro candidates).
+    const there = inDir(other.repo, () => projectFor(args(), { remember: false }))
+    assert.equal(there.key, 'there')
+    assert.equal(fs.existsSync(path.join(s.home, 'there', 'project.json')), false)
+    // --project wins over the folder.
+    assert.equal(inDir(other.repo, () => projectFor(args({ project: 'here' }))).key, 'here')
+    assert.throws(() => projectFor(args({ project: 'nothing' })), CliError)
+  })
+})
+
+test('D15: an unattended run takes BAKE_PROJECT over --project and the folder', () => {
+  const s = repo('git@github.com:acme/here.git')
+  const other = repo('git@github.com:acme/there.git')
+  withEnv({ BAKE_HOME: s.home, BAKE_ADAPTERS_DIR: undefined, BAKE_PROJECT: undefined, BAKE_HEADLESS: undefined }, () => {
+    inDir(s.repo, () => projectFor(args()))
+    inDir(other.repo, () => projectFor(args()))
+  })
+  withEnv({ BAKE_HOME: s.home, BAKE_ADAPTERS_DIR: undefined, BAKE_PROJECT: 'here', BAKE_HEADLESS: '1' }, () => {
+    assert.equal(inDir(other.repo, () => projectFor(args({ project: 'there' }))).key, 'here')
+  })
+  // Not unattended: BAKE_PROJECT is not read.
+  withEnv({ BAKE_HOME: s.home, BAKE_ADAPTERS_DIR: undefined, BAKE_PROJECT: 'here', BAKE_HEADLESS: undefined }, () => {
+    assert.equal(inDir(other.repo, () => projectFor(args())).key, 'there')
+  })
+})
+
+test('D15: outside git projectFor gives the folder project unless the command needs a repository', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-ctx-')))
+  const plain = path.join(dir, 'plain')
+  fs.mkdirSync(plain)
+  withEnv({ BAKE_HOME: path.join(dir, 'home'), BAKE_ADAPTERS_DIR: undefined, BAKE_PROJECT: undefined, BAKE_HEADLESS: undefined }, () => {
+    assert.equal(inDir(plain, () => projectFor(args())).key, 'plain')
+    assert.throws(() => inDir(plain, () => projectFor(args(), { repo: true })), /not inside a git repository/)
   })
 })
 

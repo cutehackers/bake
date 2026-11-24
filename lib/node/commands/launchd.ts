@@ -10,7 +10,7 @@ import { run } from '../git.ts'
 import { CliError, out, flag } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { rememberProject, resolveProject } from '../project.ts'
-import { ensureLauncher } from './setup.ts'
+import { ensureLauncher } from '../launcher.ts'
 
 export function agentLabel(project: string): string {
   return `com.bake.${project.replace(/[^A-Za-z0-9.-]/g, '-')}`

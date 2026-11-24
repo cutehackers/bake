@@ -10,7 +10,8 @@ import { spawnSync } from 'node:child_process'
 import { projectDirs } from '../lib/node/home.ts'
 import { PRUNE, pruneDue, pruneFiles, trimTickLog } from '../lib/node/prune.ts'
 import { plistXml } from '../lib/node/commands/launchd.ts'
-import { liveBranchShas, verifyFile } from '../lib/node/commands/f1.ts'
+import { liveBranchShas } from '../lib/node/commands/task.ts'
+import { verifyFile } from '../lib/node/verifyfile.ts'
 import { resolveProject } from '../lib/node/project.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')

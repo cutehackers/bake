@@ -4,7 +4,7 @@
 
 import fs from 'node:fs'
 import { runHook } from '../lib/node/hookio.ts'
-import { isPluginRoot, launcherPath, pluginRootFile, writePluginRoot } from '../lib/node/commands/setup.ts'
+import { isPluginRoot, launcherPath, pluginRootFile, writePluginRoot } from '../lib/node/launcher.ts'
 import { migrateAdapterFiles } from '../lib/node/project.ts'
 
 await runHook(() => {

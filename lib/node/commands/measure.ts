@@ -1,17 +1,17 @@
-// F3 commands: metrics, gate reduction (D29), regression and holdout cases (D24, A18), and the
-// self-improvement loop (§4.8, D23). Every change to bake is applied only on a person's command (D10).
+// Measuring commands (spec 2026-11-24-arch-restructure D13): metrics, gate reduction (D29), regression and
+// holdout cases (D24, A18), and the self-improvement loop (§4.8, D23). Every change to bake is applied only
+// on a person's command (D10).
 
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BAKE_ROOT, bakeHome } from '../home.ts'
-import { resolveProject, resolveProjectByKey, rememberProject } from '../project.ts'
+import { BAKE_ROOT } from '../home.ts'
 import type { Project } from '../project.ts'
-import { ensureDir, listDirs, listFiles, readJson, readJsonl, writeJsonAtomic, appendJsonl } from '../fsx.ts'
+import { ensureDir, listDirs, readJson, readJsonl, writeJsonAtomic, appendJsonl } from '../fsx.ts'
 import { loadCorrections } from '../corrections.ts'
 import { metricTasks } from '../tasks.ts'
 import { listItems, readAnswer, createItem, closedByPerson, closeDecidedItems } from '../inbox.ts'
-import { git, headSha, run } from '../git.ts'
+import { headSha, run } from '../git.ts'
 import { computeMetrics, regressed } from '../../metrics.ts'
 import type { Metrics, RunRecord, StageLogRecord } from '../../metrics.ts'
 import { NEVER_AUTO, gateProposals, gateStats, isFloorSpecGate } from '../../gates.ts'
@@ -22,15 +22,9 @@ import { matchesAny } from '../../pushgate.ts'
 import { sanitize } from '../../mask.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
-import { forbiddenNames } from './f0.ts'
-
-function projectFor(a: Args): Project {
-  const key = flag(a, 'project')
-  const p = key ? resolveProjectByKey(key) : resolveProject(process.cwd())
-  if (!p) throw new CliError(`unknown project ${key}`)
-  if (p.mainWorktree) rememberProject(p)
-  return p
-}
+import { forbiddenNames } from '../corescan.ts'
+import { projectFor } from '../projectfor.ts'
+import { usageError, type Command } from './types.ts'
 
 // ---------- metrics ----------
 
@@ -129,7 +123,7 @@ export async function gatesCmd(a: Args): Promise<number> {
     closeDecidedItems(p.key, { cmd: 'gates', action: sub, kind }, 'accepted')
     return 0
   }
-  throw new CliError('bake gates stats | check <kind> [--boundary] | propose | accept <kind> | revert <kind>')
+  throw usageError(gatesCommand)
 }
 
 // ---------- regression and holdout cases ----------
@@ -162,7 +156,7 @@ export function writeCase(dir: string, files: Record<string, string>): void {
 }
 
 export function caseCmd(a: Args): number {
-  if (a._[0] !== 'new') throw new CliError('bake case new <correction-id> [--prompt text] [--holdout]')
+  if (a._[0] !== 'new') throw usageError(caseCommand)
   const p = projectFor(a)
   const id = a._[1]
   const c = loadCorrections(p.key).find((x) => x.id === id)
@@ -444,7 +438,50 @@ export async function improve(a: Args): Promise<number> {
     out(rows.join('\n') || 'no candidates')
     return 0
   }
-  throw new CliError('bake improve signals | propose [--hypothesis id] | evaluate <id> [--max-cost usd] | accept <id> | reject <id> | watch | rollback <id> | list')
+  throw usageError(improveCommand)
 }
 
-export { git, bakeHome, listFiles }
+// ---------- commands ----------
+
+// `booleans` are the flags each command takes without a value. Parsing takes the union of all commands'
+// booleans (spec 2026-11-24-arch-restructure D13), less the flags a command's usage shows with a value (D17,
+// O7). `boundary` is one for gates check, and `baseline` is gone: nothing reads it.
+export const metricsCommand: Command = {
+  name: 'metrics',
+  usage: 'bake metrics [--days n]       signals for self-improvement',
+  booleans: [],
+  run: metricsCmd,
+}
+
+export const gatesCommand: Command = {
+  name: 'gates',
+  usage: 'bake gates stats | check <kind> [--boundary] [--text t] | propose | accept <kind> | revert <kind>   gate reduction (D29)',
+  booleans: ['boundary'],
+  run: gatesCmd,
+}
+
+export const evalCommand: Command = {
+  name: 'eval',
+  usage: 'bake eval [--holdout]         regression and holdout cases',
+  booleans: ['holdout'],
+  run: evalCmd,
+}
+
+export const caseCommand: Command = {
+  name: 'case',
+  usage: 'bake case new <correction-id> [--prompt text] [--holdout]   regression case for a promoted change',
+  booleans: ['holdout'],
+  run: caseCmd,
+}
+
+export const improveCommand: Command = {
+  name: 'improve',
+  usage: [
+    'bake improve signals | propose [--hypothesis id] | evaluate <id> [--max-cost usd] | list',
+    'bake improve accept <id> | reject <id> | watch | rollback <id>',
+  ].join('\n'),
+  booleans: ['force'],
+  run: improve,
+}
+
+export const commands: Command[] = [metricsCommand, gatesCommand, evalCommand, caseCommand, improveCommand]

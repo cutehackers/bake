@@ -169,7 +169,7 @@ const RESOLVERS = ['pickRepo', 'projectKey', 'selectAdapter']
 export const PROBE_ALLOW: { file: string; text?: string; reason: string }[] = [
   { file: 'lib/node/archcheck.ts', reason: 'names the patterns this rule looks for' },
   { file: 'lib/node/worktree.ts', text: 'commonDir: real(git(wtPath', reason: 'records the git common dir of the task worktree it just made (D41 trusted record)' },
-  { file: 'lib/node/commands/f1.ts', text: "G.out('remote', 'get-url', remote)", reason: 'the push gate compares the task worktree URL of an allowed remote, which may not be origin' },
+  { file: 'lib/node/commands/delivery.ts', text: "G.out('remote', 'get-url', remote)", reason: 'the push gate compares the task worktree URL of an allowed remote, which may not be origin' },
   { file: 'lib/node/commands/launchd.ts', text: "for (const k of ['BAKE_ADAPTERS_DIR'", reason: 'copies BAKE_ADAPTERS_DIR into the launchd plist unread, so the agent looks where this shell looks' },
 ]
 
@@ -201,7 +201,7 @@ const RECORD_NAME_FILES = ['lib/record/files.ts', 'lib/node/tasks.ts']
 // Lines rule (2) lets through, in the shape of PROBE_ALLOW.
 export const RECORD_ALLOW: { file: string; text?: string; reason: string }[] = [
   { file: 'lib/node/archcheck.ts', reason: 'names the patterns this rule looks for' },
-  { file: 'lib/node/commands/f1.ts', text: 'events.jsonl of ${id} ends in a broken line', reason: 'the broken-log block message names the file for the person; it does not read it' },
+  { file: 'lib/node/commands/task.ts', text: 'events.jsonl of ${id} ends in a broken line', reason: 'the broken-log block message names the file for the person; it does not read it' },
 ]
 
 // (5) The mod split (I6, I8). Tests (mod/tests/) are out.
@@ -228,6 +228,11 @@ export const MOD_ALLOW: { file: string; text?: string; reason: string }[] = [
     reason: 'drops a record result that comes back after a newer one (result order, not a read decision); the read itself went through MtimeCache',
   },
 ]
+
+// (6) The command files: lib/node/commands/*.ts, one level deep. index.ts is the registry.
+const COMMANDS_DIR = 'lib/node/commands/'
+const COMMANDS_INDEX = 'lib/node/commands/index.ts'
+const isCommandFile = (file: string) => file.startsWith(COMMANDS_DIR) && !file.slice(COMMANDS_DIR.length).includes('/')
 
 // The brace depth at the start of each line of comment-free code. Braces inside strings do not count; a template's
 // `${…}` is code. A regex literal holding a brace would throw the count off (mod has none).
@@ -395,6 +400,69 @@ export const RULES: ArchRule[] = [
             if (word('mtimeMs').test(l)) hit(i, 'reads mtimeMs (only mod/io.ts stats files, I8)')
           }
         })
+      }
+      return hits
+    },
+  },
+  {
+    // (6) The command registry (I7): bin/bake.ts imports no command file but lib/node/commands/index.ts and names
+    // no command (as a string or an object key), the command files import no cycle among themselves, and no
+    // command file is named by stage number (f0.ts–f4.ts). Command names are the `name: '…'` values in the
+    // command files.
+    id: 'commands',
+    n: 6,
+    check(files) {
+      const hits: ArchHit[] = []
+      const cmds = files.filter((f) => isCommandFile(f.file))
+      for (const f of cmds) {
+        const base = f.file.slice(COMMANDS_DIR.length)
+        if (/^f[0-4]\.ts$/.test(base)) hits.push({ file: f.file, line: 1, rule: 'commands', reason: `${base} is a stage-numbered command file (command files are named by what they do, I7)` })
+      }
+      const names = new Set(cmds.flatMap((f) => [...codeOnly(f.text).matchAll(/(?<![\w$])name\s*:\s*(['"])([a-z][\w-]*)\1/g)].map((m) => m[2])))
+      const bin = files.find((f) => f.file === 'bin/bake.ts')
+      if (bin) {
+        const reason = (what: string) => `${what} (bin/bake.ts takes commands from the registry in lib/node/commands/index.ts, I7)`
+        for (const i of bin.imports) {
+          if (i.target !== null && isCommandFile(i.target) && i.target !== COMMANDS_INDEX) hits.push({ file: bin.file, line: i.line, rule: 'commands', reason: reason(`imports ${i.spec}`) })
+        }
+        codeOnly(bin.text)
+          .split('\n')
+          .forEach((l, i) => {
+            for (const n of names) {
+              const quoted = new RegExp(`(['"\`])${n}\\1`).test(l)
+              const key = new RegExp(`(?:^|[{,])\\s*${n}\\s*:`).test(l)
+              if (quoted || key) hits.push({ file: bin.file, line: i + 1, rule: 'commands', reason: reason(`names command ${n}`) })
+            }
+          })
+      }
+      // An import closes a cycle when the imported file leads back to the importing one.
+      const edges = new Map<string, ImportRef[]>(cmds.map((f) => [f.file, f.imports.filter((i) => i.target !== null && isCommandFile(i.target))]))
+      const pathBack = (from: string, to: string): string[] | null => {
+        const prev = new Map<string, string>([[from, '']])
+        const queue = [from]
+        while (queue.length) {
+          const at = queue.shift()!
+          if (at === to) {
+            const way = [at]
+            for (let p = prev.get(at)!; p; p = prev.get(p)!) way.unshift(p)
+            return way
+          }
+          for (const i of edges.get(at) ?? []) {
+            if (!prev.has(i.target!)) {
+              prev.set(i.target!, at)
+              queue.push(i.target!)
+            }
+          }
+        }
+        return null
+      }
+      for (const [file, imports] of edges) {
+        for (const i of imports) {
+          const back = edges.has(i.target!) ? pathBack(i.target!, file) : null
+          if (!back) continue
+          const cycle = [file, ...back].map((x) => x.slice(COMMANDS_DIR.length)).join(' -> ')
+          hits.push({ file, line: i.line, rule: 'commands', reason: `imports ${i.spec} in an import cycle ${cycle} (command files import no cycle, I7)` })
+        }
       }
       return hits
     },
