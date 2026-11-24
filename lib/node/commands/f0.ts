@@ -12,18 +12,19 @@ import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths
 import type { LoadedSpecs } from '../specs.ts'
 import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
-import { ignoredLocationFields, isFolderLayout } from '../../speclayout.ts'
+import { ignoredLocationFields, isFolderLayout, pickRepo } from '../../speclayout.ts'
 import { SPEC_STATUSES, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
 import type { SpecStatusLine } from '../../spec.ts'
 import { writeCorrection } from '../corrections.ts'
 import { buildCorrection, serializeCorrection } from '../../correction.ts'
 import type { DraftInput } from '../../correction.ts'
 import { STAGE_IDS } from '../../types.ts'
+import type { Adapter } from '../../types.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { agentStatus } from './launchd.ts'
 import { launcherPath } from './setup.ts'
-import { openTask } from './task.ts'
+import { openTask, specLine } from './task.ts'
 import { readReview } from '../reviews.ts'
 import { headSha } from '../git.ts'
 import { appendEvent } from '../tasks.ts'
@@ -208,6 +209,10 @@ function specNew(p: Project, a: Args): number {
   const taskId = flag(a, 'task')
   if (has(a, 'task') && !taskId) throw new CliError('bake spec new <slug> --task <task-id>')
   if (taskId) openTask(p.key, taskId, 'bake spec new')
+  // spec 2026-11-24-pane-workflow-docs D3, I3: a new spec has no recorded repo, so the calling toplevel, else the
+  // main checkout. That root goes into the `spec` line.
+  const repo = pickRepo([p.repoRoot, p.mainWorktree])
+  p = { ...p, repoRoot: repo }
   const base = `${new Date().toISOString().slice(0, 10)}-${slug}`
   for (let n = 1; ; n++) {
     const id = n === 1 ? base : `${base}-${n}`
@@ -229,7 +234,7 @@ function specNew(p: Project, a: Args): number {
     fs.mkdirSync(dir, { recursive: true })
     if (sp.researchDir) fs.mkdirSync(sp.researchDir, { recursive: true })
     if (sp.tasksDir) fs.mkdirSync(sp.tasksDir, { recursive: true })
-    if (taskId) appendEvent(p.key, taskId, { type: 'spec', at: Date.now(), spec_id: id })
+    if (taskId) appendEvent(p.key, taskId, specLine(id, repo))
     const taskFile = sp.tasksDir ? taskFileTemplate(p) : undefined
     out(
       JSON.stringify(
@@ -436,6 +441,13 @@ export function projectSkillFile(repoRoot: string | null, skill: string): string
   return fs.existsSync(path.join(repoRoot, rel)) ? rel : null
 }
 
+// D8 (spec 2026-11-24): a skill adapter with neither `layout` nor `artifacts` gives the pane no spec documents.
+// One adapter line says so and points to `bake adapter infer`. It names no skill (D14).
+export function layoutMissingNote(a: Pick<Adapter, 'skill' | 'layout' | 'artifacts'> | null | undefined): string[] {
+  if (!a?.skill || a.layout || a.artifacts) return []
+  return ['adapter: skill adapter에 layout과 artifacts가 없어 pane에 spec 문서가 나오지 않는다. bake adapter infer로 layout을 찾는다']
+}
+
 export function doctorText(d: DoctorInfo, userHome: string): string {
   const short = (p: string) => (p === userHome || p.startsWith(userHome + '/') ? '~' + p.slice(userHome.length) : p)
   const row = (label: string, value: string) => `  ${label.padEnd(11)}${value}`
@@ -486,6 +498,7 @@ export function doctor(): number {
       specs: specRoot(p),
       adapterNotes: [
         ...(ignoredLocationFields(p.selected).length ? [`adapter: layout이 있어 무시함: ${ignoredLocationFields(p.selected).join(', ')}`] : []),
+        ...layoutMissingNote(p.selected),
         ...rejectedAdapters().flatMap((r) => r.errors.map((e) => `adapter: ${path.basename(r.file)}: ${e}`)),
       ],
       enable: pluginEnabled(readPluginLayers(p.repoRoot)),

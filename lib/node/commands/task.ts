@@ -1,8 +1,9 @@
-// `bake task new|bind|unbind|end|list|files` (D45). The first output line `task: <id>` (or `task: none`) is the
+// `bake task new|bind|unbind|end|list|files|docs` (D45). The first output line `task: <id>` (or `task: none`) is the
 // contract lib/stage.ts postInput reads. Commands do not know the session id, so they never write `bound` or
 // `unbound`: the hook reads this output and writes those lines (D20).
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { bakeHome, homeWritable, taskDir } from '../home.ts'
 import { resolveProject, rememberProject } from '../project.ts'
@@ -10,13 +11,17 @@ import { appendEvent, newTaskId, readEvents, readRequest, taskIds } from '../tas
 import { ensureDir } from '../fsx.ts'
 import { foldRecord, isOpen, needsCleanup } from '../../taskrecord.ts'
 import type { TaskView } from '../../taskrecord.ts'
+import type { TaskEvent } from '../../status.ts'
 import { maskSecrets } from '../../mask.ts'
+import { pickRepo } from '../../speclayout.ts'
+import { workflowDocs } from '../../docs.ts'
+import type { DocEntry, DocGroup } from '../../docs.ts'
 import { isSpecId } from '../../spec.ts'
 import { layoutOf, specFiles, specPaths } from '../specs.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
-const USAGE = 'bake task new <title> | bind <task-id> | unbind | end <task-id> pr|abandoned [--branch b] [--pr url] | list | files <task-id> [--spec <spec-id>] [--done <file>]'
+const USAGE = 'bake task new <title> | bind <task-id> | unbind | end <task-id> pr|abandoned [--branch b] [--pr url] | list | files <task-id> [--spec <spec-id>] [--done <file>] | docs <task-id> [--json]'
 const FILES_USAGE = 'bake task files <task-id> [--spec <spec-id>] [--done <file>]'
 
 // The same characters lib/stage.ts accepts in `task: <id>`; no path separators.
@@ -107,6 +112,12 @@ function list(): number {
   return 0
 }
 
+// A task record's `spec` line. `repo` is the toplevel of the worktree the command ran in (spec
+// 2026-11-24-pane-workflow-docs D3); old bake ignores it.
+export function specLine(specId: string, repo: string | null): TaskEvent {
+  return { type: 'spec', at: Date.now(), spec_id: specId, ...(repo ? { repo } : {}) }
+}
+
 // `bake task files <task-id> [--spec <spec-id>] [--done <file>]` (D75): counts the task files the layout's
 // `layout.tasks` finds for the spec in the calling worktree (default `tasks/<n>-<slug>.md` in the spec folder,
 // spec 2026-11-12 D9) and appends one `task-files` line. Every check runs before the first write.
@@ -120,9 +131,13 @@ function files(a: Args): number {
   const specId = v.specId ?? given
   if (!specId) throw new CliError(`bake task files: no spec for task ${v.id}`)
   if (!isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
-  const [entry] = specFiles(p, specId)
-  if (!entry) throw new CliError(`bake task files: no spec ${specId} at ${specPaths(p, specId).spec}`)
-  const dir = specPaths(p, specId).tasksDir
+  // spec 2026-11-24-pane-workflow-docs D3, I3: the recorded worktree when it still exists, else the calling
+  // toplevel, else the main checkout. The record is not rewritten (F1).
+  const recorded = v.repo && fs.existsSync(v.repo) ? v.repo : null
+  const sp = { ...p, repoRoot: pickRepo([recorded, p.repoRoot, p.mainWorktree]) }
+  const [entry] = specFiles(sp, specId)
+  if (!entry) throw new CliError(`bake task files: no spec ${specId} at ${specPaths(sp, specId).spec}`)
+  const dir = specPaths(sp, specId).tasksDir
   if (!dir) throw new CliError('bake task files: the adapter layout has no tasks template')
   if (!fs.existsSync(dir)) throw new CliError(`bake task files: no tasks folder ${dir}`)
   const names = entry.tasks.map((t) => path.basename(t.path))
@@ -136,9 +151,66 @@ function files(a: Args): number {
     return 0
   }
   if (!homeWritable()) throw new CliError(`bake task files: ${bakeHome()} is not writable; nothing was written`)
-  if (!v.specId) appendEvent(p.key, v.id, { type: 'spec', at: Date.now(), spec_id: specId })
+  if (!v.specId) appendEvent(p.key, v.id, specLine(specId, p.repoRoot))
   appendEvent(p.key, v.id, { type: 'task-files', at: Date.now(), total, ...(done !== undefined ? { done } : {}) })
   count(known.length + (done !== undefined && !known.includes(done) ? 1 : 0))
+  return 0
+}
+
+const GROUP_LABEL: Record<DocGroup, string> = { task: 'Task', spec: 'Spec', project: 'Project', delivery: 'Delivery' }
+
+// A path under HOME printed with `~` (spec 2026-11-24-pane-workflow-docs D10).
+function tildePath(p: string): string {
+  const home = os.homedir()
+  if (!home) return p
+  if (p === home) return '~'
+  return p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p
+}
+
+// File names in the tasks folder; the CLI may list it, the pane may not (D5).
+function listTaskFiles(dir: string): string[] {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => d.name)
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+// `bake task docs <task-id> [--json]` (spec 2026-11-24-pane-workflow-docs D10, F10, A11): the task's documents
+// from workflowDocs, the same list the pane draws, plus every file in the tasks folder. Reads only.
+function docs(a: Args): number {
+  const id = a._[1] ?? ''
+  if (!id) throw new CliError('bake task docs <task-id> [--json]')
+  const p = resolveProject(process.cwd())
+  if (!TASK_ID.test(id) || id.includes('..') || !fs.existsSync(taskDir(p.key, id))) throw new CliError(`bake task docs: no task ${id}`)
+  const v = foldRecord(id, readEvents(p.key, id).events)
+  // I3: the same root rule as `bake task files`.
+  const recorded = v.repo && fs.existsSync(v.repo) ? v.repo : null
+  const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo: pickRepo([recorded, p.repoRoot, p.mainWorktree]) }
+  const layout = layoutOf(p)
+  // The tasks folder is the first `tasks` entry workflowDocs gives (I1: no second path rule here).
+  const tasksDir = workflowDocs(v, layout, roots).find((e) => e.role === 'tasks')?.path
+  const list: DocEntry[] = workflowDocs(v, layout, { ...roots, taskFileNames: tasksDir ? listTaskFiles(tasksDir) : [] })
+  if (has(a, 'json')) {
+    out(JSON.stringify(list, null, 2))
+    return 0
+  }
+  const rows: string[] = []
+  let group: DocGroup | null = null
+  for (const e of list) {
+    if (e.group !== group) {
+      group = e.group
+      rows.push(GROUP_LABEL[group])
+    }
+    const local = e.kind === 'file' || e.kind === 'dir'
+    const shown = local ? tildePath(e.path) : e.path
+    rows.push(`  ${e.label}  ${shown}${local && !fs.existsSync(e.path) ? '  (missing)' : ''}`)
+  }
+  out(rows.join('\n'))
   return 0
 }
 
@@ -157,6 +229,8 @@ export function task(a: Args): number {
       return list()
     case 'files':
       return files(a)
+    case 'docs':
+      return docs(a)
   }
   throw new CliError(USAGE)
 }

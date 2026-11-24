@@ -48,7 +48,8 @@ export type TaskEvent =
       rounds?: Record<string, number>
       blocked?: string | null
     }
-  | { type: 'spec'; at: number; spec_id: string }
+  // spec 2026-11-24-pane-workflow-docs D3: `repo` is the worktree root the line was written in; absent on old lines.
+  | { type: 'spec'; at: number; spec_id: string; repo?: string }
   // D68: a project skill's spec file or tasks folder this task wrote (repo-relative path).
   | { type: 'artifact'; at: number; kind: 'spec' | 'tasks'; path: string }
   // `bake task files`: the task file count in the spec's tasks folder and, with `--done`, one finished file name.

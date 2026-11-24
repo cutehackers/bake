@@ -18,6 +18,8 @@ interface World {
   toasts: string[]
   // What ui.open answers; a test swaps it.
   open: () => unknown
+  // What `open` on the Mac answers; a test swaps it (spec 2026-11-24-pane-workflow-docs F7).
+  openAnswer: (argv: string[]) => unknown
   tick: () => void
   write: (path: string, text: string) => void
   append: (path: string, ev: Record<string, unknown>) => void
@@ -35,6 +37,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     out: new Map(),
     toasts: [],
     open: () => ({ value: { isPlaced: true } }),
+    openAnswer: () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }),
     tick: () => {},
     write(path, text) {
       w.files.set(path, text)
@@ -60,7 +63,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     // D112: open and open -R on the Mac.
     if (e.argv[0] === 'open') {
       w.log.push('run ' + argv)
-      return { value: { exitCode: 0, stdout: '', stderr: '' } }
+      return w.openAnswer(e.argv)
     }
     if (argv.includes('bin/bake.ts')) {
       w.log.push('run ' + e.argv.slice(e.argv.findIndex((x: string) => x.endsWith('bin/bake.ts')) + 1).join(' '))
@@ -478,6 +481,8 @@ test('A49 (D53) a bound pane lists the task resources: PR link and path copy but
   w.append(p, { type: 'spec', spec_id: '2026-10-27-login' })
   w.append(p, { type: 'pr', url: 'https://github.com/acme/repo/pull/5' })
   w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  // The spec file is there, so its name opens it and the terminal links it (spec 2026-11-24-pane-workflow-docs D7, D14).
+  w.write('/h/repo/specs/2026-10-27-login/spec.md', '# Login\n')
   const copied: string[] = []
   on('ui.copy', (_$: any, e: any) => {
     copied.push(e.text)
@@ -490,8 +495,10 @@ test('A49 (D53) a bound pane lists the task resources: PR link and path copy but
   expect(pr?.props?.href).toBe('https://github.com/acme/repo/pull/5')
   expect(await desk.find({ type: 'Button', text: /Spec/ })).toBeDefined()
   await desk.press({ key: 'resource-1' })
+  expect(w.log.filter((l) => l.startsWith('run open'))).toEqual(['run open /h/repo/specs/2026-10-27-login/spec.md'])
+  await desk.press({ key: 'copy-1' })
   expect(copied).toEqual(['/h/repo/specs/2026-10-27-login/spec.md'])
-  expect(String((await desk.find({ type: 'Svg' }))?.props?.alt ?? '')).toMatch(/Files: Task record, Spec, Brief, Tasks, Pull request/)
+  expect(String((await desk.find({ type: 'Svg' }))?.props?.alt ?? '')).toMatch(/Files: Task record, Spec, Brief, Breakdown, Tasks, Research, Pull request/)
   await desk.unmount()
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   const spec = await term.find({ type: 'Link', text: /Spec/ })
@@ -521,8 +528,9 @@ test('A49 (D52) after the task ended, a stage change in this session draws this 
   expect(t).toMatch(/Task: Fix login · ended \(PR opened\)/)
 })
 
-// D54: a task with a spec, a pushed branch and a PR. Resources: 0 Task record, 1 Spec, 2 Brief, 3 Tasks,
-// 4 Branch, 5 Pull request.
+// D54: a task with a spec, a pushed branch and a PR. Resources (spec 2026-11-24-pane-workflow-docs D4): 0 Task record,
+// 1 Spec, 2 Brief, 3 Breakdown, 4 Tasks, 5 Research, 6 Branch, 7 Pull request. Only the record folder is there unless
+// a test writes more; a missing path only copies (D7).
 const SPEC_ID = '2026-10-27-login'
 const SPEC_MD = `/h/repo/specs/${SPEC_ID}/spec.md`
 
@@ -553,7 +561,7 @@ test('A-2 (D54) pressing a Desktop resource copies the absolute path and toasts 
   await desk.press({ key: 'resource-1' })
   expect(copied).toEqual([SPEC_MD])
   expect(w.toasts).toEqual([`Copied Spec path: ${SPEC_MD}`])
-  await desk.press({ key: 'resource-4' })
+  await desk.press({ key: 'resource-6' })
   expect(w.toasts[1]).toBe('Copied Branch feat/login')
   await desk.unmount()
 })
@@ -578,6 +586,8 @@ test('A-3 (D54) a refused or failed copy toasts why, and the press still ends', 
 test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what resource-<i> does; the terminal list is unchanged', async ($: any, on: any) => {
   const w = world(on)
   seedSpecTask(w)
+  // The spec file is there, so the terminal links it (spec 2026-11-24-pane-workflow-docs D7).
+  w.write(SPEC_MD, '# Login\n')
   const copied = copyAnswer(on, () => ({ value: { isCopied: true } }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
@@ -597,7 +607,7 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
   expect(list?.props?.gap).toBe('xs')
   expect(list?.props?.alignItems).toBe('stretch')
   expect(boxes.some((b) => b.props?.flexWrap === 'wrap')).toBe(false)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     const chip = boxes.find((b) => b.props?.key === `chip-${i}`)
     expect(chip?.props?.borderStyle).toBe('round')
     expect(chip?.hover?.borderColor).toBeDefined()
@@ -625,14 +635,14 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
   await desk.press({ key: 'copy-1' })
   expect(copied).toEqual([SPEC_MD])
   expect(w.toasts).toEqual([`Copied Spec path: ${SPEC_MD}`])
-  await desk.press({ key: 'copy-5' })
+  await desk.press({ key: 'copy-7' })
   expect(copied[1]).toBe('https://github.com/acme/repo/pull/5')
   expect(w.toasts[1]).toBe('Copied Pull request link: https://github.com/acme/repo/pull/5')
   await desk.unmount()
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe('file://' + SPEC_MD)
   expect(await term.find({ key: 'chip-0' })).toBeUndefined()
-  await term.press({ key: 'resource-4' })
+  await term.press({ key: 'resource-6' })
   expect(w.toasts[2]).toBe('Copied Branch feat/login')
   await term.unmount()
 })
@@ -870,6 +880,9 @@ test('spec 2026-11-12 D9: pane and floor follow a flat layout', async ($: any, o
   w.append(t9, { type: 'spec', spec_id: '2026-11-12-flat' })
   w.append(t9, stageLine('ffff6666', 'implement'))
   seedSpecTask(w)
+  // The flat layout's spec file and task folder are there, so the terminal links them (spec 2026-11-24-pane-workflow-docs D7).
+  w.write(`/repo/docs/design/specs/${SPEC_ID}.md`, '# Login\n')
+  w.write(`/repo/.tasks/${SPEC_ID}/vs-1-login.md`, '# Login\n')
   await $.session.start({ source: 'startup', cwd: '/repo' })
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe(`file:///repo/docs/design/specs/${SPEC_ID}.md`)
@@ -954,6 +967,8 @@ test('D112 Open and Reveal run open on the Mac; a phone draws neither', async ($
   seedTask(w)
   w.append(record('repo', 'T1'), { type: 'spec', spec_id: '2026-10-27-login' })
   w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  // A missing spec only copies (spec 2026-11-24-pane-workflow-docs D7), so the spec file is there.
+  w.write('/h/repo/specs/2026-10-27-login/spec.md', '# Login\n')
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
   await desk.press({ key: 'open-1' })
@@ -968,4 +983,71 @@ test('D112 Open and Reveal run open on the Mac; a phone draws neither', async ($
   expect(await phone.find({ key: 'open-1' })).toBeUndefined()
   expect(await phone.find({ key: 'reveal-1' })).toBeUndefined()
   await phone.unmount()
+})
+
+// spec 2026-11-24-pane-workflow-docs D6, D14, F7, F8, I6 (A5, A6, A17): a file opens in its default application and
+// reveals in Finder, a folder only shows in Finder, a name press is the item's primary action, and a phone only copies.
+test('spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Finder; the name press is the primary action; a phone copies', async ($: any, on: any) => {
+  const w = world(on)
+  seedSpecTask(w)
+  w.write(SPEC_MD, '# Login\n')
+  const copied = copyAnswer(on, () => ({ value: { isCopied: true } }))
+  const RECORD_DIR = '/h/repo/tasks/T1'
+  const runs = () => w.log.filter((l) => l.startsWith('run open'))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  // A file (1 Spec) has Open and Reveal; a folder (0 Task record) has Show in Finder only; a missing path (2 Brief) none.
+  expect((await desk.find({ key: 'open-1' }))?.text).toBe('Open')
+  expect((await desk.find({ key: 'reveal-1' }))?.text).toBe('Reveal')
+  expect(await desk.find({ key: 'finder-1' })).toBeUndefined()
+  expect((await desk.find({ key: 'finder-0' }))?.text).toBe('Show in Finder')
+  expect(await desk.find({ key: 'open-0' })).toBeUndefined()
+  expect(await desk.find({ key: 'reveal-0' })).toBeUndefined()
+  for (const k of ['open-2', 'reveal-2', 'finder-2']) expect(await desk.find({ key: k })).toBeUndefined()
+  // Hover actions carry words.
+  expect((await desk.find({ key: 'copy-1' }))?.text).toBe('Copy')
+  await desk.press({ key: 'open-1' })
+  await desk.press({ key: 'reveal-1' })
+  await desk.press({ key: 'finder-0' })
+  expect(runs()).toEqual([`run open ${SPEC_MD}`, `run open -R ${SPEC_MD}`, `run open ${RECORD_DIR}`])
+  expect(w.toasts).toEqual(['Opened Spec', 'Revealed Spec', 'Showed Task record in Finder'])
+  // The name press: a file opens, a folder shows in Finder, a branch copies, a missing path copies, a PR is a Link.
+  await desk.press({ key: 'resource-1' })
+  await desk.press({ key: 'resource-0' })
+  expect(runs().slice(3)).toEqual([`run open ${SPEC_MD}`, `run open ${RECORD_DIR}`])
+  expect(w.toasts.slice(3)).toEqual(['Opened Spec', 'Showed Task record in Finder'])
+  await desk.press({ key: 'resource-6' })
+  await desk.press({ key: 'resource-2' })
+  expect(copied).toEqual(['feat/login', `/h/repo/specs/${SPEC_ID}/brief.md`])
+  expect(runs().length).toBe(5)
+  expect((await desk.find({ type: 'Link', text: 'Pull request' }))?.props?.href).toBe('https://github.com/acme/repo/pull/5')
+  // F7: a failed open toasts its first error line; the pane still draws.
+  w.openAnswer = () => ({ value: { exitCode: 1, stdout: '', stderr: 'LSOpenURLsWithRole() failed\nmore' } })
+  await desk.press({ key: 'open-1' })
+  expect(w.toasts.at(-1)).toBe('Could not open Spec (LSOpenURLsWithRole() failed)')
+  w.openAnswer = () => ({ deny: 'no open' })
+  await desk.press({ key: 'finder-0' })
+  expect(w.toasts.at(-1)).toMatch(/^Could not open Task record \(.+\)$/)
+  await desk.unmount()
+  expect(await paneText($)).toMatch(/Task: Fix login/)
+  // I6, F8: a phone draws no open action, and its name press copies without running anything.
+  const before = w.log.filter((l) => l.startsWith('run ')).length
+  const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...PANE })
+  for (const k of ['open-1', 'reveal-1', 'finder-0']) expect(await phone.find({ key: k })).toBeUndefined()
+  // A phone draws the text list: the name is the copy button, never a file:// Link.
+  expect((await phone.find({ key: 'resource-1' }))?.type).toBe('Button')
+  expect(await phone.find({ type: 'Link', text: /Spec/ })).toBeUndefined()
+  await phone.press({ key: 'resource-1' })
+  await phone.press({ key: 'resource-0' })
+  expect(copied.slice(2)).toEqual([SPEC_MD, RECORD_DIR])
+  expect(w.log.filter((l) => l.startsWith('run ')).length).toBe(before)
+  await phone.unmount()
+  // The terminal: the same actions as text buttons; a file:// name opens what Open opens.
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect((await term.find({ key: 'open-1' }))?.text).toBe('[Open]')
+  expect((await term.find({ key: 'reveal-1' }))?.text).toBe('[Reveal]')
+  expect((await term.find({ key: 'finder-0' }))?.text).toBe('[Show in Finder]')
+  expect(await term.find({ key: 'open-0' })).toBeUndefined()
+  expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe('file://' + SPEC_MD)
+  await term.unmount()
 })

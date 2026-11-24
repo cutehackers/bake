@@ -237,6 +237,8 @@ test('spec new --task: appends a spec line to the task; unknown task fails befor
     ['created', 'spec'],
   )
   assert.equal(ev[1].spec_id, s.id)
+  // A3: the spec line names the toplevel the command ran in.
+  assert.equal(fs.realpathSync(ev[1].repo), fs.realpathSync(w.repo))
   const specs = path.join(w.home, 'tool', 'specs')
   const before = fs.readdirSync(specs).length
   assert.notEqual(w.bake('spec', 'new', 'other', '--task', '20260101-nope-0000').status, 0)
@@ -399,8 +401,156 @@ test('task files: project mode counts the calling worktree, not the main one (A1
   const r = inWt('task', 'files', id, '--done', '1-a.md')
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout, 'task-files: 1 of 2\n')
-  // The main worktree has no such spec folder, so the same call there fails and writes nothing.
+  // A3 (spec 2026-11-24-pane-workflow-docs D3, I3): the spec line keeps the worktree root it was made in, so a
+  // session in the main checkout counts the same spec folder.
+  const specLine = w.events(id).find((e) => e.type === 'spec')
+  assert.equal(fs.realpathSync(specLine.repo), fs.realpathSync(wt))
+  const fromMain = w.bake('task', 'files', id, '--done', '2-b.md')
+  assert.equal(fromMain.status, 0, fromMain.stderr)
+  assert.equal(fromMain.stdout, 'task-files: 2 of 2\n')
+  // F1: the recorded worktree is gone, so the main checkout's toplevel is used; it has no such spec folder, so
+  // the call fails and writes nothing. The spec line is not rewritten.
+  assert.equal(g('worktree', 'remove', '--force', wt).status, 0)
   const n = w.events(id).length
-  assert.equal(w.bake('task', 'files', id, '--done', '2-b.md').status, 1)
+  const gone = w.bake('task', 'files', id)
+  assert.equal(gone.status, 1)
+  assert.match(gone.stderr, new RegExp(`no spec ${s.id} at ${fs.realpathSync(w.repo)}`))
   assert.equal(w.events(id).length, n)
+  assert.deepEqual(w.events(id).find((e) => e.type === 'spec'), specLine)
+})
+
+// A3: an old spec line has no repo (F1). The session toplevel is used and the record is not rewritten.
+test('task files: an old spec line without repo uses the calling toplevel and is left as it is (A3, F1)', () => {
+  const w = world()
+  fs.mkdirSync(path.join(w.home, 'adapters'), { recursive: true })
+  fs.writeFileSync(path.join(w.home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, specs_dir: 'docs/specs' }))
+  const id = idOf(w.bake('task', 'new', 'old').stdout)
+  const s = JSON.parse(w.bake('spec', 'new', 'old spec').stdout)
+  fs.writeFileSync(path.join(s.tasks, '1-a.md'), '')
+  const file = path.join(w.tasks, id, 'events.jsonl')
+  fs.appendFileSync(file, JSON.stringify({ type: 'spec', at: Date.now(), spec_id: s.id }) + '\n')
+  const r = w.bake('task', 'files', id)
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'task-files: 0 of 1\n')
+  const ev = w.events(id)
+  assert.deepEqual(
+    ev.map((e) => e.type),
+    ['created', 'spec', 'task-files'],
+  )
+  assert.equal('repo' in ev[1], false)
+})
+
+// A3: `bake task files --spec` adds a spec line with the calling toplevel as repo.
+test('task files --spec: the spec line it adds carries the calling toplevel as repo (A3)', () => {
+  const w = world()
+  const a = JSON.parse(w.bake('spec', 'new', 'alpha').stdout)
+  fs.writeFileSync(path.join(a.tasks, '1-a.md'), '')
+  const id = idOf(w.bake('task', 'new', 'late spec').stdout)
+  assert.equal(w.bake('task', 'files', id, '--spec', a.id).status, 0)
+  const line = w.events(id).find((e) => e.type === 'spec')
+  assert.equal(fs.realpathSync(line.repo), fs.realpathSync(w.repo))
+})
+
+// spec 2026-11-24-pane-workflow-docs D10, F10, A11: `bake task docs` prints the same list workflowDocs gives,
+// with every file in the tasks folder (D5). HOME is the temporary folder, so every path prints with `~`.
+function docsWorld() {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-docs-')))
+  const home = path.join(dir, 'home')
+  const repo = path.join(dir, 'tool')
+  fs.mkdirSync(repo)
+  const env = { ...process.env, HOME: dir, BAKE_HOME: home, BAKE_NO_NOTIFY: '1', BAKE_HEADLESS: '' }
+  const g = (...a: string[]) => spawnSync('git', a, { cwd: repo, encoding: 'utf8', env })
+  g('init', '-q', '-b', 'main')
+  g('remote', 'add', 'origin', 'https://github.com/me/tool.git')
+  const adapter = {
+    project: 'tool',
+    match: { remote: 'github.com/me/tool' },
+    status: 'approved',
+    stage_map: [],
+    graph: { nodes: [], routes: [] },
+    layout: { spec: 'docs/specs/{id}/spec.md', tasks: 'docs/specs/{id}/tasks/{n}-{slug}.md', named: { Architecture: 'docs/ARCHITECTURE.md', Gone: 'docs/GONE.md' } },
+  }
+  fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
+  fs.writeFileSync(path.join(home, 'adapters', 'tool.json'), JSON.stringify(adapter))
+  fs.mkdirSync(path.join(repo, 'docs'), { recursive: true })
+  fs.writeFileSync(path.join(repo, 'docs', 'ARCHITECTURE.md'), '')
+  const bake = (...args: string[]) => spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...args], { cwd: repo, encoding: 'utf8', env })
+  return { dir, home, repo, adapter, bake, tasks: path.join(home, 'tool', 'tasks') }
+}
+
+// Every file under a folder with its contents, to show a command wrote nothing.
+function tree(root: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const f of fs.readdirSync(root, { recursive: true }) as string[]) {
+    const p = path.join(root, f)
+    out[f] = fs.statSync(p).isDirectory() ? '<dir>' : fs.readFileSync(p, 'utf8')
+  }
+  return out
+}
+
+test('task docs: lines follow workflowDocs order, list every tasks-folder file, shorten HOME, mark missing (A11, D10, D5)', async () => {
+  const { workflowDocs } = await import('../lib/docs.ts')
+  const { foldRecord } = await import('../lib/taskrecord.ts')
+  const { effectiveLayout } = await import('../lib/speclayout.ts')
+  const w = docsWorld()
+  const id = idOf(w.bake('task', 'new', 'docs').stdout)
+  const s = JSON.parse(w.bake('spec', 'new', 'pane docs', '--task', id).stdout)
+  fs.mkdirSync(s.tasks, { recursive: true })
+  for (const f of ['1-a.md', '2-b.md', '3-c.md']) fs.writeFileSync(path.join(s.tasks, f), '')
+  assert.equal(w.bake('task', 'files', id, '--done', '2-b.md').status, 0)
+  const before = tree(w.home)
+
+  const r = w.bake('task', 'docs', id)
+  assert.equal(r.status, 0, r.stderr)
+  const j = w.bake('task', 'docs', id, '--json')
+  assert.equal(j.status, 0, j.stderr)
+  assert.deepEqual(tree(w.home), before)
+
+  // --json is workflowDocs for the same record, with the tasks folder listed.
+  const events = fs.readFileSync(path.join(w.tasks, id, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  const view = foldRecord(id, events)
+  const specStatus = path.join(w.home, 'tool', 'specs')
+  const expected = workflowDocs(view, effectiveLayout(w.adapter as never, specStatus), {
+    taskDir: path.join(w.tasks, id),
+    specStatus,
+    repo: w.repo,
+    taskFileNames: ['1-a.md', '2-b.md', '3-c.md'],
+  })
+  const docs = JSON.parse(j.stdout)
+  assert.deepEqual(docs, expected)
+  const taskFiles = docs.filter((d: { role: string }) => d.role === 'task-file').map((d: { label: string }) => d.label)
+  assert.deepEqual(taskFiles, ['1-a.md', '2-b.md', '3-c.md'])
+
+  // Text: a header per group, then one `<label>  <path>` line per entry in the same order.
+  const lines = r.stdout.trimEnd().split('\n')
+  const entries = lines.filter((l) => l.startsWith('  '))
+  assert.equal(entries.length, expected.length)
+  const tilde = (p: string) => (p.startsWith(w.dir + '/') ? '~' + p.slice(w.dir.length) : p)
+  expected.forEach((e, i) => assert.ok(entries[i].startsWith(`  ${e.label}  ${e.kind === 'file' || e.kind === 'dir' ? tilde(e.path) : e.path}`), `${entries[i]} vs ${e.label}`))
+  assert.deepEqual(
+    lines.filter((l) => !l.startsWith('  ')),
+    ['Task', 'Spec', 'Project'],
+  )
+  assert.ok(!r.stdout.includes(w.dir), r.stdout)
+  // Paths that do not exist carry (missing); the ones that do, do not.
+  const line = (label: string) => entries.find((l) => l.startsWith(`  ${label}  `)) ?? ''
+  assert.match(line('Gone'), /  \(missing\)$/)
+  assert.match(line('Brief'), /  \(missing\)$/)
+  assert.doesNotMatch(line('Architecture'), /missing/)
+  assert.doesNotMatch(line('1-a.md'), /missing/)
+  assert.doesNotMatch(line('Task record'), /missing/)
+})
+
+test('task docs: an unknown task exits 1 with "no task <id>" and writes nothing (F10, A11)', () => {
+  const w = docsWorld()
+  w.bake('task', 'new', 'one')
+  const before = tree(w.home)
+  for (const bad of ['20260101-nope-0000', '../x']) {
+    const r = w.bake('task', 'docs', bad)
+    assert.equal(r.status, 1)
+    assert.equal(r.stdout, '')
+    assert.match(r.stderr, new RegExp(`bake task docs: no task ${bad.replace('.', '\\.')}`))
+  }
+  assert.equal(w.bake('task', 'docs').status, 1)
+  assert.deepEqual(tree(w.home), before)
 })

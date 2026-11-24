@@ -208,6 +208,16 @@ export function migrateLocation(a: Adapter): { next: Adapter; changes: string[] 
 export interface SpecLocation { spec: string; tasks: string | null; research: string | null }
 export interface LayoutBase { repo: string | null; homeSpecs: string }
 
+/**
+ * spec 2026-11-24-pane-workflow-docs D3, I3: the repository root spec paths are computed from. Callers pass, in
+ * this order, the task record's `repo` (`view.repo`), the session cwd's toplevel, and the main checkout, leaving
+ * out paths that do not exist; the first value wins.
+ */
+export function pickRepo(candidates: (string | null | undefined)[]): string | null {
+  for (const c of candidates) if (c) return c
+  return null
+}
+
 function absolute(t: string, base: LayoutBase): string | null {
   const clean = t.split('/').filter((x, i) => x !== '.' && (x !== '' || i === 0)).join('/')
   if (clean.startsWith('/')) return clean

@@ -15,16 +15,15 @@
 
 import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
-import { copyNotice, paneModel, paneResources, progressSummary, renderLines, renderSvg, resourceChip, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
-import type { FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
+import { actionLabel, copyNotice, filesModel, paneModel, paneResources, progressSummary, renderFilesLines, renderLines, renderSvg, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
+import type { FileAction, FileGroup, FileItem, FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState, taskListRow } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
 import { emptyState } from '../lib/types.ts'
-import { specLocation } from '../lib/speclayout.ts'
+import { effectiveLayout, pickRepo, specLocation } from '../lib/speclayout.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
-import type { SpecLocation } from '../lib/speclayout.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
 const PANE = 'bake'
@@ -48,6 +47,8 @@ let home = ''
 let userHome = ''
 // The main worktree, where an adapter's specs_dir is (D53).
 let mainDir = ''
+// spec 2026-11-24-pane-workflow-docs D3, I3: the session cwd's toplevel, read once at start like mainDir ('' outside git).
+let cwdTop = ''
 let sessionId = 'unknown'
 // An unattended session (BAKE_TASK_ID) stays bound through a new /bake, as in the hook.
 let unattended = false
@@ -67,6 +68,19 @@ let ownAfterEnd = false
 let specPath = ''
 let specMtime = -2
 let specText: string | null = null
+// spec 2026-11-24-pane-workflow-docs D7, I2, I7: the Files list of a task, the repository root it was computed from,
+// and what the last stat found per path. Made again only when the record's mtime moved (`key`) or on /bake-pane;
+// drawing uses it as it is. One for the bound task, one for the picked task.
+interface Docs {
+  key: string
+  id: string
+  repo: string | null
+  list: PaneResource[]
+  exists: Record<string, boolean>
+  taskFiles: TaskView['taskFiles']
+}
+let ownDocs: Docs | null = null
+let pickedDocs: Docs | null = null
 // D73: the pick list, read only when the person calls /bake-pane (null before that), and when it was read.
 let pickList: ProgressSummary[] | null = null
 let pickReadAt = 0
@@ -137,6 +151,7 @@ async function loadProject($: any): Promise<void> {
   const cwd = String(await safe(() => $.session.cwd(), ''))
   const main = common ? common.replace(/\/[^/]+\/?$/, '') : cwd
   mainDir = main
+  cwdTop = (await sh($, ['git', 'rev-parse', '--show-toplevel'])) ?? ''
   const envHome = await envText(() => $.env.get('BAKE_HOME'))
   userHome = await envText(() => $.env.get('HOME'))
   home = envHome || userHome + '/.bake'
@@ -232,29 +247,71 @@ async function refreshTask($: any): Promise<void> {
   }
 }
 
-// Where one spec's files are: the adapter layout from the main worktree, or $BAKE_HOME/<project>/specs (spec
-// 2026-11-12 D9; one function for every reader).
-function locate(a: Adapter): (specId: string) => SpecLocation | null {
-  return (specId) => specLocation(a, specId, { repo: mainDir || null, homeSpecs: home + '/' + state.project + '/specs' })
+// spec 2026-11-24-pane-workflow-docs D7, F6: whether a path is there. Only a missing path (ENOENT) is absent; any
+// other stat error counts as there, so the item is drawn as before.
+async function present($: any, path: string): Promise<boolean> {
+  try {
+    await $.fs.stat(path)
+    return true
+  } catch (err) {
+    return !/ENOENT|no such file/i.test(firstLine(err))
+  }
 }
 
-// D53: the bound task's resources. An archived task's folder is gone, so it has none.
-function resources(): PaneResource[] {
-  if (picked) {
-    if (!picked.view || picked.archived || !adapter) return []
-    if (picked.project !== state.project) return []
-    return paneResources(picked.view, { taskDir: home + '/' + state.project + '/tasks/' + picked.id, locate: locate(adapter), specStatus: home + '/' + state.project + '/specs' })
+// spec 2026-11-24-pane-workflow-docs D3, I3, F2: the repository root spec paths are computed from: the record's
+// repo while it is there, then the session cwd's toplevel, then the main checkout.
+async function repoOf($: any, v: TaskView): Promise<string | null> {
+  const own = v.repo && (await present($, v.repo)) ? v.repo : null
+  return pickRepo([own, cwdTop, mainDir])
+}
+
+function specsHome(): string {
+  return home + '/' + state.project + '/specs'
+}
+
+// One spec's files with the given repository root: the adapter layout, or $BAKE_HOME/<project>/specs (spec
+// 2026-11-12 D9; one function for every reader).
+function specFile(specId: string, repo: string | null): string | null {
+  return adapter ? (specLocation(adapter, specId, { repo, homeSpecs: specsHome() })?.spec ?? null) : null
+}
+
+// spec 2026-11-24-pane-workflow-docs D1, D7, I2, I7: the task's Files list and one stat per listed path. Nothing is
+// listed and nothing but the stats is read. An error keeps the last list of this task, else the task record alone.
+async function makeDocs($: any, prev: Docs | null, key: string, id: string, v: TaskView): Promise<Docs> {
+  const taskDir = home + '/' + state.project + '/tasks/' + id
+  try {
+    const repo = await repoOf($, v)
+    const list = paneResources(v, effectiveLayout(adapter!, specsHome()), { taskDir, specStatus: specsHome(), repo })
+    const exists: Record<string, boolean> = {}
+    for (const r of list) if (r.kind === 'path' && !(r.target in exists)) exists[r.target] = await present($, r.target)
+    return { key, id, repo, list, exists, taskFiles: v.taskFiles }
+  } catch {
+    if (prev && prev.id === id) return { ...prev, key }
+    const record: PaneResource = { label: 'Task record', kind: 'path', target: taskDir, group: 'task', role: 'record', pathKind: 'dir' }
+    return { key, id, repo: pickRepo([cwdTop, mainDir]), list: [record], exists: {}, taskFiles: null }
   }
-  if (!task || !taskId || taskArchived || !adapter) return []
-  const own = home + '/' + state.project + '/specs'
-  return paneResources(task, { taskDir: home + '/' + state.project + '/tasks/' + task.id, locate: locate(adapter), specStatus: own })
+}
+
+// D7: the bound task's list follows its record's mtime; /bake-pane (force) looks again.
+async function refreshOwnDocs($: any, force: boolean): Promise<void> {
+  if (!task || !taskId || taskArchived || !adapter) return
+  const key = taskId + '@' + taskMtime
+  if (!force && ownDocs?.key === key) return
+  ownDocs = await makeDocs($, ownDocs, key, taskId, task)
+}
+
+// D53: the drawn task's Files. An archived task's folder is gone, so it has none; another project's picked task too.
+function drawnDocs(): Docs | null {
+  if (picked) return picked.view && !picked.archived && picked.project === state.project ? pickedDocs : null
+  if (!task || !taskId || taskArchived) return null
+  return ownDocs?.id === taskId ? ownDocs : null
 }
 
 // D54: the bound task's spec title. spec.md is read only when its path or mtime moved; a missing file
 // leaves no title, a read error keeps the last one and reads again on the next event.
 async function refreshSpec($: any): Promise<void> {
   if (!task || !taskId || taskArchived || !task.specId || !adapter) return
-  const path = locate(adapter)(task.specId)?.spec
+  const path = specFile(task.specId, ownDocs?.id === taskId ? ownDocs.repo : pickRepo([cwdTop, mainDir]))
   if (!path) return
   if (path !== specPath) {
     // Another task (or the first look): the last title is not this spec's.
@@ -314,7 +371,7 @@ function drawnPicked(p: NonNullable<typeof picked>): { state: StageState; ctx: P
 
 async function redraw($: any): Promise<void> {
   const d = drawn()
-  const sig = JSON.stringify([d.state.stage, d.state.route, d.state.done, d.state.waiting, d.state.uncertain, d.state.actor, d.state.project, d.state.rework ?? null, d.state.rounds ?? {}, d.state.blocked ?? null, d.ctx ?? null, resources()])
+  const sig = JSON.stringify([d.state.stage, d.state.route, d.state.done, d.state.waiting, d.state.uncertain, d.state.actor, d.state.project, d.state.rework ?? null, d.state.rounds ?? {}, d.state.blocked ?? null, d.ctx ?? null, drawnDocs()?.list ?? [], drawnDocs()?.exists ?? {}])
   if (sig === drawnSig) return
   drawnSig = sig
   if (!placed && d.state.stage) {
@@ -352,15 +409,16 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
   }
   await awaitAutoTask($)
   await refreshTask($)
+  await refreshOwnDocs($, false)
   await refreshSpec($)
   await refreshPicked($)
   await redraw($)
 }
 
-// The spec title of a task in this project, read from this session's specs root; null when unknown.
-async function readSpecTitle($: any, specId: string | null): Promise<string | null> {
+// The spec title of a task in this project, read under the given repository root; null when unknown.
+async function readSpecTitle($: any, specId: string | null, repo: string | null): Promise<string | null> {
   if (!specId || !adapter) return null
-  return safe(async () => specTitle(String(await $.fs.read(locate(adapter!)(specId)?.spec ?? ''))), null)
+  return safe(async () => specTitle(String(await $.fs.read(specFile(specId, repo) ?? ''))), null)
 }
 
 // D73: on /bake-pane only, list this project's tasks/ once and summarize every other open task. A record that
@@ -379,7 +437,7 @@ async function loadPickList($: any): Promise<void> {
     }
     const v = foldRecord(id, parseEvents(text).events)
     if (!isOpen(v)) continue
-    list.push(progressSummary(adapter.graph, v, { project: state.project, skill: skillName, specTitle: await readSpecTitle($, v.specId), fallbackTitle: null }))
+    list.push(progressSummary(adapter.graph, v, { project: state.project, skill: skillName, specTitle: v.specId ? await readSpecTitle($, v.specId, await repoOf($, v)) : null, fallbackTitle: null }))
   }
   pickList = sortSummaries(list)
   pickReadAt = Date.now()
@@ -401,7 +459,11 @@ async function refreshPicked($: any): Promise<void> {
     const v = foldRecord(picked.id, parseEvents(String(await $.fs.read(path))).events)
     picked.view = v
     picked.mtime = m
-    if (picked.project === state.project) picked.spec = await readSpecTitle($, v.specId)
+    if (picked.project === state.project) {
+      // D7: the record moved, so its Files list and their stats are made again.
+      pickedDocs = await makeDocs($, pickedDocs, picked.id + '@' + m, picked.id, v)
+      picked.spec = await readSpecTitle($, v.specId, pickedDocs.repo)
+    }
   } catch {
     // read error: try again on the next event
   }
@@ -409,6 +471,7 @@ async function refreshPicked($: any): Promise<void> {
 
 async function pick($: any, id: string, project = state.project, spec: string | null = null): Promise<void> {
   picked = { id, project, mtime: -2, view: null, archived: false, spec }
+  pickedDocs = null
   await refreshPicked($)
   await redraw($)
 }
@@ -487,19 +550,27 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
     const root = home + '/' + project
     const own = effectiveAdapter(adapters.find((a) => a.project === project) ?? null, project)
     const skill = own.skill ?? 'bake'
-    // Where a spec of this project is: its adapter layout from its main worktree (project.json `repo`, read once
-    // per round and only when a repository path is needed), else $BAKE_HOME/<project>/specs. Unknown: null, so the
-    // spec id is drawn (spec 2026-11-12 D9: the same specLocation as every other reader).
+    // Where a spec of this project is: its adapter layout, else $BAKE_HOME/<project>/specs. A layout inside the
+    // repository takes the record's repo while it is there, then for this session's project its cwd toplevel and main
+    // checkout, for another its project.json `repo` (read once per round and only when needed). Unknown: null, so
+    // the spec id is drawn (spec 2026-11-12 D9, spec 2026-11-24-pane-workflow-docs D3: pickRepo like every reader).
     let repoDir: string | null | undefined
-    const specFileOf = async (specId: string): Promise<string | null> => {
+    const specFileOf = async (v: TaskView): Promise<string | null> => {
       const base = { repo: null, homeSpecs: root + '/specs' }
-      const direct = specLocation(own, specId, base)
+      const direct = specLocation(own, v.specId!, base)
       if (direct) return direct.spec
-      if (repoDir === undefined) {
-        const repo = (await readJson($, root + '/project.json'))?.repo
-        repoDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') : null
+      const recorded = v.repo && (await present($, v.repo)) ? v.repo : null
+      let fallback: (string | null)[]
+      if (project === state.project) fallback = [cwdTop, mainDir]
+      else {
+        if (repoDir === undefined) {
+          const repo = (await readJson($, root + '/project.json'))?.repo
+          repoDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') : null
+        }
+        fallback = [repoDir]
       }
-      return repoDir ? specLocation(own, specId, { ...base, repo: repoDir })?.spec ?? null : null
+      const repo = pickRepo([recorded, ...fallback])
+      return repo ? specLocation(own, v.specId!, { ...base, repo })?.spec ?? null : null
     }
     for (const d of ['queue', 'tasks', 'inbox', 'state', 'answers']) sig.push(await mtime($, root + '/' + d))
     const answered = new Set((await listNames($, root + '/answers', 'file')).map((n) => n.replace(/\.json$/, '')))
@@ -544,8 +615,8 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
         }
       }
       const status = row.status
-      const specFile = view.specId ? await specFileOf(view.specId) : null
-      const title = specFile ? await floorSpecTitle($, specFile) : null
+      const specPath = view.specId ? await specFileOf(view) : null
+      const title = specPath ? await floorSpecTitle($, specPath) : null
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
       tasks.push({ id, project, title: row.title, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
     }
@@ -611,14 +682,23 @@ async function copyResource($: any, r: PaneResource, surface: unknown): Promise<
 // only https, so there it is a Button that copies the path. A branch is copied everywhere.
 // D54: the terminal keeps its list; remote surfaces draw each resource as a round chip (badge, name, dim
 // meta, and on hover a copy icon and, for a PR, an open link), wrapped in a spaced row.
-// D112: open a local path in its default application (`open`) or in Finder (`open -R`) on the Mac, and say so. A press
-// from a phone does nothing: the window would open where no one sees it (D110).
-async function openResource($: any, r: PaneResource, reveal: boolean, press: any): Promise<void> {
+// spec 2026-11-24-pane-workflow-docs D6, F7, F8 (replaces D112): on the Mac, a file opens in its default application
+// (`open`) or is revealed in Finder (`open -R`); a folder shows in Finder (`open` on the folder). The toast says which,
+// or why it could not; the pane state stays. A press from a phone does nothing: the window would open where no one
+// sees it (D110, I6).
+type OpenAction = 'open' | 'reveal' | 'finder'
+const OPEN_DONE: Record<OpenAction, (label: string) => string> = {
+  open: (l) => `Opened ${l}`,
+  reveal: (l) => `Revealed ${l}`,
+  finder: (l) => `Showed ${l} in Finder`,
+}
+
+async function openResource($: any, r: PaneResource, action: OpenAction, press: any): Promise<void> {
   if (press?.surface === 'mobile') return
   let text: string
   try {
-    const res = await $.process.run(reveal ? ['open', '-R', r.target] : ['open', r.target])
-    text = res.exitCode === 0 ? `${reveal ? 'Revealed' : 'Opened'} ${r.label}` : `Could not open ${r.label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
+    const res = await $.process.run(action === 'reveal' ? ['open', '-R', r.target] : ['open', r.target])
+    text = res.exitCode === 0 ? OPEN_DONE[action](r.label) : `Could not open ${r.label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
   } catch (err) {
     text = `Could not open ${r.label} (${firstLine(err)})`
   }
@@ -629,54 +709,86 @@ async function openResource($: any, r: PaneResource, reveal: boolean, press: any
   }
 }
 
-function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[], surface = ''): unknown[] {
-  if (!list.length) return []
+// spec 2026-11-24-pane-workflow-docs D6, D14: the actions drawn as their own buttons. `finder` runs `open` on the folder.
+const OPENS: FileAction[] = ['open', 'reveal', 'finder']
+const opens = (a: FileAction): a is OpenAction => OPENS.includes(a)
+
+// spec 2026-11-24-pane-workflow-docs D4, D7, D11, D14: the Files list from filesModel, in groups with a header and a
+// count. A press on the name runs the item's primary action (D14 (3)): a file opens, a folder shows in Finder, a branch
+// copies, a PR is a Link, and on a phone or for a missing path it copies. The terminal draws renderFilesLines rows: a
+// path that is there is a file:// Link (the terminal opens it as `open` does, so it is the same primary action), then
+// the open actions as text buttons. Remote surfaces draw one round chip per item (badge, marks, name, dim meta, and on
+// hover the actions with words). A path the last stat did not find is dim with `not yet` and only copies (D7).
+function filesTree($: any, el: any, terminal: boolean, groups: FileGroup[]): unknown[] {
+  if (!groups.length) return []
   const copy = (r: PaneResource) => (press: any) => copyResource($, r, press.surface)
-  const local = surface !== 'mobile'
-  const opener = (r: PaneResource, i: number, plain: boolean) =>
-    r.kind === 'path' && local
-      ? [
-          el.Button({ key: `open-${i}`, ...(plain ? { plain: true, label: '⤢' } : { children: ['Open'] }), onPress: (press: any) => openResource($, r, false, press) }),
-          el.Button({ key: `reveal-${i}`, ...(plain ? { plain: true, label: 'Finder' } : { children: ['Reveal'] }), onPress: (press: any) => openResource($, r, true, press) }),
-        ]
-      : []
+  const run = (item: FileItem, a: FileAction) => (press: any) => (opens(a) ? openResource($, item.resource, a, press) : copyResource($, item.resource, press.surface))
+  const openers = (item: FileItem, i: number) =>
+    item.actions.filter(opens).map((a) => el.Button({ key: `${a}-${i}`, plain: true, label: actionLabel(a, terminal), onPress: run(item, a) }))
+  // The name: a Link for a web page, else a Button that runs the primary action.
+  const nameOf = (item: FileItem, key: string, label: string) =>
+    item.primary === 'link'
+      ? el.Link({ key, href: item.resource.target, label })
+      : terminal && opens(item.primary) && item.resource.kind === 'path'
+        ? el.Link({ key, href: 'file://' + item.resource.target, label })
+        : el.Button({ key, plain: true, label, ...(item.missing ? { dimColor: true } : {}), onPress: run(item, item.primary) })
   if (terminal) {
-    const items = list.map((r, i) => {
-      const key = `resource-${i}`
-      if (r.kind === 'url') return el.Link({ key, href: r.target, label: r.label })
-      if (r.kind === 'path') return el.Box({ key: `path-${i}`, flexDirection: 'row', gap: 1, children: [el.Link({ key, href: 'file://' + r.target, label: r.label }), ...opener(r, i, false)] })
-      return el.Button({ key, onPress: copy(r), children: [r.label] })
-    })
-    return [el.Text({ children: ['Files'], bold: true }), ...items]
+    // The row text without the open actions: those are drawn as Buttons beside it.
+    const lines = renderFilesLines(groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, actions: it.actions.filter((a) => !OPENS.includes(a)) })) })))
+    const rows: unknown[] = [el.Text({ children: ['Files'], bold: true })]
+    let n = 0
+    let i = 0
+    for (const g of groups) {
+      rows.push(...textLines(el.Text, [lines[n++]]))
+      for (const item of g.items) {
+        const line = lines[n++]
+        const name = nameOf(item, `resource-${i}`, line.text)
+        const buttons = openers(item, i)
+        rows.push(buttons.length ? el.Box({ key: `row-${i}`, flexDirection: 'row', gap: 1, children: [name, ...buttons] }) : name)
+        i++
+      }
+    }
+    return rows
   }
-  const chips = list.map((r, i) => {
-    const c = resourceChip(r)
-    const name =
-      r.kind === 'url'
-        ? el.Link({ key: `resource-${i}`, href: r.target, label: c.title })
-        : el.Button({ key: `resource-${i}`, plain: true, label: c.title, onPress: copy(r) })
-    const actions = [el.Button({ key: `copy-${i}`, plain: true, label: '⧉', onPress: copy(r) }), ...opener(r, i, true)]
-    if (r.kind === 'url') actions.push(el.Link({ key: `open-${i}`, href: r.target, label: '↗' }))
-    return el.Box({
-      key: `chip-${i}`,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 'sm',
-      paddingX: 1,
-      paddingY: 0,
-      borderStyle: 'round',
-      // A dim border vanished on a dark Desktop theme; gray stays visible at rest (A61).
-      borderColor: 'gray',
-      hover: { borderColor: c.tone },
-      children: [
-        // A coloured Text, not a bordered Box: a Desktop draws a bordered badge taller than the line (A61).
-        el.Text({ color: c.tone, weight: 'semibold', children: [c.badge] }),
-        name,
-        el.Text({ dimColor: true, children: ['· ' + c.meta] }),
-        el.Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs', children: actions }),
-      ],
-    })
-  })
+  const children: unknown[] = []
+  let i = 0
+  for (const g of groups) {
+    children.push(el.Box({ key: `group-${g.id}`, flexDirection: 'row', gap: 'xs', children: [el.Text({ bold: true, children: [g.title] }), el.Text({ dimColor: true, children: [String(g.count)] })] }))
+    for (const item of g.items) {
+      const r = item.resource
+      const c = item.chip
+      const name = nameOf(item, `resource-${i}`, c.title)
+      const actions = [...openers(item, i), el.Button({ key: `copy-${i}`, plain: true, label: actionLabel('copy'), onPress: copy(r) })]
+      if (r.kind === 'url') actions.push(el.Link({ key: `link-${i}`, href: r.target, label: actionLabel('link') }))
+      const marks = [
+        ...(item.current ? [el.Text({ bold: true, color: c.tone, children: ['●'] })] : []),
+        ...(item.done ? [el.Text({ color: 'green', children: ['✓'] })] : []),
+      ]
+      children.push(
+        el.Box({
+          key: `chip-${i}`,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 'sm',
+          paddingX: 1,
+          paddingY: 0,
+          borderStyle: 'round',
+          // A dim border vanished on a dark Desktop theme; gray stays visible at rest (A61).
+          borderColor: 'gray',
+          hover: { borderColor: c.tone },
+          children: [
+            // A coloured Text, not a bordered Box: a Desktop draws a bordered badge taller than the line (A61).
+            el.Text({ color: c.tone, weight: 'semibold', children: [c.badge] }),
+            ...marks,
+            name,
+            el.Text({ dimColor: true, children: [[c.meta, item.missing ? 'not yet' : ''].filter(Boolean).map((t) => '· ' + t).join(' ')] }),
+            el.Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs', children: actions }),
+          ],
+        }),
+      )
+      i++
+    }
+  }
   return [
     el.Box({
       flexDirection: 'column',
@@ -684,7 +796,7 @@ function resourceTree($: any, el: any, terminal: boolean, list: PaneResource[], 
       children: [
         el.Text({ children: ['Files'], bold: true }),
         // A list, one chip per line as wide as the pane (A61).
-        el.Box({ key: 'files-list', flexDirection: 'column', alignItems: 'stretch', gap: 'xs', marginTop: 'xs', children: chips }),
+        el.Box({ key: 'files-list', flexDirection: 'column', alignItems: 'stretch', gap: 'xs', marginTop: 'xs', children }),
       ],
     }),
   ]
@@ -838,6 +950,8 @@ export function register(on: any): void {
       endFloor()
       picked = null
       await safe(() => refreshTask($), undefined)
+      // D7: /bake-pane looks at every listed path again.
+      await safe(() => refreshOwnDocs($, true), undefined)
       await safe(() => refreshSpec($), undefined)
       // D73: the only place the session view lists tasks/.
       await safe(() => loadPickList($), undefined)
@@ -921,7 +1035,10 @@ export function register(on: any): void {
     const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx)
     await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: d.state.project, stage: d.state.stage, waiting: d.state.waiting, route: d.state.route, task: d.ctx?.id ?? null })
     const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)
-    const files = resources()
+    const docs = drawnDocs()
+    // spec 2026-11-24-pane-workflow-docs D11: a remote surface folds task files; the stage marks the current documents.
+    const groups = docs ? filesModel(docs.list, { surface: String(e.surface), stage: d.state.stage, exists: docs.exists, taskFiles: docs.taskFiles }) : []
+    const files = groups.flatMap((g) => g.items.map((it) => it.resource))
     const lines = renderLines(model, cols)
     // D73: a picked task gets a way back on top; the own view gets the pick list below.
     const top = picked ? [view === 'floor' ? floorBack($, el, !drawSvg) : backButton($, el, !drawSvg)] : []
@@ -930,8 +1047,8 @@ export function register(on: any): void {
       const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((f) => f.label).join(', ')}` : '')
       const svg = Svg({ source: renderSvg(model, width), alt })
       if (!files.length && !top.length && !below.length) return svg
-      return Box({ flexDirection: 'column', children: [...top, svg, ...resourceTree($, el, false, files, String(e.surface)), ...below] })
+      return Box({ flexDirection: 'column', children: [...top, svg, ...filesTree($, el, false, groups), ...below] })
     }
-    return Box({ flexDirection: 'column', children: [...top, ...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...resourceTree($, el, true, files, String(e.surface)), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
+    return Box({ flexDirection: 'column', children: [...top, ...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...filesTree($, el, true, groups), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
   })
 }

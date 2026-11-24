@@ -263,6 +263,27 @@ function approvedAdapter(cur: Adapter, a: Args, p: Project): { next: Adapter; re
   return { next, removed }
 }
 
+// spec 2026-11-24 D9, F11: `approve --layout` infers the layout again and adds only that field. Every other
+// field (skill, stage_map, status, old location fields) stays as the person wrote it. Nothing is written
+// when the layout cannot be inferred or is already there.
+function approveLayout(cur: Adapter, a: Args, p: Project, file: string): number {
+  const other = Object.keys(a.flags).filter((k) => k !== 'layout' && k !== 'project')
+  if (other.length || flag(a, 'layout') !== undefined) throw new CliError('bake adapter approve --layout: takes no value and no other flags')
+  if (cur.layout) throw new CliError(`bake adapter approve --layout: ${file} already has layout (${cur.layout.spec}); not changed`)
+  const inferred = inferLayout(trackedFiles(p.repoRoot ?? p.cwd))
+  if (!inferred.layout) throw new CliError(`${inferred.notes.join('\n')}\nbake adapter approve --layout: ${file} not changed`)
+  const next: Adapter = { ...cur, layout: inferred.layout }
+  const errs = validateAdapter(next)
+  if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
+  fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n')
+  out(`added layout to ${file}`)
+  out(JSON.stringify({ layout: next.layout }, null, 2))
+  out(inferred.notes.join('\n'))
+  const ignored = ignoredLocationFields(next)
+  if (ignored.length) out(`adapter: layout이 있어 무시함: ${ignored.join(', ')}`)
+  return 0
+}
+
 function adapterFile(key: string): string {
   return path.join(adaptersDir(), `${key}.json`)
 }
@@ -286,7 +307,17 @@ export function adapterCmd(a: Args): number {
   }
   if (sub === 'infer') {
     if (fs.existsSync(file) && !has(a, 'force')) {
-      out(`${file} exists (status ${readJson<Adapter>(file)?.status}); pass --force to infer again`)
+      const cur = readJson<Adapter>(file)
+      // spec 2026-11-24 D9: an adapter without layout gets only a draft; approve --layout writes it (main:D10).
+      if (cur && !cur.layout) {
+        const inferred = inferLayout(trackedFiles(p.repoRoot ?? p.cwd))
+        out(`${file} exists (status ${cur.status}); not changed`)
+        if (inferred.layout) out(JSON.stringify({ layout: inferred.layout }, null, 2))
+        out(inferred.notes.join('\n'))
+        if (inferred.layout) out('to add this layout and keep the other fields: bake adapter approve --layout')
+        return 0
+      }
+      out(`${file} exists (status ${cur?.status}); pass --force to infer again`)
       return 0
     }
     const inferred = inferLayout(trackedFiles(p.repoRoot ?? p.cwd))
@@ -300,6 +331,7 @@ export function adapterCmd(a: Args): number {
   if (sub === 'approve') {
     const cur = readJson<Adapter>(file)
     if (!cur) throw new CliError(`no adapter at ${file}`)
+    if (has(a, 'layout')) return approveLayout(cur, a, p, file)
     const { next, removed } = approvedAdapter(cur, a, p)
     const errs = validateAdapter(next)
     if (errs.length) throw new CliError(errs.map((e) => `${e.path}: ${e.message}`).join('\n'))
@@ -323,7 +355,7 @@ export function adapterCmd(a: Args): number {
     }
     return 0
   }
-  throw new CliError('bake adapter show|infer|validate|approve [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--named <alias>=<path>]... [--skill <name>] [--unattended]')
+  throw new CliError('bake adapter show|infer|validate|approve [--layout] [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--named <alias>=<path>]... [--skill <name>] [--unattended]')
 }
 
 // ---------- retro ----------
