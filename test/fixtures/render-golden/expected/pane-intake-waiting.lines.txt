@@ -1,0 +1,17 @@
+- B - |bake · demo · bake
+- - D |Route not chosen yet · step 1
+- - - |
+yellow B - |⏸ YOUR TURN · Intake
+- - - |  Answer the question in the chat.
+- - - |
+blue B - |  ● UNDERSTAND
+yellow B - |    ⏸ Intake
+- - D |    ○ Triage
+- - D |      Next: Direct, Design-first or
+- - D |      Research-first
+- - D |  ○ BUILD                     you
+- - D |      Plan, Implementation, Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff

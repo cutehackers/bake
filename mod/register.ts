@@ -17,8 +17,19 @@ import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter } from '../lib/adapter.ts'
 import { adaptersDirFor, homeFor, projectNames, repoFor, repoForStat, resolveContext, unattendedKey } from '../lib/context.ts'
 import type { Context, ContextFacts, EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
-import { actionLabel, copyNotice, filesModel, paneModel, paneResources, paneTaskContext, progressSummary, renderFilesLines, renderLines, renderSvg, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
-import type { FileAction, FileGroup, FileItem, FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
+import { paneModel, paneTaskContext } from '../lib/view/pane.ts'
+import type { PaneTaskContext } from '../lib/view/pane.ts'
+import { actionLabel, copyNotice, filesModel, MISSING_NOTE, paneResources } from '../lib/view/files.ts'
+import type { FileAction, FileGroup, FileItem, PaneResource } from '../lib/view/files.ts'
+import { progressSummary, sortSummaries } from '../lib/view/summary.ts'
+import type { ProgressSummary } from '../lib/view/summary.ts'
+import { floorItemKey } from '../lib/view/floor.ts'
+import type { FloorItem, FloorModel, FloorTask } from '../lib/view/floor.ts'
+import { renderFilesLines, renderFloorLines, renderLines, summaryLines } from '../lib/draw/term.ts'
+import type { TermLine } from '../lib/draw/term.ts'
+import { renderSvg } from '../lib/draw/svg.ts'
+import { resourceChip } from '../lib/draw/chip.ts'
+import { specTitle } from '../lib/record/docs.ts'
 import { isOpen, seedState, taskListRow } from '../lib/record/fold.ts'
 import { restoredStage } from '../lib/record/progress.ts'
 import { RECORD_FILE, recordPath, taskFolder } from '../lib/record/files.ts'
@@ -663,14 +674,14 @@ function endFloor(): void {
   stopFloor = null
 }
 
-function textLines(Text: any, lines: TermLine[]): unknown[] {
+function textLines(Text: any, lines: TermLine[], truncate = true): unknown[] {
   return lines.map((l) =>
       Text({
         children: [l.text],
         ...(l.color ? { color: l.color } : {}),
         ...(l.bold ? { bold: true } : {}),
         ...(l.dim ? { dimColor: true } : {}),
-        wrap: 'truncate-end',
+        ...(truncate ? { wrap: 'truncate-end' } : {}),
       }),
     )
 }
@@ -769,7 +780,7 @@ function filesTree($: any, el: any, terminal: boolean, groups: FileGroup[]): unk
     children.push(el.Box({ key: `group-${g.id}`, flexDirection: 'row', gap: 'xs', children: [el.Text({ bold: true, children: [g.title] }), el.Text({ dimColor: true, children: [String(g.count)] })] }))
     for (const item of g.items) {
       const r = item.resource
-      const c = item.chip
+      const c = resourceChip(r)
       const name = nameOf(item, `resource-${i}`, c.title)
       const actions = [...openers(item, i), el.Button({ key: `copy-${i}`, plain: true, label: actionLabel('copy'), onPress: copy(r) })]
       if (r.kind === 'url') actions.push(el.Link({ key: `link-${i}`, href: r.target, label: actionLabel('link') }))
@@ -794,7 +805,7 @@ function filesTree($: any, el: any, terminal: boolean, groups: FileGroup[]): unk
             el.Text({ color: c.tone, weight: 'semibold', children: [c.badge] }),
             ...marks,
             name,
-            el.Text({ dimColor: true, children: [[c.meta, item.missing ? 'not yet' : ''].filter(Boolean).map((t) => '· ' + t).join(' ')] }),
+            el.Text({ dimColor: true, children: [[c.meta, item.missing ? MISSING_NOTE : ''].filter(Boolean).map((t) => '· ' + t).join(' ')] }),
             el.Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs', children: actions }),
           ],
         }),
@@ -849,17 +860,13 @@ async function act($: any, press: any, key: string, label: string, args: string[
   await runBake($, args)
 }
 
-function itemKey(i: FloorItem): string {
-  return `${i.project}/${i.id}`
-}
-
 function planOf(i: FloorItem): ItemPlan {
   return itemPlan({ id: i.id, project: i.project, kind: i.kind, title: i.title, body: i.body ?? '', task_id: i.task_id ?? null, questions: i.questions, details: i.details })
 }
 
 // The opened item: its body, the recommendation, a row of options per question, and its actions.
 function itemDetail($: any, el: any, i: FloorItem, surface: string): unknown[] {
-  const key = itemKey(i)
+  const key = floorItemKey(i)
   const plan = planOf(i)
   const out: unknown[] = []
   const body = (i.body ?? '').split('\n').filter((l) => l.trim()).slice(0, 8)
@@ -907,31 +914,25 @@ function itemDetail($: any, el: any, i: FloorItem, surface: string): unknown[] {
   return out
 }
 
-// D109: the floor as Box/Text/Button on every screen. A task row opens that task; an item row opens its plan.
+// D109: the floor as Box/Text/Button on every screen, drawn from the floor lines. A task row opens that task; an
+// item row opens its plan.
 function floorTree($: any, el: any, surface: string): unknown {
-  const rows: unknown[] = [el.Text({ key: 'floor-head', children: ['factory floor'], bold: true })]
-  if (!floor.tasks.length) rows.push(el.Text({ key: 'floor-none', dimColor: true, children: ['  no tasks'] }))
-  for (const s of sortSummaries(floor.tasks.map((t) => t.summary))) {
-    const t = floor.tasks.find((x) => x.summary === s)!
-    const [head, sub] = summaryLines(s, { project: true })
-    const label = el.Text({ children: ['  ' + head.text], ...(head.color ? { color: head.color } : {}), ...(head.bold ? { bold: true } : {}), wrap: 'truncate-end' })
-    rows.push(el.Button({ key: `task-${t.project}/${t.id}`, plain: true, onPress: () => pick($, t.id, t.project, s.title ?? null), children: [label] }))
-    rows.push(el.Text({ dimColor: true, children: [`    ${sub.text} · ${t.status}${t.mode === 'unattended' ? ' · unattended' : ''}`], wrap: 'truncate-end' }))
-  }
-  const blocking = floor.items.filter((i) => i.blocking)
-  const other = floor.items.filter((i) => !i.blocking)
-  rows.push(el.Text({ key: 'inbox-head', children: [`inbox: ${blocking.length} blocking, ${other.length} other`], bold: true }))
-  for (const i of [...blocking, ...other]) {
-    const key = itemKey(i)
-    const line = `  ${i.blocking ? '!' : '·'} ${key}  ${i.kind}: ${i.title}`
-    const label = el.Text({ children: [line], ...(i.blocking ? { color: 'yellow', bold: true } : {}), wrap: 'truncate-end' })
-    rows.push(el.Button({ key: `item-${key}`, plain: true, onPress: () => {
-      floorOpen = floorOpen === key ? null : key
-      floorChoices = {}
-      floorConfirm = null
-      $.ui.invalidate('ui.render')
-    }, children: [label] }))
-    if (floorOpen === key) rows.push(...itemDetail($, el, i, surface))
+  const rows: unknown[] = []
+  for (const line of renderFloorLines(floor)) {
+    const r = line.row
+    if (r.kind === 'task') {
+      const t = r.task
+      rows.push(el.Button({ key: `task-${t.project}/${t.id}`, plain: true, onPress: () => pick($, t.id, t.project, r.summary.title ?? null), children: textLines(el.Text, [line]) }))
+    } else if (r.kind === 'item') {
+      const key = floorItemKey(r.item)
+      rows.push(el.Button({ key: `item-${key}`, plain: true, onPress: () => {
+        floorOpen = floorOpen === key ? null : key
+        floorChoices = {}
+        floorConfirm = null
+        $.ui.invalidate('ui.render')
+      }, children: textLines(el.Text, [line]) }))
+      if (floorOpen === key) rows.push(...itemDetail($, el, r.item, surface))
+    } else rows.push(...textLines(el.Text, [line], r.kind === 'task-sub')) // only task lines truncate; the title, 'no tasks' and inbox header wrap, as before
   }
   return el.Box({ flexDirection: 'column', children: rows })
 }

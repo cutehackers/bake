@@ -1,0 +1,7 @@
+- B - |factory floor
+- - D |  no tasks
+- B - |inbox: 2 blocking, 2 other
+yellow B - |  ! other/b-1  blocked: Review stopped <needs you>
+yellow B - |  ! demo/b-2  needs_interactive: Run in a session
+- - - |  · demo/q-1  question: Which cache key?
+- - - |  · demo/p-1  proposal: Add a rule & a check

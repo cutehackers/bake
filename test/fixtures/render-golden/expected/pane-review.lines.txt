@@ -1,0 +1,17 @@
+- B - |bake · demo · bake
+- - D |Direct · step 7 of 8
+- - - |
+blue B - |● Now · Code review
+- - - |  Reviewing the change (bake-reviewer)
+- - D |  Next: Handoff · you will be asked
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage → Direct
+green - - |  ✓ BUILD
+- - D |      Plan, Implementation, Acceptance
+blue B - |  ● CHECK
+green - - |    ✓ Verification
+blue B - |    ● Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff
+- - D |  Not on this route: Design

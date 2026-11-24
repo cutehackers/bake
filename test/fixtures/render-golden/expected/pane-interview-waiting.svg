@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="488" viewBox="0 0 360 488" font-family="-apple-system, system-ui, sans-serif">
+<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
+<text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">bake · demo · bake</text>
+<text x="14" y="37" font-size="11.5" fill="currentColor" fill-opacity="0.66">Research-first · step 4 of 13</text>
+<rect x="14" y="51" width="332" height="71" rx="8" fill="rgba(194,120,3,0.14)" stroke="#c27803" stroke-opacity="0.6"/>
+<rect x="14" y="51" width="6" height="71" rx="2" fill="#c27803"/>
+<text x="30" y="70" font-size="12.5" fill="currentColor" font-weight="700">⏸ YOUR TURN · Interview</text>
+<text x="30" y="87" font-size="11.5" fill="currentColor" >Answer the questions in the chat.</text>
+<text x="30" y="107" font-size="11" fill="currentColor" fill-opacity="0.66">Next: Spec</text>
+<line x1="24" y1="148" x2="24" y2="439" stroke="rgba(138,145,156,0.45)" stroke-width="1.5"/>
+<g data-phase="understand">
+<circle cx="24" cy="148" r="7" fill="#2f9e6b"/>
+<path d="M20.8 148.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="152" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">UNDERSTAND</text>
+</g>
+<text x="40" y="164" font-size="11.5" fill="currentColor" fill-opacity="0.66">Intake, Triage → Research-first</text>
+<g data-phase="design">
+<circle cx="24" cy="195" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
+<circle cx="24" cy="195" r="3.2" fill="#3b82f6"/>
+<text x="40" y="199" font-size="11" fill="currentColor" font-weight="700" letter-spacing="0.8">DESIGN</text>
+</g>
+<g data-step="research">
+<circle cx="46" cy="217" r="7" fill="#2f9e6b"/>
+<path d="M42.8 217.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="221" font-size="12.5" fill="currentColor" >Research</text>
+</g>
+<g data-step="interview">
+<circle cx="46" cy="241" r="8" fill="#c27803"/>
+<rect x="43" y="237.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
+<rect x="46.8" y="237.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
+<text x="62" y="245" font-size="12.5" fill="currentColor" font-weight="700">Interview</text>
+<rect x="312" y="233" width="34" height="16" rx="8" fill="rgba(194,120,3,0.16)" stroke="#c27803" stroke-width="1"/>
+<text x="329" y="244.5" font-size="10" fill="currentColor" text-anchor="middle" font-weight="700">you</text>
+</g>
+<g data-step="spec">
+<circle cx="46" cy="265" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="62" y="269" font-size="12.5" fill="currentColor" fill-opacity="0.66">Spec</text>
+</g>
+<g data-step="spec-review">
+<circle cx="46" cy="289" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="62" y="293" font-size="12.5" fill="currentColor" fill-opacity="0.66">Spec review</text>
+<rect x="312" y="281" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="292.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+</g>
+<g data-step="slice">
+<circle cx="46" cy="313" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="62" y="317" font-size="12.5" fill="currentColor" fill-opacity="0.66">Task breakdown</text>
+<rect x="312" y="305" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="316.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+</g>
+<g data-phase="build">
+<circle cx="24" cy="345" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="349" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">BUILD</text>
+<rect x="312" y="337" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="348.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+</g>
+<text x="40" y="361" font-size="11.5" fill="currentColor" fill-opacity="0.66">Plan, Implementation, Acceptance</text>
+<g data-phase="check">
+<circle cx="24" cy="392" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="396" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">CHECK</text>
+</g>
+<text x="40" y="408" font-size="11.5" fill="currentColor" fill-opacity="0.66">Verification, Code review</text>
+<g data-phase="deliver">
+<circle cx="24" cy="439" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="443" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">DELIVER</text>
+<rect x="312" y="431" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="442.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+</g>
+<text x="40" y="455" font-size="11.5" fill="currentColor" fill-opacity="0.66">Handoff</text>
+</svg>

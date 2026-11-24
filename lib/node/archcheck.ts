@@ -257,16 +257,20 @@ export const RULES: ArchRule[] = [
     },
   },
   {
-    // (3) Layer direction (I5): lib/record/ imports nothing from lib/view/ or lib/draw/.
+    // (3) Layer direction (I5): lib/record/ imports nothing from lib/view/ or lib/draw/, lib/view/ imports nothing
+    // from lib/draw/, and lib/draw/ imports only lib/view/ and lib/draw/ (no other file, package or built-in).
     id: 'layer-direction',
     n: 3,
     check(files) {
       const hits: ArchHit[] = []
-      for (const f of files.filter((x) => x.file.startsWith('lib/record/'))) {
+      const inView = (t: string | null) => t !== null && t.startsWith('lib/view/')
+      const inDraw = (t: string | null) => t !== null && t.startsWith('lib/draw/')
+      for (const f of files) {
+        const hit = (i: ImportRef, rule: string) => hits.push({ file: f.file, line: i.line, rule: 'layer-direction', reason: `imports ${i.spec} (${rule}, I5)` })
         for (const i of f.imports) {
-          if (i.target !== null && (i.target.startsWith('lib/view/') || i.target.startsWith('lib/draw/'))) {
-            hits.push({ file: f.file, line: i.line, rule: 'layer-direction', reason: `imports ${i.spec} (lib/record imports nothing from lib/view or lib/draw, I5)` })
-          }
+          if (f.file.startsWith('lib/record/') && (inView(i.target) || inDraw(i.target))) hit(i, 'lib/record imports nothing from lib/view or lib/draw')
+          else if (f.file.startsWith('lib/view/') && inDraw(i.target)) hit(i, 'lib/view imports nothing from lib/draw')
+          else if (f.file.startsWith('lib/draw/') && !inView(i.target) && !inDraw(i.target)) hit(i, 'lib/draw imports only lib/view and lib/draw')
         }
       }
       return hits

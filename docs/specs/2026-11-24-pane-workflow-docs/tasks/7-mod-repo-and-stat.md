@@ -21,7 +21,8 @@ I2, I7, D7, F2, F6, A4, A7, A8, A12
 
 ## checks
 - mod/tests/pane.test.ts
-- test/render.spec.ts
+- test/view.spec.ts
+- test/draw.spec.ts
 
 ## done-when
 - [ ] mod/tests/pane.test.ts를 먼저 쓴다. repo가 worktree인 기록은 Spec 경로가 그 worktree 아래이고, worktree가 없으면 main checkout 아래다

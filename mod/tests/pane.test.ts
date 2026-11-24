@@ -295,3 +295,59 @@ test('A12 a remote pane folds task files into one count chip; the terminal draws
   expect(texts).toMatch(/✓ MD 2-b\.md/)
   expect(texts).not.toMatch(/Task files ·/)
 })
+
+// spec 2026-11-24-arch-restructure R3, A7: floorTree builds the floor text itself (not through renderFloorLines), so its
+// text is pinned here before the render split. Every Text in the terminal tree, in order, with its styling.
+async function floorText($: any): Promise<string> {
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...DOCS_PANE })
+  const found = await term.findAll({ type: 'Text' })
+  await term.unmount()
+  return found.map((f: any) => `${f.props?.color ?? '-'} ${f.props?.bold ? 'B' : '-'} ${f.props?.dimColor ? 'D' : '-'} |${f.text}`).join('\n')
+}
+
+test('R3 the floor tree draws the same text as before: tasks sorted with two lines each, then the inbox', async ($: any, on: any) => {
+  const w = docsWorld(on)
+  w.append({ type: 'task-files', total: 4, done: '1-a.md' })
+  w.append(stage('implement'))
+  const rec = (project: string, id: string) => `/h/${project}/tasks/${id}/events.jsonl`
+  const add = (path: string, ev: Record<string, unknown>) => w.write(path, (w.files.get(path) ?? '') + JSON.stringify({ at: 2_000 + w.files.size, ...ev }) + '\n')
+  const T2 = rec('repo', 'T2')
+  add(T2, { type: 'created', mode: 'interactive', title: 'Ask work', project: 'repo' })
+  add(T2, { type: 'bound', session_id: 'bbbb2222-session-B' })
+  add(T2, { ...stage('spec-review'), session_id: 'bbbb2222-session-B', done: ['intake', 'triage', 'spec'], waiting: true })
+  const T5 = rec('other', 'T5')
+  add(T5, { type: 'created', mode: 'interactive', title: 'Stop work', project: 'other' })
+  add(T5, { ...stage('handoff'), session_id: 'dddd4444', route: 'direct', waiting: true, uncertain: true, blocked: 'Review stopped' })
+  w.write('/h/repo/queue/T8.json', JSON.stringify({ title: 'Bump the parser & keep the tests' }))
+  w.write('/h/repo/tasks/T8/status.json', JSON.stringify({ status: 'running' }))
+  w.write('/h/repo/inbox/q-1.json', JSON.stringify({ kind: 'question', blocking: false, title: 'Which cache key?' }))
+  w.write('/h/other/inbox/b-1.json', JSON.stringify({ kind: 'blocked', blocking: true, title: 'Review stopped <needs you>' }))
+  w.write('/h/repo/inbox/a-1.json', JSON.stringify({ kind: 'question', blocking: false, title: 'Answered already' }))
+  w.write('/h/repo/answers/a-1.json', JSON.stringify({ answer: 'x' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(await floorText($)).toBe(FLOOR_TEXT)
+})
+
+test('R3 an empty floor says no tasks and counts an empty inbox', async ($: any, on: any) => {
+  const w = docsWorld(on)
+  w.remove('/h/repo/tasks')
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(await floorText($)).toBe(['- B - |factory floor', '- - D |  no tasks', '- B - |inbox: 0 blocking, 0 other'].join('\n'))
+})
+
+const FLOOR_TEXT = [
+  '- B - |factory floor',
+  'yellow B - |  ⏸ YOUR TURN · Handoff ? stopped · Stop work',
+  '- - D |    Direct · step 8 of 8 · other/T5 · manual',
+  'yellow B - |  ⏸ YOUR TURN · spec-review · Ask work',
+  '- - D |    design-first · repo/T2 · session bbbb2222 · manual',
+  '- B - |  ● Build · Fix login',
+  '- - D |    design-first · step 2 of 2 · tasks 1 of 4 · repo/T1 · session aaaa1111 · manual',
+  '- B - |  ○ Not started · Bump the parser & keep the tests',
+  '- - D |    repo/T8 · running · unattended',
+  '- B - |inbox: 1 blocking, 1 other',
+  'yellow B - |  ! other/b-1  blocked: Review stopped <needs you>',
+  '- - - |  · repo/q-1  question: Which cache key?',
+].join('\n')

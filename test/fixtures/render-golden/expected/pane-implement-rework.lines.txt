@@ -1,0 +1,20 @@
+- B - |bake · demo · bake
+- - - |Task: Fix login redirect
+- - D |Direct · step 4 of 8
+- - - |
+blue B - |● Now · Implementation
+- - - |  Writing code, tests first · rework after Code
+- - - |  review, round 1 of 3
+- - D |  Next: Acceptance
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage → Direct
+blue B - |  ● BUILD
+green - - |    ✓ Plan
+blue B - |    ● Implementation
+- - D |    ○ Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff
+- - D |  Not on this route: Design

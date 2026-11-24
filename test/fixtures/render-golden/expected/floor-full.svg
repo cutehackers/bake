@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="318" viewBox="0 0 420 318" font-family="-apple-system, system-ui, sans-serif">
+<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
+<text x="12" y="22" font-size="12" fill="currentColor" font-weight="600">factory floor</text>
+<text x="12" y="40" font-size="12" fill="#d98a1c" font-weight="600">  ⏸ YOUR TURN · Build ? stopped · Stop work</text>
+<text x="12" y="58" font-size="12" fill="#8a919c">    Route not announced · step 2 · other/T5 · running</text>
+<text x="12" y="76" font-size="12" fill="#d98a1c" font-weight="600">  ⏸ YOUR TURN · Spec review · Demo spec title</text>
+<text x="12" y="94" font-size="12" fill="#8a919c">    Design-first · step 5 of 12 · demo/T2 · session aaaa1111 · waiting</text>
+<text x="12" y="112" font-size="12" fill="currentColor" font-weight="600">  ● Implementation · Fix login</text>
+<text x="12" y="130" font-size="12" fill="#8a919c">    Design-first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222 · running</text>
+<text x="12" y="148" font-size="12" fill="currentColor" font-weight="600">  ○ Not started · S-gone</text>
+<text x="12" y="166" font-size="12" fill="#8a919c">    other/T7 · queued · unattended</text>
+<text x="12" y="184" font-size="12" fill="currentColor" font-weight="600">  ○ Not started · Bump the parser &amp; &lt;keep&gt; the tests</text>
+<text x="12" y="202" font-size="12" fill="#8a919c">    other/T8 · running · unattended</text>
+<text x="12" y="220" font-size="12" fill="currentColor" font-weight="600">inbox: 2 blocking, 2 other</text>
+<text x="12" y="238" font-size="12" fill="#d98a1c" font-weight="600">  ! other/b-1  blocked: Review stopped &lt;needs you&gt;</text>
+<text x="12" y="256" font-size="12" fill="#d98a1c" font-weight="600">  ! demo/b-2  needs_interactive: Run in a session</text>
+<text x="12" y="274" font-size="12" fill="currentColor">  · demo/q-1  question: Which cache key?</text>
+<text x="12" y="292" font-size="12" fill="currentColor">  · demo/p-1  proposal: Add a rule &amp; a check</text>
+</svg>

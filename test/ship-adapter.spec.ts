@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { detect } from '../lib/stage.ts'
 import { ASK_RULES, BAKE_ENTRY_RULES, BAKE_STAGE_MAP, artifactMatches, effectiveAdapter, validateAdapter } from '../lib/adapter.ts'
-import { paneModel } from '../lib/render.ts'
+import { paneModel } from '../lib/view/pane.ts'
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 

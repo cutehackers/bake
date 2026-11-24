@@ -1,0 +1,23 @@
+- B - |bake · demo · bake
+- - - |Task: Fix login redirect
+yellow - - |Continued in session bbbb2222 · /bake-floor
+- - D |Design-first · step 5 of 12
+- - - |
+yellow B - |⏸ YOUR TURN · Spec review
+- - - |  Answer in the other session.
+- - D |  Next: Task breakdown · you will be asked
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage → Design-first
+blue B - |  ● DESIGN
+- - D |    – Interview               skipped
+green - - |    ✓ Spec
+yellow B - |    ⏸ Spec review             you
+- - D |    ○ Task breakdown          you
+- - D |  ○ BUILD                     you
+- - D |      Plan, Implementation, Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff
+- - D |  Not on this route: Research

@@ -1,0 +1,11 @@
+GIT | green | Branch | feat/login
+PR | blue | Pull request | #42
+PR | blue | Pull request | #42
+PR | blue | Issue | link
+DIR | yellow | Task record | T1
+DIR | yellow | Tasks | 
+MD | magenta | Spec | spec.md
+MD | magenta | Readme | README.MD
+MD | magenta | 1-a.md | 
+FILE | cyan | Config | config.json
+DIR | yellow | Root | /
