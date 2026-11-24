@@ -1,0 +1,89 @@
+// A1 (spec 2026-11-24-arch-restructure D18): check-arch catches each rule's violation in a throwaway tree.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+
+const ROOT = path.resolve(import.meta.dirname, '..')
+const ARCHCHECK = path.join(ROOT, 'lib', 'node', 'archcheck.ts')
+
+// Import lines are built here so this file's own text holds no import of a missing file.
+const q = "'"
+const imp = (what: string, spec: string) => `import ${what} from ${q}${spec}${q}`
+
+function tree(files: Record<string, string>): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-arch-'))
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), text)
+  }
+  return dir
+}
+
+// A tree that keeps every rule: lib/node may use node built-ins, the pure layer imports only pure files.
+const GOOD: Record<string, string> = {
+  'lib/types.ts': 'export const A = 1\n',
+  'lib/record/fold.ts': `${imp('{ A }', '../types.ts')}\nexport const B = A\n`,
+  'lib/node/io.ts': `${imp('fs', 'node:fs')}\n${imp('{ B }', '../record/fold.ts')}\nexport const C = [fs, B]\n`,
+  'bin/bake.ts': `${imp('{ C }', '../lib/node/io.ts')}\nconsole.log(C)\n`,
+  'docs/images/render.ts': `${imp('{ A }', '../../lib/types.ts')}\nconsole.log(A)\n`,
+}
+
+function runCheck(root: string) {
+  const script = `import { checkArch } from ${JSON.stringify(ARCHCHECK)}\nprocess.exit(checkArch(${JSON.stringify(root)}))`
+  return spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })
+}
+
+test('A1: check-arch passes a tree that keeps the rules', () => {
+  const r = runCheck(tree(GOOD))
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /^check-arch: ok \(\d+ rules, \d+ files\)/)
+})
+
+test('A1 rule pure-layer: a pure lib file importing node: is caught with its line', () => {
+  const r = runCheck(tree({ ...GOOD, 'lib/record/fold.ts': `${imp('{ A }', '../types.ts')}\n${imp('path', 'node:path')}\nexport const B = [A, path]\n` }))
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(r.stdout.trim(), 'lib/record/fold.ts:2: pure-layer: imports node:path (pure lib files import no node built-in, I3)')
+})
+
+test('A1 rule pure-layer: a bare node built-in and lib/node are caught too', () => {
+  const r = runCheck(tree({ ...GOOD, 'lib/types.ts': `${imp('fs', 'fs')}\nexport const A = fs\n`, 'lib/view.ts': `\n\n${imp('{ C }', './node/io.ts')}\nexport const D = C\n` }))
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  const lines = r.stdout.trim().split('\n').sort()
+  assert.deepEqual(lines, [
+    'lib/types.ts:1: pure-layer: imports fs (pure lib files import no node built-in, I3)',
+    'lib/view.ts:3: pure-layer: imports ./node/io.ts (pure lib files import nothing from lib/node, I3)',
+  ])
+})
+
+test('A1 rule import-exists: a relative import of a missing file is caught, docs/images included', () => {
+  const r = runCheck(tree({ ...GOOD, 'docs/images/render.ts': `${imp('{ A }', '../../lib/types.ts')}\n${imp('{ Z }', '../../lib/render.ts')}\nconsole.log(A, Z)\n` }))
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(r.stdout.trim(), 'docs/images/render.ts:2: import-exists: ../../lib/render.ts is not a file')
+})
+
+test('A1 rule import-exists: multi-line, export-from, side-effect and dynamic imports are read', () => {
+  const multi = `import {\n  A,\n} from ${q}./gone1.ts${q}\nexport { B } from ${q}./gone2.ts${q}\nimport ${q}./gone3.ts${q}\nconst m = await import(${q}./gone4.ts${q})\nexport const X = [A, m]\n`
+  const r = runCheck(tree({ ...GOOD, 'hooks/x.ts': multi }))
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'hooks/x.ts:3: import-exists: ./gone1.ts is not a file',
+    'hooks/x.ts:4: import-exists: ./gone2.ts is not a file',
+    'hooks/x.ts:5: import-exists: ./gone3.ts is not a file',
+    'hooks/x.ts:6: import-exists: ./gone4.ts is not a file',
+  ])
+})
+
+test('A1: this checkout passes bake check-arch', () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'bake.ts'), 'check-arch'], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /^check-arch: ok/)
+})
+
+test('A1: npm run check calls check-arch', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.match(pkg.scripts.check, /bin\/bake\.ts check-arch/)
+})

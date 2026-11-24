@@ -1,0 +1,17 @@
+$ bake paths
+cwd: kit
+exit: 0
+--- stdout
+{
+  "bake_root": "<bake>",
+  "bake_home": "<tmp>/user/.bake",
+  "project": "kit",
+  "project_dir": "<tmp>/user/.bake/kit",
+  "specs": "<tmp>/kit/docs/specs",
+  "spec_status": "<tmp>/user/.bake/kit/specs",
+  "corrections": "<tmp>/user/.bake/kit/corrections",
+  "retro": "<tmp>/user/.bake/kit/retro",
+  "holdout": "<tmp>/user/.bake/kit/holdout"
+}
+
+--- stderr

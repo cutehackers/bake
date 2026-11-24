@@ -1,0 +1,15 @@
+$ bake task docs 20261122-kit-layout-8888
+cwd: kit
+exit: 0
+--- stdout
+Task
+  Task record  ~/.bake/kit/tasks/20261122-kit-layout-8888
+  1-one.md  <tmp>/kit/docs/specs/2026-11-03-gamma/tasks/1-one.md
+Spec
+  Spec  <tmp>/kit/docs/specs/2026-11-03-gamma/spec.md
+  Brief  ~/.bake/kit/specs/2026-11-03-gamma/brief.md  (missing)
+  Breakdown  ~/.bake/kit/specs/2026-11-03-gamma/breakdown.md  (missing)
+  Tasks  <tmp>/kit/docs/specs/2026-11-03-gamma/tasks
+  Research  <tmp>/kit/docs/specs/2026-11-03-gamma/research  (missing)
+
+--- stderr

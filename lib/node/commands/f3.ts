@@ -46,9 +46,10 @@ function archivedTasks(p: Project): { id: string; events: TaskEvent[]; merged: b
   return out
 }
 
-export function gatherMetrics(p: Project, since: number, until = Number.POSITIVE_INFINITY): Metrics {
+export async function gatherMetrics(p: Project, since: number, until = Number.POSITIVE_INFINITY): Promise<Metrics> {
   const within = <T extends { at: number }>(xs: T[]) => xs.filter((x) => x.at < until)
-  const live = taskIds(p.key).map((id) => ({ id, events: readEvents(p.key, id).events.filter((e) => e.at < until), merged: false }))
+  const live: { id: string; events: TaskEvent[]; merged: boolean }[] = []
+  for (const id of taskIds(p.key)) live.push({ id, events: (await readEvents(p.key, id)).events.filter((e) => e.at < until), merged: false })
   const latency: number[] = []
   for (const it of listItems(p.key)) {
     const ans = readAnswer(p.key, it.id)
@@ -66,10 +67,10 @@ export function gatherMetrics(p: Project, since: number, until = Number.POSITIVE
   })
 }
 
-export function metricsCmd(a: Args): number {
+export async function metricsCmd(a: Args): Promise<number> {
   const p = projectFor(a)
   const days = Number(flag(a, 'days') ?? 30)
-  const m = gatherMetrics(p, Date.now() - days * 86_400_000)
+  const m = await gatherMetrics(p, Date.now() - days * 86_400_000)
   out(JSON.stringify(m, null, 2))
   return 0
 }
@@ -84,12 +85,12 @@ function adapterFileOf(p: Project): string {
 }
 
 
-export function escapedRate(p: Project, since: number, until: number): number {
-  const m = gatherMetrics(p, since, until)
+export async function escapedRate(p: Project, since: number, until: number): Promise<number> {
+  const m = await gatherMetrics(p, since, until)
   return m.escapedPerMergedTask
 }
 
-export function gatesCmd(a: Args): number {
+export async function gatesCmd(a: Args): Promise<number> {
   const sub = a._[0] ?? 'stats'
   const p = projectFor(a)
   const records = readJsonl<GateRecord>(p.dirs.gates)
@@ -111,7 +112,7 @@ export function gatesCmd(a: Args): number {
   if (sub === 'propose') {
     const enabledAt = readJson<Record<string, number>>(path.join(p.dirs.root, 'gates-enabled.json')) ?? {}
     const firstEnabled = Math.min(...Object.values(enabledAt), Date.now())
-    const escaped = { before: escapedRate(p, 0, firstEnabled), after: escapedRate(p, firstEnabled, Date.now()) }
+    const escaped = { before: await escapedRate(p, 0, firstEnabled), after: await escapedRate(p, firstEnabled, Date.now()) }
     const proposals = gateProposals(gateStats(records), auto, escaped)
     for (const pr of proposals) {
       createItem(p.key, { id: `gate-${pr.action}-${pr.kind}-${new Date().toISOString().slice(0, 10)}`, kind: 'gate-reduction', task_id: null, title: `${pr.action === 'auto-approve' ? 'auto-approve' : 'stop auto-approving'} the ${pr.kind} gate`, body: `${pr.evidence}\nApply with: bake gates ${pr.action === 'auto-approve' ? 'accept' : 'revert'} ${pr.kind}`, created_by: 'gates' })
@@ -322,16 +323,16 @@ function improverPrompt(h: Hypothesis, current: string): string {
   return `${agent}\n\n## Hypothesis\n${h.claim}\nSignal: ${h.signal}\n\n## File: ${h.target_path}\n<file>\n${current}\n</file>\n\nReply with one JSON object only: {"new_content": "<the whole new file>", "rationale": "<one paragraph citing the signal>"}`
 }
 
-export function improve(a: Args): number {
+export async function improve(a: Args): Promise<number> {
   const sub = a._[0] ?? 'signals'
   const p = projectFor(a)
   if (sub === 'signals') {
-    const m = gatherMetrics(p, Date.now() - Number(flag(a, 'days') ?? 30) * 86_400_000)
+    const m = await gatherMetrics(p, Date.now() - Number(flag(a, 'days') ?? 30) * 86_400_000)
     out(JSON.stringify({ metrics: m, hypotheses: hypotheses(m, loadCorrections(p.key)) }, null, 2))
     return 0
   }
   if (sub === 'propose') {
-    const m = gatherMetrics(p, Date.now() - Number(flag(a, 'days') ?? 30) * 86_400_000)
+    const m = await gatherMetrics(p, Date.now() - Number(flag(a, 'days') ?? 30) * 86_400_000)
     const hs = hypotheses(m, loadCorrections(p.key))
     const h = hs.find((x) => x.id === (flag(a, 'hypothesis') ?? hs[0]?.id))
     if (!h) throw new CliError('no hypothesis from the current signals')
@@ -404,7 +405,7 @@ export function improve(a: Args): number {
     if (bad) throw new CliError(bad)
     const file = path.join(BAKE_ROOT, c.target_path)
     fs.writeFileSync(file, c.new_content)
-    const before = gatherMetrics(p, Date.now() - 30 * 86_400_000)
+    const before = await gatherMetrics(p, Date.now() - 30 * 86_400_000)
     run('git', ['add', c.target_path], { cwd: BAKE_ROOT })
     run('git', ['commit', '-q', '-m', `improve: ${c.hypothesis.claim}`, '-m', `Signal: ${c.hypothesis.signal}\nCandidate: ${c.id}\n${c.rationale}`, '--', c.target_path], { cwd: BAKE_ROOT })
     const sha = headSha(BAKE_ROOT) ?? ''
@@ -428,7 +429,7 @@ export function improve(a: Args): number {
     for (const r of releases) {
       const c = readJson<Candidate>(path.join(improveDir(p, r.id), 'candidate.json'))
       if (!c || c.status !== 'accepted' || !c.metrics_before) continue
-      const after = gatherMetrics(p, r.at)
+      const after = await gatherMetrics(p, r.at)
       const worse = regressed(c.metrics_before, after)
       if (worse.length) {
         createItem(p.key, { id: `rollback-${r.id}`, kind: 'rollback', task_id: null, title: `roll back ${r.id}: ${worse.join(', ')}`, body: `Revert with: bake improve rollback ${r.id} (git revert ${r.commit.slice(0, 12)})`, created_by: 'improve' })

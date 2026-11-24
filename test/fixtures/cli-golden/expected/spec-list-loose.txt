@@ -1,0 +1,6 @@
+$ bake spec list
+cwd: loose
+exit: 0
+--- stdout
+
+--- stderr

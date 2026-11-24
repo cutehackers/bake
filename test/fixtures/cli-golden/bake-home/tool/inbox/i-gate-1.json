@@ -1,0 +1,12 @@
+{
+  "id": "i-gate-1",
+  "project": "tool",
+  "task_id": "20261120-queued-run-0a0b",
+  "kind": "gate",
+  "blocking": true,
+  "title": "Which flag name?",
+  "body": "The run needs a name.\nPick one.",
+  "created_at": "2026-11-20T10:00:00.000Z",
+  "created_by": "ask",
+  "questions": [{ "question": "Flag name?", "options": ["--fast", "--quick"] }]
+}

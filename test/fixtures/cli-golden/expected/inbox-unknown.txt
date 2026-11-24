@@ -1,0 +1,7 @@
+$ bake inbox bogus
+cwd: tool
+exit: 1
+--- stdout
+
+--- stderr
+bake inbox [--long] [--all] [--proposals] | prune [--apply] | plan <item-id>

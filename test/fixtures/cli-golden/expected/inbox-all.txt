@@ -1,0 +1,10 @@
+$ bake inbox --all
+cwd: tool
+exit: 0
+--- stdout
+· lab/i-imp-4  improvement: Shorter stage prompt
+! tool/i-done-3  failed: Answered failure
+! tool/i-gate-1  gate: Which flag name?
+· tool/i-pr-2  pr-ready: PR ready: bake/ship-docs
+
+--- stderr

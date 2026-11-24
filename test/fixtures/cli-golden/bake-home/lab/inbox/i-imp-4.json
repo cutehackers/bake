@@ -1,0 +1,11 @@
+{
+  "id": "i-imp-4",
+  "project": "lab",
+  "task_id": null,
+  "kind": "improvement",
+  "blocking": false,
+  "title": "Shorter stage prompt",
+  "body": "Seen in three retros.",
+  "created_at": "2026-11-21T10:00:00.000Z",
+  "created_by": "retro"
+}

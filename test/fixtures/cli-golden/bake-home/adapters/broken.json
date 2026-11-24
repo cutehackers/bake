@@ -1,0 +1,7 @@
+{
+  "project": "broken",
+  "match": { "remote": "github.com/me/broken" },
+  "status": "approved",
+  "stage_map": [],
+  "layout": { "spec": "{id}.md" }
+}

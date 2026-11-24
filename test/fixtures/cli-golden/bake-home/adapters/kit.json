@@ -1,0 +1,9 @@
+{
+  "project": "kit",
+  "match": { "remote": "github.com/me/kit" },
+  "status": "approved",
+  "skill": "flow",
+  "stage_map": [],
+  "graph": { "routes": [], "nodes": [{ "id": "intake", "label": "Intake" }] },
+  "layout": { "spec": "docs/specs/{id}/spec.md" }
+}

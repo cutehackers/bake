@@ -4,9 +4,9 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { appendJsonl, listDirs, listFiles, readJson, writeJsonAtomic, writeOnce, exists } from './fsx.ts'
 import { projectDirs, taskDir } from './home.ts'
-import fs from 'node:fs'
-import { parseEvents } from '../status.ts'
 import type { StatusFile, TaskEvent } from '../status.ts'
+import { loadTaskRecord } from '../io.ts'
+import { nodeReader } from './reader.ts'
 
 export interface TaskRequest {
   id: string
@@ -50,22 +50,15 @@ export function appendEvent(project: string, id: string, ev: TaskEvent): void {
   appendJsonl(eventsFile(project, id), ev)
 }
 
-export function readEvents(project: string, id: string): { events: TaskEvent[]; brokenLast: boolean } {
-  try {
-    return parseEvents(fs.readFileSync(eventsFile(project, id), 'utf8'))
-  } catch {
-    return { events: [], brokenLast: false }
-  }
+// spec 2026-11-24-arch-restructure I8: the shared task record loader with the node Reader. Empty when unreadable.
+export async function readEvents(project: string, id: string): Promise<{ events: TaskEvent[]; brokenLast: boolean }> {
+  return (await loadTaskRecord(nodeReader, eventsFile(project, id))) ?? { events: [], brokenLast: false }
 }
 
 // The task record for the stage hooks (D45): null when the file is missing or cannot be read, so a caller
 // can tell "no record" from "a record with no lines" and never recreates an archived folder.
-export function readRecord(project: string, id: string): TaskEvent[] | null {
-  try {
-    return parseEvents(fs.readFileSync(eventsFile(project, id), 'utf8')).events
-  } catch {
-    return null
-  }
+export async function readRecord(project: string, id: string): Promise<TaskEvent[] | null> {
+  return (await loadTaskRecord(nodeReader, eventsFile(project, id)))?.events ?? null
 }
 
 export function statusFile(project: string, id: string): string {

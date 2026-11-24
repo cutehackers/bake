@@ -23,6 +23,8 @@ import { createItem } from './inbox.ts'
 import type { InboxItem } from './inbox.ts'
 import type { Project } from './project.ts'
 import { rememberProject } from './project.ts'
+import { loadState } from '../io.ts'
+import { nodeReader } from './reader.ts'
 import { appendEvent, eventsFile, newTaskId, readRecord } from './tasks.ts'
 
 export interface StateFile extends StageState {
@@ -37,7 +39,7 @@ export interface StateFile extends StageState {
 }
 
 // D96: the parent's task, for a session with no state file yet whose transcript starts with another session.
-function forkedTask(p: Project, sessionId: string, transcriptPath: string | undefined): { parent: string; task: string } | null {
+async function forkedTask(p: Project, sessionId: string, transcriptPath: string | undefined): Promise<{ parent: string; task: string } | null> {
   if (!transcriptPath || fs.existsSync(stateFile(p, sessionId))) return null
   let head = ''
   try {
@@ -51,7 +53,7 @@ function forkedTask(p: Project, sessionId: string, transcriptPath: string | unde
   }
   const parent = forkParent(head, sessionId)
   if (!parent) return null
-  const task = readJson<StateFile>(stateFile(p, parent))?.task_id
+  const task = (await loadState<StateFile>(nodeReader, stateFile(p, parent)))?.task_id
   return typeof task === 'string' && task ? { parent, task } : null
 }
 
@@ -92,10 +94,10 @@ function repoRelative(p: Project, abs: string): string | null {
 // D68: an `artifact` line per kind the path matches, unless the last line of that kind has the same path.
 // Only for an open task this session holds; a subagent's write counts for the session. The patterns come from
 // adapter `layout` when it has one (spec 2026-11-12 D9), else from `artifacts`.
-function linkArtifacts(p: Project, taskId: string, sessionId: string, rel: string, now: number): void {
+async function linkArtifacts(p: Project, taskId: string, sessionId: string, rel: string, now: number): Promise<void> {
   const a = artifactPatterns(p.adapter)
   if (!a.spec && !a.tasks) return
-  const events = readRecord(p.key, taskId)
+  const events = await readRecord(p.key, taskId)
   if (!events) return
   const view = foldRecord(taskId, events)
   if (view.ended || view.holder !== sessionId) return
@@ -131,8 +133,9 @@ export function stateFile(p: Project, sessionId: string): string {
   return path.join(p.dirs.state, `${sessionId}.json`)
 }
 
-export function readState(p: Project, sessionId: string): StateFile {
-  return readJson<StateFile>(stateFile(p, sessionId)) ?? { ...emptyState(sessionId, p.key, Date.now()), task_id: process.env.BAKE_TASK_ID ?? null }
+// spec 2026-11-24-arch-restructure I8: the shared state loader with the node Reader.
+export async function readState(p: Project, sessionId: string): Promise<StateFile> {
+  return (await loadState<StateFile>(nodeReader, stateFile(p, sessionId))) ?? { ...emptyState(sessionId, p.key, Date.now()), task_id: process.env.BAKE_TASK_ID ?? null }
 }
 
 function stageLine(sessionId: string, s: StageState, now: number): TaskEvent {
@@ -171,16 +174,16 @@ function makeAutoTask(p: Project, sessionId: string, enteredAt: number | null, t
 // a bind appends `bound` and one `stage` line, any other stage change appends a `stage` line only when this
 // session holds the task (or the task has no `bound` line: an unattended run). A record that cannot be read
 // gets no lines; the state file is still written. An unattended session (BAKE_TASK_ID) keeps its task.
-export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = Date.now(), toolUseId?: string, transcriptPath?: string): StateFile {
-  const fork = process.env.BAKE_TASK_ID || isSubagentCall(ev) ? null : forkedTask(p, sessionId, transcriptPath)
-  const cur = readState(p, sessionId)
+export async function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = Date.now(), toolUseId?: string, transcriptPath?: string): Promise<StateFile> {
+  const fork = process.env.BAKE_TASK_ID || isSubagentCall(ev) ? null : await forkedTask(p, sessionId, transcriptPath)
+  const cur = await readState(p, sessionId)
   const envTask = process.env.BAKE_TASK_ID || null
   const own = envTask ? undefined : taskBinding(ev)
   const binding = own === undefined && fork ? fork.task : own
   let bindTo: { id: string; view: TaskView } | null = null
   let base: StateFile = cur
   if (typeof binding === 'string') {
-    const events = readRecord(p.key, binding)
+    const events = await readRecord(p.key, binding)
     const view = events ? foldRecord(binding, events) : null
     // An ended task takes no more bound or stage lines (spec §3.3), so a bind to it does nothing.
     if (view && !view.ended) {
@@ -217,9 +220,9 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   let taskId = before
   // D57: a new run, or a bind to another task, closes an auto task that never pushed or opened a PR, so tick
   // archives it. `bake task unbind` alone leaves it open.
-  const letGo = (reason: 'unbind' | 'reset', close: boolean) => {
+  const letGo = async (reason: 'unbind' | 'reset', close: boolean) => {
     if (!taskId || envTask) return
-    const events = readRecord(p.key, taskId)
+    const events = await readRecord(p.key, taskId)
     if (events && foldRecord(taskId, events).holder === sessionId) {
       appendEvent(p.key, taskId, { type: 'unbound', at: now, session_id: sessionId, reason })
       const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || e.type === 'ended')
@@ -227,9 +230,9 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
     }
     taskId = null
   }
-  if (r.rule?.reset) letGo('reset', true)
-  if (binding === null) letGo('unbind', false)
-  if (bindTo && taskId && taskId !== bindTo.id) letGo('unbind', true)
+  if (r.rule?.reset) await letGo('reset', true)
+  if (binding === null) await letGo('unbind', false)
+  if (bindTo && taskId && taskId !== bindTo.id) await letGo('unbind', true)
   if (bindTo) taskId = bindTo.id
 
   // D57: a project skill reset leaves a title; a `bake task` result clears it; the first work stage makes the task.
@@ -249,7 +252,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   const toolInput = ev.kind === 'tool' ? ev.input : {}
   const prUrl = typeof toolInput._pr_opened === 'string' ? toolInput._pr_opened : null
   if (prUrl && taskId && !envTask && GH_PR_CREATE.test(String(toolInput.command ?? ''))) {
-    const events = readRecord(p.key, taskId)
+    const events = await readRecord(p.key, taskId)
     const view = events ? foldRecord(taskId, events) : null
     if (events && view && isAuto(events) && !view.ended && view.holder === sessionId && view.pr !== prUrl) {
       const branch = currentBranch(p.cwd)
@@ -263,7 +266,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   const stop = toolInput._handoff_item as HandoffItem | undefined
   if (stop && taskId && !envTask) {
     try {
-      const events = readRecord(p.key, taskId)
+      const events = await readRecord(p.key, taskId)
       const view = events ? foldRecord(taskId, events) : null
       if (view && !view.ended && view.holder === sessionId) {
         const item = createItem(p.key, { kind: stop.kind as InboxItem['kind'], task_id: taskId, title: stop.title, body: stop.body, branch: stop.branch, created_by: 'stage.detect' }, { notify: false })
@@ -278,8 +281,8 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
   const edited = envTask ? null : editedFile(ev)
   const abs = edited ? realPath(path.resolve(p.cwd, edited)) : null
   const rel = abs ? repoRelative(p, abs) : null
-  const link = () => {
-    if (rel && taskId) linkArtifacts(p, taskId, sessionId, rel, now)
+  const link = async () => {
+    if (rel && taskId) await linkArtifacts(p, taskId, sessionId, rel, now)
   }
 
   // D69, D70: mixed-flow counts. Only where a project skill flow can mix with bake's, never unattended.
@@ -294,7 +297,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
     const moved = ev.kind === 'tool' && ev.tool === 'Agent' && ev.phase === 'pre' && r.rule?.stage ? r.rule.stage : null
     let view: TaskView | null = null
     if (taskId && (moved || abs)) {
-      const events = readRecord(p.key, taskId)
+      const events = await readRecord(p.key, taskId)
       view = events ? foldRecord(taskId, events) : null
     }
     // A task this event made gets its `bound` line below.
@@ -309,7 +312,7 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
 
   const stageChanged = r.changed || base !== cur
   if (!stageChanged && taskId === before && !bindTo && !made && pending === (cur.pending_task ?? null) && !flowChanged) {
-    link()
+    await link()
     return cur
   }
   const next: StateFile = { ...cur, ...r.state, task_id: taskId, skill: p.adapter.skill ?? 'bake', pending_task: pending, ...(flowOn ? { flow } : {}), ...(fork && bindTo ? { forked_from: fork.parent } : {}) }
@@ -318,13 +321,13 @@ export function applyEvent(p: Project, sessionId: string, ev: BakeEvent, now = D
     appendEvent(p.key, id, { type: 'bound', at: now, session_id: sessionId })
     appendEvent(p.key, id, stageLine(sessionId, next, now))
   } else if (stageChanged && taskId) {
-    const events = readRecord(p.key, taskId)
+    const events = await readRecord(p.key, taskId)
     if (events) {
       const view = foldRecord(taskId, events)
       if (!view.ended && (view.holder === sessionId || !events.some((e) => e.type === 'bound'))) appendEvent(p.key, taskId, stageLine(sessionId, next, now))
     }
   }
-  link()
+  await link()
   writeJsonAtomic(stateFile(p, sessionId), next)
   if (warning) warnMixedFlow(p, sessionId, next.entered_at, taskId, warning)
   if (stageChanged) {

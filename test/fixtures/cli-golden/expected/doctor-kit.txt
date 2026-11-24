@@ -1,0 +1,22 @@
+$ bake doctor
+cwd: kit
+exit: 0
+--- stdout
+bake <version>
+
+  plugin     <bake>
+  data       ~/.bake (writable)
+  node       <node>
+  setup      not yet: run /bake-setup or bake setup
+
+  project    kit (adapter kit.json)
+  skill      flow
+  enabled    yes (user)
+  remote     https://github.com/me/kit.git
+  launchd    <launchd>
+  specs      <tmp>/kit/docs/specs
+adapter: broken.json: graph.nodes: graph.nodes must be an array
+adapter: broken.json: layout.spec: must start with a fixed folder, not a placeholder
+→ 이 저장소는 /flow 흐름으로 진행한다. bake 절차를 쓰지 않는다.
+
+--- stderr

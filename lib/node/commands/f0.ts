@@ -188,8 +188,8 @@ function specNotFound(p: Project, id: string): number {
 }
 
 // The spec `id` among the parsed specs, its absolute file, and its task files (only with a task template).
-function findSpec(p: Project, id: string): { loaded: LoadedSpecs; spec: ParsedSpec; file: string; tasks: ParsedTask[] | undefined } | null {
-  const loaded = readSpecs(p)
+async function findSpec(p: Project, id: string): Promise<{ loaded: LoadedSpecs; spec: ParsedSpec; file: string; tasks: ParsedTask[] | undefined } | null> {
+  const loaded = await readSpecs(p)
   const spec = loaded.specs.find((s) => s.id === id)
   if (!spec) return null
   const file = loaded.entries.find((e) => e.id === id)?.spec ?? path.resolve(loaded.base, spec.file)
@@ -202,13 +202,13 @@ function findSpec(p: Project, id: string): { loaded: LoadedSpecs; spec: ParsedSp
 // the layout lacks are left out (F6). The spec file itself is the specifier's. `brief` is always
 // $BAKE_HOME/<project>/specs/<spec-id>/brief.md; the /bake skill writes it, this command does not (D46).
 // With --task it appends a `spec` line to that task's record (D45).
-function specNew(p: Project, a: Args): number {
+async function specNew(p: Project, a: Args): Promise<number> {
   const slug = specSlug(a._.slice(1).join(' '))
   if (!slug) throw new CliError('bake spec new <slug> [--task <task-id>]')
   // --task links the spec to an open task record (D45); checked before any folder is made.
   const taskId = flag(a, 'task')
   if (has(a, 'task') && !taskId) throw new CliError('bake spec new <slug> --task <task-id>')
-  if (taskId) openTask(p.key, taskId, 'bake spec new')
+  if (taskId) await openTask(p.key, taskId, 'bake spec new')
   // spec 2026-11-24-pane-workflow-docs D3, I3: a new spec has no recorded repo, so the calling toplevel, else the
   // main checkout. That root goes into the `spec` line.
   const repo = pickRepo([p.repoRoot, p.mainWorktree])
@@ -285,14 +285,14 @@ function specList(p: Project): number {
 
 // `bake spec show|check|impact|index|evidence` (spec 2026-11-12 D4–D6, D8, F1, F2, F4): read the specs the layout
 // finds and call the pure functions in lib/specblocks.ts. Only index and evidence write, and only the spec file.
-function specRead(p: Project, sub: string, a: Args): number {
+async function specRead(p: Project, sub: string, a: Args): Promise<number> {
   const [id, ...rest] = a._.slice(1)
   if (sub === 'impact') {
     if (!id) throw new CliError('bake spec impact [<spec>] <ref>...')
     const home = parseRef(id) ? null : id
     const refs = home ? rest : [id, ...rest]
     if (!refs.length) throw new CliError('bake spec impact [<spec>] <ref>...')
-    const loaded = readSpecs(p)
+    const loaded = await readSpecs(p)
     if (!loaded.specs.length || (home && !loaded.specs.some((s) => s.id === home))) return specNotFound(p, home ?? id)
     const imp = dependents(loaded.specs, home, refs, loaded.tasks ?? {})
     out(renderImpact(imp))
@@ -301,7 +301,7 @@ function specRead(p: Project, sub: string, a: Args): number {
   if (!id) throw new CliError(`bake spec ${sub} <spec>${sub === 'show' ? ' <ref>...' : sub === 'evidence' ? ' [<A-id> <text>]' : ''}`)
   if (sub === 'show' && !rest.length) throw new CliError('bake spec show <spec> <ref>...')
   if (sub === 'evidence' && rest.length && (rest.length < 2 || !rest.slice(1).join(' ').trim())) throw new CliError('bake spec evidence <spec> [<A-id> <text>]')
-  const found = findSpec(p, id)
+  const found = await findSpec(p, id)
   if (!found) return specNotFound(p, id)
   const { loaded, spec, file, tasks } = found
   if (sub === 'show') {
@@ -375,7 +375,7 @@ function evidenceFromReview(p: Project, spec: ParsedSpec, file: string, text: st
 }
 
 // `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
-export function spec(a: Args): number {
+export async function spec(a: Args): Promise<number> {
   const sub = a._[0]
   const p = resolveProject(process.cwd())
   if (sub === 'new') return specNew(p, a)

@@ -1,0 +1,17 @@
+$ bake paths
+cwd: loose
+exit: 0
+--- stdout
+{
+  "bake_root": "<bake>",
+  "bake_home": "<tmp>/user/.bake",
+  "project": "loose",
+  "project_dir": "<tmp>/user/.bake/loose",
+  "specs": "<tmp>/user/.bake/loose/specs",
+  "spec_status": "<tmp>/user/.bake/loose/specs",
+  "corrections": "<tmp>/user/.bake/loose/corrections",
+  "retro": "<tmp>/user/.bake/loose/retro",
+  "holdout": "<tmp>/user/.bake/loose/holdout"
+}
+
+--- stderr

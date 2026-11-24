@@ -1,0 +1,7 @@
+$ bake task docs
+cwd: tool
+exit: 1
+--- stdout
+
+--- stderr
+bake task docs <task-id> [--json]

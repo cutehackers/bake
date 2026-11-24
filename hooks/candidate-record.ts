@@ -11,12 +11,13 @@ import type { CandidateContext, CandidateDraft } from '../lib/candidate.ts'
 import { gateRecords } from '../lib/gates.ts'
 import { isReviewerAgent, parseVerdict } from '../lib/review.ts'
 import { appendCandidates } from '../lib/node/candidates.ts'
-import { readJson } from '../lib/node/fsx.ts'
 import type { HookInput } from '../lib/node/hookio.ts'
 import { runHook } from '../lib/node/hookio.ts'
 import { resolveProject } from '../lib/node/project.ts'
 import type { Project } from '../lib/node/project.ts'
 import type { StateFile } from '../lib/node/stagefile.ts'
+import { loadState } from '../lib/io.ts'
+import { nodeReader } from '../lib/node/reader.ts'
 
 function realpath(p: string): string {
   try {
@@ -86,11 +87,11 @@ function mayGiveCandidate(input: HookInput): boolean {
   return ev === 'Stop'
 }
 
-await runHook((input) => {
+await runHook(async (input) => {
   if (!input.session_id || !mayGiveCandidate(input)) return
   const cwd = input.cwd ?? process.cwd()
   const p = resolveProject(cwd)
-  const state = readJson<StateFile>(path.join(p.dirs.state, `${input.session_id}.json`))
+  const state = await loadState<StateFile>(nodeReader, path.join(p.dirs.state, `${input.session_id}.json`))
   const ctx: CandidateContext = {
     session_id: input.session_id,
     task_id: state?.task_id || process.env.BAKE_TASK_ID || null,

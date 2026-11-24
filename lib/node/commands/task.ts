@@ -28,15 +28,15 @@ const FILES_USAGE = 'bake task files <task-id> [--spec <spec-id>] [--done <file>
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 // The task's folder must exist in this project. Returns its folded record.
-export function existingTask(project: string, id: string, cmd: string): TaskView {
+export async function existingTask(project: string, id: string, cmd: string): Promise<TaskView> {
   if (!TASK_ID.test(id) || id.includes('..')) throw new CliError(`${cmd}: not a task id "${id}"`)
   if (!fs.existsSync(taskDir(project, id))) throw new CliError(`${cmd}: no task ${id} in project ${project}`)
-  return foldRecord(id, readEvents(project, id).events)
+  return foldRecord(id, (await readEvents(project, id)).events)
 }
 
 // An open task to write to: exists and has no `ended` line.
-export function openTask(project: string, id: string, cmd: string): TaskView {
-  const v = existingTask(project, id, cmd)
+export async function openTask(project: string, id: string, cmd: string): Promise<TaskView> {
+  const v = await existingTask(project, id, cmd)
   if (!isOpen(v)) throw new CliError(`${cmd}: task ${id} already ended (${v.ended?.reason})`)
   return v
 }
@@ -65,20 +65,20 @@ function newTask(a: Args): number {
   throw new CliError('bake task new: could not make a new task folder')
 }
 
-function bind(a: Args): number {
+async function bind(a: Args): Promise<number> {
   const p = resolveProject(process.cwd())
-  const v = openTask(p.key, a._[1] ?? '', 'bake task bind')
+  const v = await openTask(p.key, a._[1] ?? '', 'bake task bind')
   out(`task: ${v.id}`)
   // Second line only: the first line stays the binding lib/stage.ts reads (D46).
   if (v.specId) out(`spec: ${v.specId}`)
   return 0
 }
 
-function end(a: Args): number {
+async function end(a: Args): Promise<number> {
   const [id, reason] = [a._[1] ?? '', a._[2] ?? '']
   if (reason !== 'pr' && reason !== 'abandoned') throw new CliError('bake task end <task-id> pr|abandoned [--branch b] [--pr url]')
   const p = resolveProject(process.cwd())
-  openTask(p.key, id, 'bake task end')
+  await openTask(p.key, id, 'bake task end')
   const branch = flag(a, 'branch')
   const pr = flag(a, 'pr')
   // `pushed` and `pr` are the lines tick's merge check reads for unattended tasks too.
@@ -93,13 +93,13 @@ const time = (ms: number) => (ms > 0 ? new Date(ms).toISOString().replace(/\.\d{
 
 // Open tasks of this project: id, stage, holding session (first 8 chars), last line time, title. Indented
 // lines follow: the linked project artifact paths (D68), then the cleanup hint for a left-behind task (D71).
-function list(): number {
+async function list(): Promise<number> {
   const p = resolveProject(process.cwd())
   const now = Date.now()
   const rows: string[] = []
   for (const id of taskIds(p.key)) {
     if (!fs.existsSync(path.join(p.dirs.tasks, id))) continue
-    const v = foldRecord(id, readEvents(p.key, id).events)
+    const v = foldRecord(id, (await readEvents(p.key, id)).events)
     if (!isOpen(v)) continue
     const stage = v.state?.stage ? v.state.stage + (v.state.uncertain ? '?' : '') : '-'
     const title = v.title ?? readRequest(p.key, id)?.title ?? ''
@@ -121,9 +121,9 @@ export function specLine(specId: string, repo: string | null): TaskEvent {
 // `bake task files <task-id> [--spec <spec-id>] [--done <file>]` (D75): counts the task files the layout's
 // `layout.tasks` finds for the spec in the calling worktree (default `tasks/<n>-<slug>.md` in the spec folder,
 // spec 2026-11-12 D9) and appends one `task-files` line. Every check runs before the first write.
-function files(a: Args): number {
+async function files(a: Args): Promise<number> {
   const p = resolveProject(process.cwd())
-  const v = openTask(p.key, a._[1] ?? '', 'bake task files')
+  const v = await openTask(p.key, a._[1] ?? '', 'bake task files')
   if (has(a, 'spec') && !flag(a, 'spec')) throw new CliError(FILES_USAGE)
   if (has(a, 'done') && !flag(a, 'done')) throw new CliError(FILES_USAGE)
   const given = flag(a, 'spec')
@@ -182,12 +182,12 @@ function listTaskFiles(dir: string): string[] {
 
 // `bake task docs <task-id> [--json]` (spec 2026-11-24-pane-workflow-docs D10, F10, A11): the task's documents
 // from workflowDocs, the same list the pane draws, plus every file in the tasks folder. Reads only.
-function docs(a: Args): number {
+async function docs(a: Args): Promise<number> {
   const id = a._[1] ?? ''
   if (!id) throw new CliError('bake task docs <task-id> [--json]')
   const p = resolveProject(process.cwd())
   if (!TASK_ID.test(id) || id.includes('..') || !fs.existsSync(taskDir(p.key, id))) throw new CliError(`bake task docs: no task ${id}`)
-  const v = foldRecord(id, readEvents(p.key, id).events)
+  const v = foldRecord(id, (await readEvents(p.key, id)).events)
   // I3: the same root rule as `bake task files`.
   const recorded = v.repo && fs.existsSync(v.repo) ? v.repo : null
   const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo: pickRepo([recorded, p.repoRoot, p.mainWorktree]) }
@@ -214,7 +214,7 @@ function docs(a: Args): number {
   return 0
 }
 
-export function task(a: Args): number {
+export async function task(a: Args): Promise<number> {
   switch (a._[0]) {
     case 'new':
       return newTask(a)

@@ -1,0 +1,7 @@
+$ bake tasks --project lab
+cwd: tool
+exit: 0
+--- stdout
+lab/20261121-lab-probe-7777  manual  Lab probe
+
+--- stderr

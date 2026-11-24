@@ -1,0 +1,9 @@
+$ bake spec list
+cwd: tool
+exit: 0
+--- stdout
+2026-11-01-alpha  approved
+2026-11-02-beta  draft
+notes.md  -
+
+--- stderr

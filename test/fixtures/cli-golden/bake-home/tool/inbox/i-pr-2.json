@@ -1,0 +1,11 @@
+{
+  "id": "i-pr-2",
+  "project": "tool",
+  "task_id": null,
+  "kind": "pr-ready",
+  "blocking": false,
+  "title": "PR ready: bake/ship-docs",
+  "body": "",
+  "created_at": "2026-11-19T10:00:00.000Z",
+  "created_by": "tick"
+}
