@@ -4,6 +4,9 @@
 import { emptyState } from './types.ts'
 import type { Graph, GraphNode, StageState } from './types.ts'
 import type { TaskView } from './taskrecord.ts'
+import { workflowDocs } from './docs.ts'
+import type { DocGroup, DocRoots } from './docs.ts'
+import type { ResolvedLayout } from './speclayout.ts'
 
 export type NodeStatus = 'done' | 'current' | 'waiting' | 'skipped' | 'pending' | 'off-route'
 
@@ -297,28 +300,26 @@ export interface PaneResource {
   // path: a local file or folder; copy: text to copy (a branch); url: a web page.
   kind: 'path' | 'copy' | 'url'
   target: string
+  // spec 2026-11-24-pane-workflow-docs D4: the group and role of the workflowDocs entry.
+  group: DocGroup
+  role: string
+  // A path only: a file opens and reveals, a folder shows in Finder (D6).
+  pathKind?: 'file' | 'dir'
+  // A task file the record finished (D5).
+  done?: boolean
 }
 
-export interface ResourceRoots {
-  // tasks/<task-id>/ in $BAKE_HOME.
-  taskDir: string
-  // Where one spec's files are, from the adapter layout (lib/speclayout.ts specLocation); null when unknown.
-  locate: (specId: string) => { spec: string; tasks: string | null } | null
-  // $BAKE_HOME/<project>/specs, where the brief always is (D46).
-  specStatus: string
-}
-
-export function paneResources(task: TaskView, roots: ResourceRoots): PaneResource[] {
-  const out: PaneResource[] = [{ label: 'Task record', kind: 'path', target: roots.taskDir }]
-  if (task.specId) {
-    const at = roots.locate(task.specId)
-    if (at) out.push({ label: 'Spec', kind: 'path', target: at.spec })
-    out.push({ label: 'Brief', kind: 'path', target: `${roots.specStatus}/${task.specId}/brief.md` })
-    if (at?.tasks) out.push({ label: 'Tasks', kind: 'path', target: at.tasks })
-  }
-  if (task.branch) out.push({ label: `Branch ${task.branch}`, kind: 'copy', target: task.branch })
-  if (task.pr) out.push({ label: 'Pull request', kind: 'url', target: task.pr })
-  return out
+// spec 2026-11-24-pane-workflow-docs D1: the pane draws workflowDocs and nothing else; this only renames fields.
+export function paneResources(view: TaskView, layout: ResolvedLayout, roots: DocRoots): PaneResource[] {
+  return workflowDocs(view, layout, roots).map((e) => ({
+    label: e.label,
+    kind: e.kind === 'file' || e.kind === 'dir' ? 'path' : e.kind,
+    target: e.path,
+    group: e.group,
+    role: e.role,
+    ...(e.kind === 'file' || e.kind === 'dir' ? { pathKind: e.kind } : {}),
+    ...(e.done === undefined ? {} : { done: e.done }),
+  }))
 }
 
 // D54: HOME at the start of a path becomes `~`, so a notice does not show the person's home path.
@@ -329,7 +330,7 @@ export function shortPath(path: string, home: string): string {
 }
 
 // D54: the one-line notice after a resource button copies (or fails to copy) its text.
-export function copyNotice(r: PaneResource, result: { isCopied: boolean; reason?: string }, home: string): string {
+export function copyNotice(r: Pick<PaneResource, 'label' | 'kind' | 'target'>, result: { isCopied: boolean; reason?: string }, home: string): string {
   if (!result.isCopied) return `Could not copy (${result.reason || 'error'}). ${r.label}: ${shortPath(r.target, home)}`
   if (r.kind === 'copy') return `Copied ${r.label}`
   if (r.kind === 'url') return `Copied ${r.label} link: ${r.target}`
@@ -344,16 +345,135 @@ export interface ResourceChip {
   meta: string
 }
 
-// D54: what a remote pane chip shows for a resource. Nothing is read; the meta comes from the target.
-export function resourceChip(r: PaneResource): ResourceChip {
+function pathParts(p: string): string[] {
+  return p.split('/').filter(Boolean)
+}
+
+// D54, spec 2026-11-24-pane-workflow-docs D14 (2): what a chip or a terminal row shows for a resource. The kind picks
+// the badge; the meta is a file or folder name, never a path. Nothing is read.
+export function resourceChip(r: Pick<PaneResource, 'label' | 'kind' | 'target' | 'pathKind' | 'role'>): ResourceChip {
   if (r.kind === 'copy') return { badge: 'GIT', tone: 'green', title: 'Branch', meta: r.target }
   if (r.kind === 'url') {
     const num = /\/(\d+)\/?$/.exec(r.target)?.[1]
     return { badge: 'PR', tone: 'blue', title: r.label, meta: num ? `#${num}` : 'link' }
   }
-  if (r.label === 'Spec' || r.label === 'Brief') return { badge: 'MD', tone: 'magenta', title: r.label, meta: r.label === 'Spec' ? 'spec.md' : 'brief.md' }
-  if (r.label === 'Tasks' || r.label === 'Task record') return { badge: 'DIR', tone: 'yellow', title: r.label, meta: 'folder' }
-  return { badge: 'FILE', tone: 'cyan', title: r.label, meta: r.target.replace(/\/+$/, '').split('/').pop() || r.target }
+  const parts = pathParts(r.target)
+  const name = parts[parts.length - 1] ?? r.target
+  // D14: the meta tells what the title does not; a task file's name is its title, and a meta that only repeats the
+  // title (`Tasks` · tasks) is left out.
+  const meta = r.role === 'task-file' || name.toLowerCase() === r.label.toLowerCase() ? '' : name
+  if (r.pathKind === 'dir') return { badge: 'DIR', tone: 'yellow', title: r.label, meta }
+  if (/\.md$/i.test(name)) return { badge: 'MD', tone: 'magenta', title: r.label, meta }
+  return { badge: 'FILE', tone: 'cyan', title: r.label, meta }
+}
+
+// spec 2026-11-24-pane-workflow-docs D6, D14: what a press does. open: the default application; reveal: the file in
+// Finder; finder: a folder in Finder; copy: the path or branch to the clipboard; link: a web page.
+export type FileAction = 'open' | 'reveal' | 'finder' | 'copy' | 'link'
+
+const ACTION_LABEL: Record<FileAction, string> = { open: 'Open', reveal: 'Reveal', finder: 'Show in Finder', copy: 'Copy', link: 'Link' }
+
+// D14 (3): every action has a word; the terminal draws it as a text button (`[Open]`).
+export function actionLabel(a: FileAction, terminal = false): string {
+  return terminal ? `[${ACTION_LABEL[a]}]` : ACTION_LABEL[a]
+}
+
+// D14 (4): the documents a stage works on, by workflowDocs role. One table for the pane and the terminal.
+export function stageDocRoles(stage: string | null | undefined): string[] {
+  if (stage === 'spec' || stage === 'spec-review') return ['spec']
+  if (stage === 'slice' || stage === 'implement') return ['tasks', 'task-file']
+  return []
+}
+
+export interface FileItem {
+  resource: PaneResource
+  chip: ResourceChip
+  // ✓: a task file the record finished.
+  done: boolean
+  // `not yet`: the last stat found nothing there (D7).
+  missing: boolean
+  // ● and a bold name: the current stage works on it.
+  current: boolean
+  // What a press on the name does; `actions` starts with it.
+  primary: FileAction
+  actions: FileAction[]
+}
+
+export interface FileGroup {
+  id: DocGroup
+  title: string
+  count: number
+  items: FileItem[]
+}
+
+export interface FilesOptions {
+  // `terminal`, `desktop`, `vscode` or `mobile` (the press surface); every other than terminal is remote.
+  surface: string
+  stage?: string | null
+  // Path → whether the last stat found it (D7). A path not in the map counts as there.
+  exists?: Record<string, boolean>
+  // The record's task-files count, for the remote `Task files · n of total` chip (D11).
+  taskFiles?: { total: number; done: string[] } | null
+}
+
+const GROUP_TITLE: Record<DocGroup, string> = { task: 'Task', spec: 'Spec', project: 'Project', delivery: 'Delivery' }
+const GROUP_ORDER: DocGroup[] = ['task', 'spec', 'project', 'delivery']
+
+function actionsOf(r: PaneResource, mobile: boolean, missing: boolean): FileAction[] {
+  if (r.kind === 'copy') return ['copy']
+  if (r.kind === 'url') return ['link', 'copy']
+  // I6: nothing opens from a phone. D7: nothing opens where nothing is; copying still works.
+  if (mobile || missing) return ['copy']
+  return r.pathKind === 'dir' ? ['finder', 'copy'] : ['open', 'reveal', 'copy']
+}
+
+// D11: on a remote surface the task files fold into one chip that behaves as the tasks folder.
+function foldTaskFiles(list: PaneResource[], taskFiles: FilesOptions['taskFiles']): PaneResource[] {
+  const files = list.filter((r) => r.role === 'task-file')
+  const total = Math.max(taskFiles?.total ?? 0, files.length)
+  const first = files[0]
+  const folder = first ? first.target.split('/').slice(0, -1).join('/') : list.find((r) => r.role === 'tasks')?.target
+  const rest = list.filter((r) => r.role !== 'task-file')
+  if (!total || !folder) return rest
+  const done = Math.min(files.filter((r) => r.done).length, total)
+  const chip: PaneResource = { label: `Task files · ${done} of ${total}`, kind: 'path', target: folder, group: 'task', role: 'task-files', pathKind: 'dir' }
+  const at = rest.findIndex((r) => r.group !== 'task')
+  return at < 0 ? [...rest, chip] : [...rest.slice(0, at), chip, ...rest.slice(at)]
+}
+
+// spec 2026-11-24-pane-workflow-docs D4, D11, D14: the Files list in groups, with what each item is and what a press
+// does. Pure: the mod passes the stat results in `exists`. An empty group is left out, so it has no header.
+export function filesModel(list: PaneResource[], opts: FilesOptions): FileGroup[] {
+  const terminal = opts.surface === 'terminal'
+  const mobile = opts.surface === 'mobile'
+  const roles = stageDocRoles(opts.stage)
+  const shown = terminal ? list : foldTaskFiles(list, opts.taskFiles)
+  const items = shown.map((r): FileItem => {
+    const missing = r.kind === 'path' && opts.exists?.[r.target] === false
+    const actions = actionsOf(r, mobile, missing)
+    const current = roles.includes(r.role) || (r.role === 'task-files' && roles.includes('task-file'))
+    return { resource: r, chip: resourceChip(r), done: r.done === true, missing, current, primary: actions[0], actions }
+  })
+  return GROUP_ORDER.map((id) => {
+    const own = items.filter((i) => i.resource.group === id)
+    return { id, title: GROUP_TITLE[id], count: own.length, items: own }
+  }).filter((g) => g.items.length)
+}
+
+// D14: the terminal Files rows. A header with its count, then `● ✓ BADGE name · meta · not yet  [Open] [Reveal]`.
+// Copy is the name press there, so only the open actions become text buttons.
+export function renderFilesLines(groups: FileGroup[]): TermLine[] {
+  const lines: TermLine[] = []
+  for (const g of groups) {
+    lines.push({ text: `${g.title} · ${g.count}`, bold: true })
+    for (const i of g.items) {
+      const mark = (i.current ? '● ' : '') + (i.done ? '✓ ' : '')
+      const buttons = i.actions.filter((a) => a === 'open' || a === 'reveal' || a === 'finder').map((a) => actionLabel(a, true))
+      const text = `  ${mark}${i.chip.badge} ${i.chip.title}${i.chip.meta ? ' · ' + i.chip.meta : ''}${i.missing ? ' · not yet' : ''}${buttons.length ? '  ' + buttons.join(' ') : ''}`
+      lines.push({ text, ...(i.current ? { bold: true } : {}), ...(i.missing ? { dim: true } : {}), ...(i.done ? { color: 'green' } : {}) })
+    }
+  }
+  return lines
 }
 
 function esc(s: string): string {
@@ -442,6 +562,9 @@ export function renderLines(m: PaneModel, cols = 48): TermLine[] {
 // dark; secondary text is the same colour at lower opacity. Colour marks only the shapes, and each state
 // also has its own shape (check, ring, pause sign, dashed circle) and word.
 const C = { done: '#2f9e6b', current: '#3b82f6', waiting: '#c27803', muted: '#8a919c', line: 'rgba(138,145,156,0.45)' }
+// The remote surfaces draw an Svg as an image, where currentColor is black whatever the theme, so the text vanished
+// on a dark pane. The SVG sets its own color for each color scheme; every currentColor below follows it.
+const THEME = '<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>'
 const SOFT = 'fill="currentColor" fill-opacity="0.66"'
 const CHAR = 0.56 // average glyph width as a share of the font size, for wrapping and shortening
 
@@ -573,7 +696,7 @@ export function renderSvg(m: PaneModel, width = 360): string {
     }
   }
   const h = y + 10
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" font-family="-apple-system, system-ui, sans-serif">${parts.join('')}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" font-family="-apple-system, system-ui, sans-serif">${THEME}${parts.join('')}</svg>`
 }
 
 // Factory floor (D27): every task's place and the inbox.
@@ -636,5 +759,5 @@ export function renderFloorSvg(f: FloorModel, width = 420): string {
       `<text x="12" y="${22 + i * 18}" font-size="12" fill="${l.dim ? '#8a919c' : colorOf(l.color)}"${l.bold ? ' font-weight="600"' : ''}>${esc(l.text)}</text>`,
   )
   const h = 30 + lines.length * 18
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" font-family="-apple-system, system-ui, sans-serif">${rows.join('')}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" font-family="-apple-system, system-ui, sans-serif">${THEME}${rows.join('')}</svg>`
 }

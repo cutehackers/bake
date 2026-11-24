@@ -5,6 +5,7 @@ import { detect, postInput } from '../lib/stage.ts'
 import { builtinAdapter, BAKE_GRAPH } from '../lib/adapter.ts'
 import { paneModel, paneResources, renderLines } from '../lib/render.ts'
 import { foldRecord, seedState } from '../lib/taskrecord.ts'
+import { effectiveLayout } from '../lib/speclayout.ts'
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
@@ -177,36 +178,42 @@ test('A46: stage lines carry rework, rounds and blocked; a receiving session sta
 })
 
 test('A48: paneResources lists the task folder, spec files, branch and PR from the record only', () => {
-  const folder = (root: string) => (id: string) => ({ spec: `${root}/${id}/spec.md`, tasks: `${root}/${id}/tasks`, research: `${root}/${id}/research` })
-  const roots = { taskDir: '/h/p/tasks/T', locate: folder('/h/p/specs'), specStatus: '/h/p/specs' }
+  // spec 2026-11-24-pane-workflow-docs D1: the same list workflowDocs gives, with the breakdown beside the brief.
+  const pick = (list: { label: string; kind: string; target: string }[]) => list.map(({ label, kind, target }) => ({ label, kind, target }))
+  const home = effectiveLayout({}, '/h/p/specs')
+  const roots = { taskDir: '/h/p/tasks/T', specStatus: '/h/p/specs', repo: null }
   const bare = foldRecord('T', [{ type: 'created', at: 1, mode: 'interactive', title: 't', project: 'p' }])
-  assert.deepEqual(paneResources(bare, roots), [{ label: 'Task record', kind: 'path', target: '/h/p/tasks/T' }])
+  assert.deepEqual(pick(paneResources(bare, home, roots)), [{ label: 'Task record', kind: 'path', target: '/h/p/tasks/T' }])
   const full = foldRecord('T', [
     { type: 'created', at: 1, mode: 'interactive', title: 't', project: 'p' },
     { type: 'spec', at: 2, spec_id: '2026-10-27-x' },
     { type: 'ended', at: 3, reason: 'pr', branch: 'bake/x', pr: 'https://github.com/a/b/pull/3' },
   ])
-  assert.deepEqual(paneResources(full, roots), [
+  assert.deepEqual(pick(paneResources(full, home, roots)), [
     { label: 'Task record', kind: 'path', target: '/h/p/tasks/T' },
     { label: 'Spec', kind: 'path', target: '/h/p/specs/2026-10-27-x/spec.md' },
     { label: 'Brief', kind: 'path', target: '/h/p/specs/2026-10-27-x/brief.md' },
+    { label: 'Breakdown', kind: 'path', target: '/h/p/specs/2026-10-27-x/breakdown.md' },
     { label: 'Tasks', kind: 'path', target: '/h/p/specs/2026-10-27-x/tasks' },
+    { label: 'Research', kind: 'path', target: '/h/p/specs/2026-10-27-x/research' },
     { label: 'Branch bake/x', kind: 'copy', target: 'bake/x' },
     { label: 'Pull request', kind: 'url', target: 'https://github.com/a/b/pull/3' },
   ])
   // Project mode: spec and tasks in the repository, the brief always in $BAKE_HOME.
-  const project = paneResources(full, { ...roots, locate: folder('/repo/docs/specs') })
-  assert.equal(project[1].target, '/repo/docs/specs/2026-10-27-x/spec.md')
-  assert.equal(project[2].target, '/h/p/specs/2026-10-27-x/brief.md')
-  assert.equal(project[3].target, '/repo/docs/specs/2026-10-27-x/tasks')
+  const project = pick(paneResources(full, effectiveLayout({ layout: { spec: 'docs/specs/{id}/spec.md' } }, '/h/p/specs'), { ...roots, repo: '/repo' }))
+  const at = (label: string, list = project) => list.find((r) => r.label === label)?.target
+  assert.equal(at('Spec'), '/repo/docs/specs/2026-10-27-x/spec.md')
+  assert.equal(at('Brief'), '/h/p/specs/2026-10-27-x/brief.md')
+  assert.equal(at('Tasks'), '/repo/docs/specs/2026-10-27-x/tasks')
   // A flat layout (spec 2026-11-12 D9): the spec file and the task folder are where the layout puts them; an unknown
   // place is left out instead of guessed.
-  const flat = paneResources(full, { ...roots, locate: (id: string) => ({ spec: `/repo/docs/design/specs/${id}.md`, tasks: `/repo/.tasks/${id}`, research: null }) })
-  assert.deepEqual(flat.slice(1, 4).map((r) => r.target), ['/repo/docs/design/specs/2026-10-27-x.md', '/h/p/specs/2026-10-27-x/brief.md', '/repo/.tasks/2026-10-27-x'])
-  assert.deepEqual(paneResources(full, { ...roots, locate: () => null }).map((r) => r.label), ['Task record', 'Brief', 'Branch bake/x', 'Pull request'])
+  const flatLayout = effectiveLayout({ layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/{n}-{slug}.md' } }, '/h/p/specs')
+  const flat = pick(paneResources(full, flatLayout, { ...roots, repo: '/repo' }))
+  assert.deepEqual([at('Spec', flat), at('Brief', flat), at('Tasks', flat)], ['/repo/docs/design/specs/2026-10-27-x.md', '/h/p/specs/2026-10-27-x/brief.md', '/repo/.tasks/2026-10-27-x'])
+  assert.deepEqual(pick(paneResources(full, flatLayout, roots)).map((r) => r.label), ['Task record', 'Brief', 'Breakdown', 'Branch bake/x', 'Pull request'])
   // A pushed branch and a PR line before the end count too.
   const pushed = foldRecord('T', [{ type: 'pushed', at: 1, branch: 'bake/y' }, { type: 'pr', at: 2, url: 'https://github.com/a/b/pull/4' }])
-  assert.deepEqual(paneResources(pushed, roots).slice(1), [
+  assert.deepEqual(pick(paneResources(pushed, home, roots)).slice(1), [
     { label: 'Branch bake/y', kind: 'copy', target: 'bake/y' },
     { label: 'Pull request', kind: 'url', target: 'https://github.com/a/b/pull/4' },
   ])

@@ -235,3 +235,19 @@ test('task-files lines without a numeric total are ignored, an empty done is not
   assert.deepEqual(v.taskFiles, { total: 2, done: [] })
   assert.equal(foldRecord(ID, [created, { type: 'task-files', at: 1, done: '1-a.md' } as unknown as TaskEvent]).taskFiles, null)
 })
+
+// A3 (spec 2026-11-24-pane-workflow-docs D3, F1): the `spec` line's `repo` is the worktree root it was made in.
+test('A3: foldRecord reads repo from the spec line into view.repo; an old spec line leaves it null', () => {
+  const withRepo = { type: 'spec', at: 1003, spec_id: '2026-10-23-add-subtract', repo: '/work/tool-wt' } as TaskEvent
+  const v = foldRecord(ID, [created, withRepo])
+  assert.equal(v.specId, '2026-10-23-add-subtract')
+  assert.equal(v.repo, '/work/tool-wt')
+  const old = foldRecord(ID, [created, { type: 'spec', at: 1003, spec_id: '2026-10-23-add-subtract' }])
+  assert.equal(old.specId, '2026-10-23-add-subtract')
+  assert.equal(old.repo, null)
+  assert.equal(foldRecord(ID, [created]).repo, null)
+  // The repo belongs to its spec line: a later spec line without one leaves no repo.
+  assert.equal(foldRecord(ID, [created, withRepo, { type: 'spec', at: 1004, spec_id: '2026-10-24-other' }]).repo, null)
+  // A non-text repo is ignored.
+  assert.equal(foldRecord(ID, [created, { type: 'spec', at: 1, spec_id: 's', repo: 3 } as unknown as TaskEvent]).repo, null)
+})

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { artifactPatterns, effectiveLayout, expandLayout, ignoredLocationFields, layoutRoots, matchLayout, templateRegex, validateLayout } from '../lib/speclayout.ts'
+import { artifactPatterns, effectiveLayout, expandLayout, ignoredLocationFields, layoutRoots, matchLayout, pickRepo, templateRegex, validateLayout } from '../lib/speclayout.ts'
 import { spawnSync } from 'node:child_process'
 import { builtinAdapter, effectiveAdapter, validateAdapter } from '../lib/adapter.ts'
 import { specFiles, specPaths } from '../lib/node/specs.ts'
@@ -394,4 +394,17 @@ test('layoutRoots lists a folder once whatever the template order', () => {
   const b = layoutRoots({ layout: { spec: 'docs/{id}.md', tasks: 'docs/specs/x/{id}/{n}-{slug}.md' } } as never, where)
   assert.deepEqual(a, ['/repo/docs'])
   assert.deepEqual(b, ['/repo/docs'])
+})
+
+// A3 (spec 2026-11-24-pane-workflow-docs D3, I3, F1): the first candidate that is a value, in the order the caller
+// passes them: the record's repo, the session's toplevel, the main checkout.
+test('A3: pickRepo picks the first candidate: view.repo, then the session toplevel, then the main checkout', () => {
+  assert.equal(pickRepo(['/wt', '/top', '/main']), '/wt')
+  // F1: an old record has no repo, so the session toplevel comes next, then the main checkout.
+  assert.equal(pickRepo([null, '/top', '/main']), '/top')
+  assert.equal(pickRepo([null, null, '/main']), '/main')
+  assert.equal(pickRepo([null, null, null]), null)
+  assert.equal(pickRepo([]), null)
+  // An empty string names no folder.
+  assert.equal(pickRepo(['', '/top']), '/top')
 })

@@ -1,11 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nodeStatus, paneModel, renderLines, renderSvg, renderFloorLines, renderFloorSvg, shortPath, copyNotice, resourceChip, specTitle, progressSummary, sortSummaries, summaryLines } from '../lib/render.ts'
+import { actionLabel, filesModel, paneResources, renderFilesLines, stageDocRoles } from '../lib/render.ts'
 import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
-import type { PaneTaskContext, ProgressSummary } from '../lib/render.ts'
+import type { FileAction, PaneResource, PaneTaskContext, ProgressSummary } from '../lib/render.ts'
+import { foldRecord } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
+import { workflowDocs } from '../lib/docs.ts'
+import type { DocRoots } from '../lib/docs.ts'
+import { effectiveLayout } from '../lib/speclayout.ts'
+import type { TaskEvent } from '../lib/status.ts'
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
@@ -316,16 +322,23 @@ test('A-1 copyNotice: copied path, copied branch, failure with and without a rea
   assert.equal(copyNotice(specRes, { isCopied: true }, ''), 'Copied Spec path: /u/.bake/p/specs/s1/spec.md')
 })
 
-test('A-4 resourceChip: badge, tone, title and meta for each kind of resource', () => {
-  const chip = (label: string, kind: 'path' | 'copy' | 'url', target: string) => resourceChip({ label, kind, target })
-  assert.deepEqual(chip('Spec', 'path', '/h/p/specs/s1/spec.md'), { badge: 'MD', tone: 'magenta', title: 'Spec', meta: 'spec.md' })
-  assert.deepEqual(chip('Brief', 'path', '/h/p/specs/s1/brief.md'), { badge: 'MD', tone: 'magenta', title: 'Brief', meta: 'brief.md' })
-  assert.deepEqual(chip('Tasks', 'path', '/h/p/specs/s1/tasks'), { badge: 'DIR', tone: 'yellow', title: 'Tasks', meta: 'folder' })
-  assert.deepEqual(chip('Task record', 'path', '/h/tasks/t-1'), { badge: 'DIR', tone: 'yellow', title: 'Task record', meta: 'folder' })
+test('A-4 resourceChip: the kind picks the badge; the meta is a file or folder name, never a path', () => {
+  const chip = (label: string, kind: 'path' | 'copy' | 'url', target: string, pathKind?: 'file' | 'dir', role = 'x') =>
+    resourceChip({ label, kind, target, role, ...(pathKind ? { pathKind } : {}) })
+  assert.deepEqual(chip('Spec', 'path', '/h/p/specs/s1/spec.md', 'file'), { badge: 'MD', tone: 'magenta', title: 'Spec', meta: 'spec.md' })
+  assert.deepEqual(chip('Brief', 'path', '/h/p/specs/s1/brief.md', 'file'), { badge: 'MD', tone: 'magenta', title: 'Brief', meta: 'brief.md' })
+  assert.deepEqual(chip('Tasks', 'path', '/h/p/specs/s1/tasks', 'dir'), { badge: 'DIR', tone: 'yellow', title: 'Tasks', meta: '' })
+  assert.deepEqual(chip('Task record', 'path', '/h/tasks/t-1', 'dir'), { badge: 'DIR', tone: 'yellow', title: 'Task record', meta: 't-1' })
+  // The kind decides, not the label: a folder called "Spec" is a DIR.
+  assert.equal(chip('Spec', 'path', '/r/plans/p1', 'dir').badge, 'DIR')
+  // A task file's own name is its title, so the meta says which folder it is in.
+  // D14: a task file's name is its title; a meta that only repeats the title is left out.
+  assert.deepEqual(chip('1-a.md', 'path', '/r/specs/s1/tasks/1-a.md', 'file', 'task-file'), { badge: 'MD', tone: 'magenta', title: '1-a.md', meta: '' })
+  assert.deepEqual(chip('Tasks', 'path', '/r/specs/s1/tasks', 'dir', 'tasks'), { badge: 'DIR', tone: 'yellow', title: 'Tasks', meta: '' })
   assert.deepEqual(chip('Branch feat/x', 'copy', 'feat/x'), { badge: 'GIT', tone: 'green', title: 'Branch', meta: 'feat/x' })
   assert.deepEqual(chip('Pull request', 'url', 'https://github.com/o/r/pull/42'), { badge: 'PR', tone: 'blue', title: 'Pull request', meta: '#42' })
   assert.deepEqual(chip('Pull request', 'url', 'https://example.com/review'), { badge: 'PR', tone: 'blue', title: 'Pull request', meta: 'link' })
-  assert.deepEqual(chip('Notes', 'path', '/h/p/notes/today.txt'), { badge: 'FILE', tone: 'cyan', title: 'Notes', meta: 'today.txt' })
+  assert.deepEqual(chip('Notes', 'path', '/h/p/notes/today.txt', 'file'), { badge: 'FILE', tone: 'cyan', title: 'Notes', meta: 'today.txt' })
 })
 
 test('A-5 specTitle: the first "# " line before any "## ", outside code fences', () => {
@@ -368,7 +381,7 @@ test('A-6 spec line: right above the Task line, one line cut with …, above Tas
 })
 
 const view = (over: Partial<TaskView>): TaskView => ({
-  id: 'a1b2c3', title: null, mode: 'interactive', state: null, holder: null, specId: null, specPath: null, tasksDir: null,
+  id: 'a1b2c3', title: null, mode: 'interactive', state: null, holder: null, specId: null, repo: null, specPath: null, tasksDir: null,
   branch: null, pr: null, ended: null, taskFiles: null, updatedAt: 0, ...over,
 })
 const sumOpts = (over: Partial<{ project: string; skill: string; specTitle: string | null; fallbackTitle: string | null }> = {}) => ({
@@ -487,4 +500,189 @@ test('A119 a picked task says who holds it and that it is view only', () => {
   assert.equal(paneModel(graph, st, 'bake', { ...ctx, holder: null }).elsewhere, 'No session holds it · view only')
   // Without `picked`, another session's task keeps the D45 line.
   assert.match(String(paneModel(graph, st, 'bake', { ...ctx, picked: false }).elsewhere), /^Continued in session bbbb2222/)
+})
+
+// spec 2026-11-24-pane-workflow-docs A2, A12, A13, A17 (D1, D11, D12, D14): pane Files from workflowDocs.
+const STATUS = '/h/home/demo/specs'
+const TASK_DIR = '/h/home/demo/tasks/t1'
+const docRoots = (over: Partial<DocRoots> = {}): DocRoots => ({ taskDir: TASK_DIR, specStatus: STATUS, repo: '/w/repo', ...over })
+const record = (events: object[]) => foldRecord('t1', events.map((e, i) => ({ at: i + 1, ...e })) as TaskEvent[])
+const folderLayout = effectiveLayout({ layout: { spec: 'docs/specs/{id}/spec.md' } }, STATUS)
+const labels = (list: PaneResource[]) => list.map((r) => `${r.group} ${r.label}`)
+
+test('A2: artifact lines without a spec id give Spec and Tasks; neither gives Task record and Delivery only', () => {
+  const art = record([
+    { type: 'artifact', kind: 'spec', path: '/w/repo/plans/p1/design.md' },
+    { type: 'artifact', kind: 'tasks', path: '/w/repo/plans/p1/steps/' },
+  ])
+  assert.deepEqual(paneResources(art, folderLayout, docRoots()), [
+    { label: 'Task record', kind: 'path', target: TASK_DIR, group: 'task', role: 'record', pathKind: 'dir' },
+    { label: 'Spec', kind: 'path', target: '/w/repo/plans/p1/design.md', group: 'spec', role: 'spec', pathKind: 'file' },
+    { label: 'Tasks', kind: 'path', target: '/w/repo/plans/p1/steps', group: 'spec', role: 'tasks', pathKind: 'dir' },
+  ])
+  const bare = record([{ type: 'created', mode: 'interactive' }, { type: 'pushed', branch: 'feat/x' }, { type: 'pr', url: 'https://github.com/o/r/pull/7' }])
+  assert.deepEqual(paneResources(bare, folderLayout, docRoots()), [
+    { label: 'Task record', kind: 'path', target: TASK_DIR, group: 'task', role: 'record', pathKind: 'dir' },
+    { label: 'Branch feat/x', kind: 'copy', target: 'feat/x', group: 'delivery', role: 'branch' },
+    { label: 'Pull request', kind: 'url', target: 'https://github.com/o/r/pull/7', group: 'delivery', role: 'pr' },
+  ])
+})
+
+test('A2: with no repository the layout gives no place, so the Spec group has only the brief and breakdown', () => {
+  const v = record([{ type: 'spec', spec_id: 's1' }])
+  assert.deepEqual(labels(paneResources(v, folderLayout, docRoots({ repo: null }))), ['task Task record', 'spec Brief', 'spec Breakdown'])
+})
+
+test('D1: paneResources is workflowDocs, one resource per entry, in the same order', () => {
+  const v = record([
+    { type: 'spec', spec_id: 's1' },
+    { type: 'task-files', total: 3, done: '1-a.md' },
+    { type: 'pushed', branch: 'feat/x' },
+  ])
+  const layout = effectiveLayout({ layout: { spec: 'docs/specs/{id}/spec.md', named: { Roadmap: 'docs/ROADMAP.md' } } }, STATUS)
+  const docs = workflowDocs(v, layout, docRoots())
+  const res = paneResources(v, layout, docRoots())
+  assert.deepEqual(res.map((r) => [r.group, r.role, r.label, r.target]), docs.map((d) => [d.group, d.role, d.label, d.path]))
+  assert.equal(res.find((r) => r.role === 'task-file')?.done, true)
+  assert.equal(res.find((r) => r.role === 'named')?.pathKind, 'file')
+})
+
+const fullRecord = () =>
+  record([
+    { type: 'spec', spec_id: 's1' },
+    { type: 'task-files', total: 3, done: '1-a.md' },
+    { type: 'task-files', total: 3, done: '2-b.md' },
+    { type: 'pushed', branch: 'feat/x' },
+    { type: 'pr', url: 'https://github.com/o/r/pull/42' },
+  ])
+const fullLayout = effectiveLayout({ layout: { spec: 'docs/specs/{id}/spec.md', named: { Roadmap: 'docs/ROADMAP.md' } } }, STATUS)
+
+test('A17: groups in Task, Spec, Project, Delivery order with counts; each item has badge, name and a meta without a path', () => {
+  const v = fullRecord()
+  const groups = filesModel(paneResources(v, fullLayout, docRoots()), { surface: 'terminal', taskFiles: v.taskFiles })
+  assert.deepEqual(groups.map((g) => [g.title, g.count]), [['Task', 3], ['Spec', 5], ['Project', 1], ['Delivery', 2]])
+  assert.deepEqual(groups.map((g) => g.items.length), [3, 5, 1, 2])
+  assert.deepEqual(groups[1].items.map((i) => [i.chip.badge, i.chip.title, i.chip.meta]), [
+    ['MD', 'Spec', 'spec.md'],
+    ['MD', 'Brief', 'brief.md'],
+    ['MD', 'Breakdown', 'breakdown.md'],
+    ['DIR', 'Tasks', ''],
+    ['DIR', 'Research', ''],
+  ])
+  assert.deepEqual(groups[2].items.map((i) => [i.chip.badge, i.chip.title, i.chip.meta]), [['MD', 'Roadmap', 'ROADMAP.md']])
+  assert.deepEqual(groups[3].items.map((i) => i.chip.badge), ['GIT', 'PR'])
+  // A local item's meta is a name, never a path (a branch name may hold a slash).
+  for (const i of groups.flatMap((g) => g.items)) if (i.resource.kind === 'path') assert.doesNotMatch(i.chip.meta, /\//, i.chip.meta)
+})
+
+test('A12/D4: an empty group has no header', () => {
+  const v = record([{ type: 'created', mode: 'interactive' }])
+  const groups = filesModel(paneResources(v, folderLayout, docRoots()), { surface: 'desktop' })
+  assert.deepEqual(groups.map((g) => g.title), ['Task'])
+  const lines = renderFilesLines(filesModel(paneResources(v, folderLayout, docRoots()), { surface: 'terminal' })).map((l) => l.text)
+  assert.ok(!lines.some((t) => /^(Spec|Project|Delivery)\b/.test(t)), lines.join('\n'))
+})
+
+test('D6/D14: a file opens and reveals, a folder shows in Finder; the name press is the first action', () => {
+  const v = fullRecord()
+  const groups = filesModel(paneResources(v, fullLayout, docRoots()), { surface: 'desktop', taskFiles: v.taskFiles })
+  const item = (title: string) => groups.flatMap((g) => g.items).find((i) => i.chip.title === title)!
+  assert.deepEqual(item('Spec').actions, ['open', 'reveal', 'copy'])
+  assert.equal(item('Spec').primary, 'open')
+  assert.deepEqual(item('Tasks').actions, ['finder', 'copy'])
+  assert.equal(item('Task record').primary, 'finder')
+  assert.deepEqual(item('Branch').actions, ['copy'])
+  assert.deepEqual(item('Pull request').actions, ['link', 'copy'])
+  assert.equal(item('Pull request').primary, 'link')
+  const all: FileAction[] = ['open', 'reveal', 'finder', 'copy', 'link']
+  assert.deepEqual(all.map((a) => actionLabel(a)), ['Open', 'Reveal', 'Show in Finder', 'Copy', 'Link'])
+  assert.deepEqual(all.map((a) => actionLabel(a, true)), ['[Open]', '[Reveal]', '[Show in Finder]', '[Copy]', '[Link]'])
+})
+
+test('I6: a phone has no open, reveal or Finder action; the name press copies', () => {
+  const v = fullRecord()
+  const groups = filesModel(paneResources(v, fullLayout, docRoots()), { surface: 'mobile', taskFiles: v.taskFiles })
+  for (const i of groups.flatMap((g) => g.items)) {
+    assert.ok(!i.actions.some((a) => a === 'open' || a === 'reveal' || a === 'finder'), i.chip.title)
+    if (i.resource.kind !== 'url') assert.equal(i.primary, 'copy', i.chip.title)
+  }
+})
+
+test('A17: ✓ on finished task files, not yet on a missing item without open actions, ● and bold on the stage documents', () => {
+  const v = fullRecord()
+  const res = paneResources(v, fullLayout, docRoots())
+  const brief = res.find((r) => r.role === 'brief')!.target
+  const groups = filesModel(res, { surface: 'terminal', stage: 'spec-review', exists: { [brief]: false }, taskFiles: v.taskFiles })
+  const items = groups.flatMap((g) => g.items)
+  const item = (title: string) => items.find((i) => i.chip.title === title)!
+  assert.equal(item('1-a.md').done, true)
+  assert.equal(item('Brief').missing, true)
+  assert.deepEqual(item('Brief').actions, ['copy'])
+  assert.equal(item('Brief').primary, 'copy')
+  // Unknown existence is not missing.
+  assert.equal(item('Spec').missing, false)
+  assert.deepEqual(items.filter((i) => i.current).map((i) => i.chip.title), ['Spec'])
+  const lines = renderFilesLines(groups)
+  const line = (re: RegExp) => lines.find((l) => re.test(l.text))!
+  assert.equal(line(/^Task · 3$/).bold, true)
+  assert.match(line(/1-a\.md/).text, /✓ MD 1-a\.md(  |$)/)
+  assert.equal(line(/1-a\.md/).color, 'green')
+  assert.match(line(/Brief/).text, /MD Brief · brief\.md · not yet/)
+  assert.equal(line(/Brief/).dim, true)
+  assert.doesNotMatch(line(/Brief/).text, /\[Open\]/)
+  assert.match(line(/ Spec · spec\.md/).text, /^ {2}● MD Spec · spec\.md {2}\[Open\] \[Reveal\]$/)
+  assert.equal(line(/ Spec · spec\.md/).bold, true)
+  assert.match(line(/DIR Tasks  /).text, /\[Show in Finder\]$/)
+  assert.doesNotMatch(line(/DIR Tasks  /).text, /\[Open\]|\[Reveal\]/)
+  // No absolute path anywhere in the lines.
+  for (const l of lines) assert.doesNotMatch(l.text, /\/w\/repo|\/h\/home/, l.text)
+})
+
+test('D14: stageDocRoles maps the stage to the documents it uses', () => {
+  assert.deepEqual(stageDocRoles('spec'), ['spec'])
+  assert.deepEqual(stageDocRoles('spec-review'), ['spec'])
+  assert.deepEqual(stageDocRoles('slice'), ['tasks', 'task-file'])
+  assert.deepEqual(stageDocRoles('implement'), ['tasks', 'task-file'])
+  assert.deepEqual(stageDocRoles('review'), [])
+  assert.deepEqual(stageDocRoles(null), [])
+  const v = fullRecord()
+  const items = filesModel(paneResources(v, fullLayout, docRoots()), { surface: 'desktop', stage: 'implement', taskFiles: v.taskFiles }).flatMap((g) => g.items)
+  assert.deepEqual(items.filter((i) => i.current).map((i) => i.chip.title), ['Task files · 2 of 3', 'Tasks'])
+})
+
+test('A12/D11: remote draws the task files as one count chip that acts as the tasks folder; the terminal lists each file', () => {
+  const v = fullRecord()
+  const res = paneResources(v, fullLayout, docRoots())
+  const remote = filesModel(res, { surface: 'desktop', taskFiles: v.taskFiles })
+  assert.deepEqual(remote[0].items.map((i) => i.chip.title), ['Task record', 'Task files · 2 of 3'])
+  assert.equal(remote[0].count, 2)
+  const chip = remote[0].items[1]
+  assert.deepEqual(chip.resource, { label: 'Task files · 2 of 3', kind: 'path', target: '/w/repo/docs/specs/s1/tasks', group: 'task', role: 'task-files', pathKind: 'dir' })
+  assert.deepEqual([chip.chip.badge, chip.chip.meta, chip.primary], ['DIR', 'tasks', 'finder'])
+  const terminal = filesModel(res, { surface: 'terminal', taskFiles: v.taskFiles })
+  assert.deepEqual(terminal[0].items.map((i) => i.chip.title), ['Task record', '1-a.md', '2-b.md'])
+  // No finished file yet: the remote still shows how many there are.
+  const none = record([{ type: 'spec', spec_id: 's1' }, { type: 'task-files', total: 4 }])
+  const zero = filesModel(paneResources(none, fullLayout, docRoots()), { surface: 'vscode', taskFiles: none.taskFiles })
+  assert.deepEqual(zero[0].items.map((i) => i.chip.title), ['Task record', 'Task files · 0 of 4'])
+  // No tasks folder known: no count chip.
+  const lost = filesModel(paneResources(record([{ type: 'task-files', total: 2 }]), folderLayout, docRoots()), { surface: 'desktop', taskFiles: { total: 2, done: [] } })
+  assert.deepEqual(lost[0].items.map((i) => i.chip.title), ['Task record'])
+})
+
+test('A13/D12: the floor output has no document list', () => {
+  const f = { tasks: [floorTask('t1', 'fix', 'manual', 'Implementation', 'abcdef01', 'interactive', null, 3)], items: [] }
+  const txt = renderFloorLines(f).map((l) => l.text).join('\n')
+  assert.doesNotMatch(txt, /Task record|Files|\[Open\]|Show in Finder|Brief|Spec ·/)
+  assert.doesNotMatch(renderFloorSvg(f), /Task record|Show in Finder/)
+})
+
+test('SVG drawn as an image keeps its text readable in light and dark: currentColor comes from a color-scheme style', () => {
+  const svg = renderSvg(paneModel(BAKE_GRAPH, emptyState('s', 'p', 0), 'bake'))
+  const floor = renderFloorSvg({ tasks: [], items: [] })
+  for (const s of [svg, floor]) {
+    assert.match(s, /<style>svg\{color:#[0-9a-f]{6}\}@media \(prefers-color-scheme: dark\)\{svg\{color:#[0-9a-f]{6}\}\}<\/style>/)
+    // The style comes first, before any drawn element.
+    assert.match(s, /^<svg [^>]*><style>/)
+  }
 })

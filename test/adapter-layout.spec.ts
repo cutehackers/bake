@@ -244,3 +244,64 @@ test('A19 (4): approve --named writes layout.named; a missing file or a path out
   assert.deepEqual(o.read().layout, { spec: 'old/specs/{id}/spec.md', named: { main: 'docs/SPEC.md' } })
   assert.equal(o.read().specs_dir, undefined)
 })
+
+// spec 2026-11-24 A10 (D9, F11): with an adapter already there, infer only shows a layout draft; approve --layout adds it.
+const FLAT_FILES = [
+  'plans/specs/2026-10-01-alpha.md',
+  'plans/specs/2026-10-05-beta.md',
+  '.work/2026-10-01-alpha/vs-1-one.md',
+  '.work/2026-10-05-beta/vs-1-x.md',
+]
+
+test('A10/D9: infer on an existing adapter without layout prints the draft, notes and approve hint; the file stays', () => {
+  const w = world(FLAT_FILES)
+  w.write({ ...teamAdapter({ specs_dir: 'old/specs' }), layout: undefined })
+  const before = fs.readFileSync(w.file, 'utf8')
+  const r = w.bake(['adapter', 'infer'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(fs.readFileSync(w.file, 'utf8'), before)
+  assert.ok(r.stdout.includes(JSON.stringify({ layout: FLAT }, null, 2)), r.stdout)
+  assert.match(r.stdout, /layout\.spec: plans\/specs\/\{id\}\.md \(2 files\)/)
+  assert.match(r.stdout, /layout\.tasks: \.work\/\{id\}\/vs-\{n\}-\{slug\}\.md \(2 files\)/)
+  assert.match(r.stdout, /bake adapter approve --layout/)
+})
+
+test('A10/D9: approve --layout adds only layout; skill, stage_map and every other field stay the same', () => {
+  const w = world(FLAT_FILES)
+  const cur = { ...teamAdapter({ specs_dir: 'old/specs', artifacts: { spec: '^old/a$' } }), layout: undefined }
+  w.write(cur)
+  const r = w.bake(['adapter', 'approve', '--layout'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const a = w.read()
+  assert.deepEqual(a.layout, FLAT)
+  const { layout: _l, ...rest } = a
+  assert.deepEqual(rest, JSON.parse(JSON.stringify(cur)))
+  assert.equal(a.skill, 'ship')
+  assert.match(r.stdout, /layout\.spec: plans\/specs\/\{id\}\.md/)
+})
+
+test('A10/F11: infer and approve --layout leave the file as it is when the layout cannot be inferred', () => {
+  for (const files of [['README.md', 'docs/guide.md'], ['a/2026-10-01-x.md', 'a/2026-10-02-y.md', 'b/2026-10-03-z/spec.md', 'b/2026-10-04-w/spec.md']]) {
+    const w = world(files)
+    w.write({ ...teamAdapter({}), layout: undefined })
+    const before = fs.readFileSync(w.file, 'utf8')
+    const i = w.bake(['adapter', 'infer'])
+    assert.equal(i.status, 0, i.stderr)
+    assert.match(i.stdout, /layout: not written/)
+    assert.doesNotMatch(i.stdout, /approve --layout/)
+    assert.equal(fs.readFileSync(w.file, 'utf8'), before)
+    const r = w.bake(['adapter', 'approve', '--layout'])
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stdout + r.stderr, /layout: not written/)
+    assert.equal(fs.readFileSync(w.file, 'utf8'), before)
+  }
+})
+
+test('D9: approve --layout does not replace a layout that is already there', () => {
+  const w = world(FLAT_FILES)
+  w.write(teamAdapter({ layout: { spec: 'design/{id}/spec.md' } }))
+  const before = fs.readFileSync(w.file, 'utf8')
+  const r = w.bake(['adapter', 'approve', '--layout'])
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(fs.readFileSync(w.file, 'utf8'), before)
+})

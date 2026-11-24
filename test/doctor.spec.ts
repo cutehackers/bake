@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { doctorText } from '../lib/node/commands/f0.ts'
+import { doctorText, layoutMissingNote } from '../lib/node/commands/f0.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -123,4 +123,55 @@ test('doctor text: worktrees line only when the local file is not copied, and th
   assert.match(t[t.length - 1], /^→ /)
   const none = doctorText({ ...baseInfo, enable: { enabled: true, layer: 'local' }, worktreeIncludeMissing: false }, '/Users/me')
   assert.doesNotMatch(none, /worktrees/)
+})
+
+// spec 2026-11-24 A9 (D8, F3): a skill adapter with neither `layout` nor `artifacts` gives the pane no spec documents.
+// doctor says so in one adapter line and points to `bake adapter infer`.
+const LAYOUT_NOTE = /^adapter: .*pane.*spec.*bake adapter infer/m
+
+test('A9: doctor warns once when a skill adapter has no layout and no artifacts', () => {
+  const notes = layoutMissingNote({ skill: 'x' })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], LAYOUT_NOTE)
+  // The line names no skill: core does not know project skills (D14).
+  assert.doesNotMatch(notes[0], /\/x\b|\bx\b/)
+  const text = doctorText({ ...base, skill: 'x', adapterNotes: notes }, '/Users/me')
+  assert.equal(text.split('\n').filter((l) => LAYOUT_NOTE.test(l)).length, 1)
+  // The delegation line stays last.
+  assert.match(text.split('\n').at(-1) ?? '', /^→ /)
+})
+
+test('A9: no layout warning with layout, with artifacts, without a skill, or without an adapter', () => {
+  assert.deepEqual(layoutMissingNote({ skill: 'x', layout: { spec: 'docs/specs/{id}/spec.md' } }), [])
+  assert.deepEqual(layoutMissingNote({ skill: 'x', artifacts: { spec: '^plans/[^/]+\\.md$' } }), [])
+  assert.deepEqual(layoutMissingNote({}), [])
+  assert.deepEqual(layoutMissingNote(null), [])
+})
+
+test('A9: bake doctor prints the layout warning for the selected skill adapter only when it lacks layout and artifacts', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-doctor-layout-')))
+  const home = path.join(dir, 'user')
+  const bakeHome = path.join(home, '.bake')
+  const repo = path.join(dir, 'tool')
+  fs.mkdirSync(repo, { recursive: true })
+  fs.mkdirSync(path.join(bakeHome, 'adapters'), { recursive: true })
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo })
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/me/tool.git'], { cwd: repo })
+  const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/team-app.json'), 'utf8'))
+  const adapter = { ...fixture, project: 'tool', match: { remote: 'github.com/me/tool' } }
+  delete adapter.layout
+  delete adapter.artifacts
+  delete adapter.specs_dir
+  const write = (a: unknown) => fs.writeFileSync(path.join(bakeHome, 'adapters', 'tool.json'), JSON.stringify(a, null, 2))
+  const doctorRun = () => {
+    const env: Record<string, string | undefined> = { ...process.env, HOME: home, BAKE_HOME: bakeHome, BAKE_NO_NOTIFY: '1', BAKE_NO_LAUNCHCTL: '1' }
+    delete env.BAKE_ADAPTERS_DIR
+    const r = spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), 'doctor'], { cwd: repo, encoding: 'utf8', env: env as NodeJS.ProcessEnv })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  write(adapter)
+  assert.match(doctorRun(), LAYOUT_NOTE)
+  write({ ...adapter, layout: { spec: 'docs/specs/{id}/spec.md' } })
+  assert.doesNotMatch(doctorRun(), LAYOUT_NOTE)
 })

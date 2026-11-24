@@ -26,6 +26,7 @@ const HELP = `bake: private software factory
   bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD's review record (or one by hand)
   bake task new <title> | bind <task-id> | unbind   task record of this /bake session (prints task: <id>)
   bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list
+  bake task files <task-id> [--done <file>] [--spec <spec-id>] | docs <task-id> [--json]   task files, workflow documents
   bake adapter infer|show|validate
   bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d]
                       [--named alias=path]... [--unattended]
@@ -86,7 +87,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   monitor: f4.monitor,
 }
 
-const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended', 'drop', 'apply', 'proposals', 'terminal']
+const BOOLEANS = ['dry-run', 'all', 'long', 'holdout', 'no-launch', 'json', 'force', 'baseline', 'no-agent', 'purge', 'verify', 'unattended', 'drop', 'apply', 'proposals', 'terminal', 'layout']
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)
