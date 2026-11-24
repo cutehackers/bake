@@ -33,7 +33,11 @@ test('A14 every block-format spec in docs/specs passes check (errors only; size 
   assert.ok(block.includes('2026-11-12-spec-format-units'), 'the format spec itself is in block format')
   for (const id of block) {
     const spec = specs.find((s) => s.id === id)!
-    const tasks = mdIn(path.join(SPECS, id, 'tasks')).map((p) => parseTask(rel(p), fs.readFileSync(p, 'utf8')))
+    // Task files in number order, as `bake spec index` reads them (lib/node/specs.ts taskFiles): 2 before 10.
+    const num = (p: string) => Number(path.basename(p).split('-')[0])
+    const tasks = mdIn(path.join(SPECS, id, 'tasks'))
+      .sort((a, b) => num(a) - num(b) || a.localeCompare(b))
+      .map((p) => parseTask(rel(p), fs.readFileSync(p, 'utf8')))
     const r = checkSpec(spec, { others: specs.filter((s) => s !== spec), tasks, exists: (p) => fs.existsSync(path.join(ROOT, p)) })
     assert.equal(r.exitCode, 0, `${id}:\n${r.errors.map(formatIssue).join('\n')}`)
   }
