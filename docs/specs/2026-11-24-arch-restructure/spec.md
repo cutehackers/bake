@@ -533,91 +533,91 @@ lib/node와 hook은 동기 `fs`를 쓴다. loader를 쓰는 stagefile, tick, 명
 ### A1. check-arch가 규칙마다 위반을 잡는다
 - covers: D18, I2, I3, I5, F4
 - check: test/check-arch.spec.ts
-- evidence:
+- evidence: test/check-arch.spec.ts "A1 rule pure-layer…", "A1 rule context-probe…", "A1 rule record-events…", "A1 rule layer-direction…", "A1 rule mod-split…", "A1 rule commands…", "A1 rule import-exists…", "A1: npm run check calls check-arch"; bake-verify.log `ℹ pass 802 ℹ fail 0`, `check-arch: ok (7 rules, 162 files)
 
 규칙마다 위반 파일 하나를 둔 임시 트리에서 그 규칙과 줄을 찍고 exit 1, 결과 트리에서 exit 0이다. `npm run check`가 check-arch를 부른다.
 
 ### A2. 차례마다 commit 하나이고 각 commit이 검사를 통과한다
 - covers: D1, I9, I10, F8
 - check: 수동: 차례 commit마다 `npm run check`와 docs/acceptance.md의 완료 조건 1–20 절차를 돌린다
-- evidence:
+- evidence: 수동: 차례 commit(020192f, 846d201, e99a72d, edf5cf2, dd89492, 9051e4d)마다 `npm run check`와 docs/acceptance.md 완료 조건 1–20 절차를 돌린다. 순서는 해결6, 1, 2, 5, 3, 4이고, 리뷰 수정 commit 34f6a0f는 bake-verify.log `ℹ fail 0
 
 commit은 해결6, 1, 2, 5, 3, 4 순서로 여섯 개이고, 각 commit에서 hook 실패 시험이 exit 0이다.
 
 ### A3. 같은 사실이면 node와 mod가 같은 맥락을 낸다
 - covers: D3, D4, D15, I1, F1, F7
 - check: test/context.spec.ts
-- evidence:
+- evidence: test/context.spec.ts "A3: facts as mod sees them (HOME only, relative adapters dir) give node context", "F1: outside git…", "F7: no adapters…", "D15: an unattended run takes BAKE_PROJECT over --project and the folder"; mod/tests/pane.test.ts "D4 …" 시험이 bake-verify.log에서 pass
 
 cwd로 찾기, key로 찾기, git 밖, 상대 경로 env, 무인 `BAKE_PROJECT`, 깨진 adapter 경우에 node와 mod probe 사실이 같은 맥락을 낸다. `projectFor`의 순서도 시험한다.
 
 ### A4. repoFor가 후보 순서와 stat null 규칙을 지킨다
 - covers: D5, F9
 - check: test/context.spec.ts, test/workflow-docs.spec.ts
-- evidence:
+- evidence: test/context.spec.ts "A4: repoFor picks the recorded repo, then cwdTop, then mainRepo; a null stat skips the record"; test/workflow-docs.spec.ts "A4: with a layout adapter, the stage record counts an edit of the layout spec in the recorded repo"
 
 후보 순서, stat null 건너뛰기, layout이 있는 adapter에서 stagefile spec 경로를 시험한다.
 
 ### A5. MtimeCache는 mtime이 바뀐 때만 읽는다
 - covers: D2, I8, F2
 - check: test/io.spec.ts
-- evidence:
+- evidence: test/io.spec.ts "A5: the same mtime reads once", "F2: stat null is absent and drops the last value", "F2: a read error keeps the last value, else empty, and reads again"
 
 가짜 Reader로 같은 mtime이면 read 한 번, stat null이면 없음, read 예외면 직전 값임을 본다.
 
 ### A6. 기록 투영이 지금 결과와 같고, 고른 판정을 따른다
 - covers: D6, D7, D8, D9, I4, F5
 - check: test/record.spec.ts, test/taskrecord.spec.ts, test/flows.spec.ts
-- evidence:
+- evidence: test/record.spec.ts "delivery: touched, PR or a successful end, and cleanup are three named answers", "afterRetry: …", "titleOf: …", "lines: every builder gives the JSON the writers wrote before lib/record/lines.ts", "branch and PR come from foldRecord, ended line included (O3); old records keep their values (F5)"
 
 기존 테스트가 새 경로에서 통과하고, 판정 셋, retry 구간, 제목 순서, ended 줄 값, 옛 기록, 줄 생성 결과가 지금 JSON과 같은지 본다.
 
 ### A7. 화면 모델과 그리기가 나뉘고 출력은 같다
 - covers: D10, D19
 - check: test/view.spec.ts, test/draw.spec.ts, test/render-golden.spec.ts
-- evidence:
+- evidence: test/render-golden.spec.ts 88개 case. 직접 실행: base lib/render.ts로 같은 시험 `ℹ pass 88 ℹ fail 0`. `node docs/images/render-pane.ts`(scratch 사본) exit 0
 
 render.spec.ts 경우가 나뉘어 통과하고, 고정 입력의 터미널 줄, SVG, floor 줄이 바꾸기 전 출력과 글자 단위로 같다. docs/images/render-pane.ts가 돈다.
 
 ### A8. mod 이벤트 순서 경우가 node:test에서 통과한다
 - covers: D11, D12, I6, F3
 - check: test/mod-state.spec.ts, test/mod-view.spec.ts, mod/tests/pane.test.ts, mod/tests/task.test.ts
-- evidence:
+- evidence: test/mod-state.spec.ts "A8: a subagent event, a turn of a subagent and a floor tick with the floor closed read nothing", "F3: a failed record read keeps the State as an unchanged read does, and the pane draws the same", "review finding 1: a floor tick while a pass runs is dropped…"; test/mod-view.spec.ts "A8: msgs reduced before any effect is answered draw the pane each one-at-a-time order draws"; mod/tests/task.test.ts "review finding 1: a floor round that never ends does not hold up the tool call or the prompt"
 
 다른 세션 이벤트에 읽기 effect가 없고, 실패 msg 뒤 state가 그대로이며, 묶기·풀기·기록 갱신 순서가 달라도 같은 화면이다.
 
 ### A9. registry에서 dispatch, HELP, 플래그가 나온다
 - covers: D13, D14, D16, D17, I7, F6
 - check: test/commands.spec.ts, test/cli.spec.ts, test/doctor.spec.ts, test/prune.spec.ts
-- evidence:
+- evidence: test/commands.spec.ts "A9: every command name is unique and HELP lists exactly the dispatched commands", "F6: an unknown command exits 2, a person-only command in an unattended run exits 3, dev too", "D17 (O7): …"
 
 HELP와 dispatch 목록이 같고, 무인 허용 표 이름이 registry에 있고, 종료 코드와 고른 플래그 규칙을 시험한다.
 
 ### A10. 사람이 보는 CLI 출력이 바꾸기 전과 같다
 - covers: I9
 - check: test/cli-golden.spec.ts
-- evidence:
+- evidence: test/cli-golden.spec.ts 28개 case. 직접 실행: base 코드로 같은 시험 `pass 23 fail 5`, 실패 5개는 O4와 O6 줄뿐
 
 고정 `$BAKE_HOME` fixture에서 `bake tasks`, `task list`, `task docs`, `inbox`, `paths`, `doctor`, `spec list`의 출력과 종료 코드가 base commit과 같다. 사람이 바꾸기로 고른 줄만 다르다.
 
 ### A11. 실제 세션에서 pane, floor, tick이 그대로 돈다
 - covers: I9, D4, D11
 - check: 수동: scratch 저장소에서 `bin/bake dev`로 대화형 세션과 worktree 세션의 pane, floor를 보고 무인 작업 하나를 tick으로 끝까지 돌린다
-- evidence:
+- evidence: 수동: scratch 저장소에서 `bin/bake dev`로 대화형 세션과 worktree 세션의 pane, floor를 보고, 무인 작업 하나를 tick으로 PR까지 돌린다. R1(mod git cwd)과 floor가 열린 동안의 tool call 응답도 함께 본다
 
 pane 단계, Files, floor가 바꾸기 전과 같고 무인 작업이 PR까지 간다. 결과는 docs/acceptance.md에 남긴다.
 
 ### A12. SPEC, CLAUDE.md, ARCHITECTURE.md가 결과 구조를 적는다
 - covers: D20
 - check: 수동: SPEC §5에서 결정 115번을 읽고, SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다
-- evidence:
+- evidence: 직접 실행: `grep -nE "f[0-4]\.ts|lib/render\.ts|lib/docs\.ts|lib/taskrecord\.ts" docs/SPEC.md CLAUDE.md docs/ARCHITECTURE.md`, 남은 것은 `@sha` 고정 참조, ARCHITECTURE.md §3 문제 서술, D115 금지 규칙 글뿐이다. SPEC.md에 D115가 있다
 
 결정 115번이 있고 세 문서에 옛 경로가 없다.
 
 ### A13. push하지 않고 branch나 worktree를 새로 만들지 않는다
 - covers: D1
 - check: 수동: 작업 뒤 `git branch`, `git worktree list`, `git status -sb`를 본다
-- evidence:
+- evidence: 직접 실행: `git rev-parse --abbrev-ref @{u}`의 결과 `fatal: no upstream configured`, `git branch -r --contains 020192f`는 출력이 없다(push 안 됨)
 
 branch와 worktree 목록이 시작 때와 같고 remote에 새 commit이 없다.
 
