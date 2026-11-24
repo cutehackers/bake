@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeRemote, projectKey, remoteMatches, selectAdapter, validateAdapter, builtinAdapter, effectiveAdapter, ASK_RULES, BAKE_AGENT_RULES } from '../lib/adapter.ts'
+import { normalizeRemote, projectKey, remoteMatches, selectAdapter, validateAdapter, builtinAdapter, effectiveAdapter, ASK_RULES, BAKE_AGENT_RULES, BAKE_ENTRY_RULES } from '../lib/adapter.ts'
 import { maskSecrets, stripCode, sanitize, CODE_OMITTED } from '../lib/mask.ts'
 import { buildCorrection, parseCorrection, serializeCorrection, slugify } from '../lib/correction.ts'
 
@@ -42,9 +42,9 @@ test('validateAdapter reports bad fields', () => {
 test('effectiveAdapter keeps a skill adapter and adds the /bake map otherwise', () => {
   const withSkill = { ...builtinAdapter('p'), skill: 'ship', stage_map: [] }
   // A skill adapter keeps its own map, plus the shared waits: unattended questions (D26) and the merge,
-  // and the four bake Agent rules (D69).
+  // the /bake entry rules (D114), and the four bake Agent rules (D69).
   assert.equal(effectiveAdapter(withSkill, 'p').skill, 'ship')
-  assert.equal(effectiveAdapter(withSkill, 'p').stage_map.length, ASK_RULES.length + BAKE_AGENT_RULES.length)
+  assert.equal(effectiveAdapter(withSkill, 'p').stage_map.length, ASK_RULES.length + BAKE_ENTRY_RULES.length + BAKE_AGENT_RULES.length)
   const noSkill = { ...builtinAdapter('p'), stage_map: [] }
   assert.ok(effectiveAdapter(noSkill, 'p').stage_map.length > 0)
   assert.equal(effectiveAdapter(null, 'q').project, 'q')

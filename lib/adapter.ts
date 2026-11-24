@@ -279,10 +279,16 @@ export const BAKE_AGENT_RULES: StageRule[] = [
   { on: 'pre', tool: 'Agent', field: 'subagent_type', match: AGENT('bake-reviewer'), stage: 'review', actor: 'bake-reviewer' },
 ]
 
-// The /bake skill announces each stage with `bake stage <id>`, so the map is exact.
-export const BAKE_STAGE_MAP: StageRule[] = [
+// A typed /bake or a Skill(bake) call starts a run. D114: a skill adapter gets these too, because /bake may
+// hand over by reading the project skill file, which makes no Skill event for the adapter's own entry rule.
+export const BAKE_ENTRY_RULES: StageRule[] = [
   { on: 'prompt', match: '^/(?:bake:)?bake(?:\\s|$)', stage: 'intake', reset: true },
   { on: 'pre', tool: 'Skill', field: 'skill', match: '^(?:bake:)?bake$', stage: 'intake', reset: true },
+]
+
+// The /bake skill announces each stage with `bake stage <id>`, so the map is exact.
+export const BAKE_STAGE_MAP: StageRule[] = [
+  ...BAKE_ENTRY_RULES,
   ...STAGE_IDS.map(
     (id): StageRule => ({
       on: 'pre',
@@ -318,9 +324,9 @@ export function builtinAdapter(project: string): Adapter {
 // The adapter used for stage detection: the selected adapter when it names a skill,
 // otherwise the built-in /bake adapter merged with whatever F1 fields the selected adapter carries.
 export function effectiveAdapter(selected: Adapter | null, project: string): Adapter {
-  // D69: a skill adapter also reads bake's own agents, after its own rules. `bake stage` and the /bake
-  // reset rules are not appended.
-  if (selected?.skill) return { ...selected, stage_map: [...ASK_RULES, ...selected.stage_map, ...BAKE_AGENT_RULES] }
+  // D69: a skill adapter also reads bake's own agents, after its own rules. `bake stage` rules are not
+  // appended. D114: the /bake entry rules are, after the adapter's own rules.
+  if (selected?.skill) return { ...selected, stage_map: [...ASK_RULES, ...selected.stage_map, ...BAKE_ENTRY_RULES, ...BAKE_AGENT_RULES] }
   const base = builtinAdapter(project)
   if (!selected) return base
   return { ...selected, stage_map: [...selected.stage_map, ...BAKE_STAGE_MAP], graph: selected.graph?.nodes?.length ? selected.graph : BAKE_GRAPH }

@@ -400,6 +400,8 @@ export interface DoctorInfo {
   project: string
   adapter: string | null
   skill: string
+  // D114: the project skill file, relative to the repository root, when the repository has one.
+  skillFile?: string | null
   remote: string | null
   launchd: string
   specs: string
@@ -426,10 +428,19 @@ function enableRows(d: DoctorInfo): string[] {
   return rows
 }
 
+// D114: a Claude Code built-in can take a project skill's bare name (Skill then never reaches the project skill),
+// so /bake reads the file instead when the repository has one.
+export function projectSkillFile(repoRoot: string | null, skill: string): string | null {
+  if (!repoRoot || !/^[\w-]+$/.test(skill)) return null
+  const rel = `.claude/skills/${skill}/SKILL.md`
+  return fs.existsSync(path.join(repoRoot, rel)) ? rel : null
+}
+
 export function doctorText(d: DoctorInfo, userHome: string): string {
   const short = (p: string) => (p === userHome || p.startsWith(userHome + '/') ? '~' + p.slice(userHome.length) : p)
   const row = (label: string, value: string) => `  ${label.padEnd(11)}${value}`
-  const delegate = d.skill && d.skill !== 'bake' ? [`→ 이 저장소는 /${d.skill} 흐름으로 진행한다. bake 절차를 쓰지 않는다.`] : []
+  const readFile = d.skillFile ? ` Skill 도구로 부르지 말고 ${d.skillFile}를 읽고 따른다.` : ''
+  const delegate = d.skill && d.skill !== 'bake' ? [`→ 이 저장소는 /${d.skill} 흐름으로 진행한다. bake 절차를 쓰지 않는다.${readFile}`] : []
   return [
     `bake ${d.version}`,
     '',
@@ -469,6 +480,7 @@ export function doctor(): number {
       project: p.key,
       adapter: p.selectedFile ? path.basename(p.selectedFile) : null,
       skill: p.adapter.skill ?? 'bake',
+      skillFile: p.adapter.skill ? projectSkillFile(p.repoRoot, p.adapter.skill) : null,
       remote: p.remote,
       launchd: process.platform === 'darwin' ? (agentStatus(p.key).loaded ? 'loaded' : 'not loaded') : 'n/a',
       specs: specRoot(p),

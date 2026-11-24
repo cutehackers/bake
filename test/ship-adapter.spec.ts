@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { detect } from '../lib/stage.ts'
-import { ASK_RULES, BAKE_STAGE_MAP, artifactMatches, effectiveAdapter, validateAdapter } from '../lib/adapter.ts'
+import { ASK_RULES, BAKE_ENTRY_RULES, BAKE_STAGE_MAP, artifactMatches, effectiveAdapter, validateAdapter } from '../lib/adapter.ts'
 import { paneModel } from '../lib/render.ts'
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
@@ -123,7 +123,7 @@ test('A-10: bake-implementer in a project adapter session moves to implement', (
   assert.equal(tasker[1].stage, 'slice')
 })
 
-test('A-10: only the four bake Agent rules are appended, after the project rules', () => {
+test('A-10: the four bake Agent rules are appended last, after the project rules and the /bake entry rules (D114)', () => {
   const appended = eff.stage_map.slice(eff.stage_map.length - 4)
   assert.deepEqual(
     appended.map((r) => [r.tool, r.stage, r.actor]),
@@ -134,8 +134,10 @@ test('A-10: only the four bake Agent rules are appended, after the project rules
       ['Agent', 'review', 'bake-reviewer'],
     ],
   )
-  assert.equal(eff.stage_map.length, ASK_RULES.length + ship.stage_map.length + 4)
-  assert.ok(!eff.stage_map.some((r) => r.reset && BAKE_STAGE_MAP.includes(r)), 'no /bake reset rule')
+  assert.equal(eff.stage_map.length, ASK_RULES.length + ship.stage_map.length + BAKE_ENTRY_RULES.length + 4)
+  // D114: the /bake entry rules sit right after the project rules; no `bake stage` rule is appended.
+  assert.deepEqual(eff.stage_map.slice(ASK_RULES.length + ship.stage_map.length, -4), BAKE_ENTRY_RULES)
+  assert.deepEqual(eff.stage_map.filter((r) => r.reset && BAKE_STAGE_MAP.includes(r)), BAKE_ENTRY_RULES)
 })
 
 test('A-10: a project rule matching the same call wins', () => {

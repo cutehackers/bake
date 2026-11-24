@@ -21,7 +21,11 @@ person.
 Run `bake doctor` first; when its last line starts with `→`, call the skill it names with the `Skill`
 tool, passing the request text as `args` (empty when there is none), and stop this document: run no
 `bake stage`, `bake task` or bake agent. If the `Skill` call returns an error, report the error to the
-person and stop: do not fall back to this document. Skip this section in an unattended run (the prompt
+person and stop: do not fall back to this document. When the `→` line names a skill file, Read that
+file (its path is relative to the repository root) and follow it as the skill instead: do not call `Skill`,
+because a Claude Code built-in can take the same name. Read `$ARGUMENTS` in it as the request text and
+find files it mentions in its own folder. Then stop this document the same way. If the file cannot be
+read, report why to the person and stop. Skip this section in an unattended run (the prompt
 says "bake unattended task"). With no `→` line, go on to section 1 and reuse this `bake doctor` output there.
 
 ## Gates
