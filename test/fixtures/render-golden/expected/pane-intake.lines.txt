@@ -1,0 +1,17 @@
+- B - |bake · demo · bake
+- - D |Route not chosen yet · step 1
+- - - |
+blue B - |● Now · Intake
+- - - |  Reading the request and the project rules
+- - - |
+blue B - |  ● UNDERSTAND
+blue B - |    ● Intake
+- - D |    ○ Triage
+- - D |      Next: Direct, Design-first or
+- - D |      Research-first
+- - D |  ○ BUILD                     you
+- - D |      Plan, Implementation, Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff

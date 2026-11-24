@@ -14,6 +14,8 @@ bin/bake.ts               CLI 진입점
 mod/register.ts           workflow pane과 floor (Claude Code mod)
 lib/*.ts                  순수 함수. node 내장 모듈 없음. mod도 import한다
 lib/record/*.ts           작업 기록(events.jsonl) 해석과 투영. 순수 함수
+lib/view/*.ts             화면 모델(pane, floor, 진행 요약, 문서 목록). 순수 함수. lib/draw를 import하지 않는다
+lib/draw/*.ts             그리기(term, svg, chip). lib/view와 자기 폴더만 import한다
 lib/node/*.ts             파일, git, 잠금, 알림 같은 I/O
 lib/node/commands/        CLI 명령 구현 (f0.ts–f4.ts, task.ts)
 ```
@@ -45,6 +47,8 @@ mod/
 lib/
   *.ts                   순수 함수. node 내장 모듈 금지. mod도 import한다
   record/*.ts            작업 기록 해석과 투영(fold, record, status, docs, delivery, progress …)
+  view/*.ts              화면 모델(pane, floor, summary, files)
+  draw/*.ts              그리기(term, svg, chip)
   node/*.ts              파일, git, 잠금, 알림 I/O
   node/commands/*.ts     CLI 명령 구현
 test/

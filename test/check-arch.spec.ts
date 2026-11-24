@@ -184,6 +184,40 @@ test('A1 rule layer-direction: lib/record importing lib/view or lib/draw is caug
   ])
 })
 
+// lib/view reads the record and builds models; lib/draw reads only those models and its own folder.
+const VIEW_DRAW: Record<string, string> = {
+  'lib/view/pane.ts': `${imp('{ B }', '../record/fold.ts')}\n${imp('{ A }', '../types.ts')}\nexport const V = [A, B]\n`,
+  'lib/draw/chip.ts': 'export const K = 1\n',
+  'lib/draw/term.ts': `${imp('type { V }', '../view/pane.ts')}\n${imp('{ K }', './chip.ts')}\nexport const T = (v: typeof V) => [v, K]\n`,
+}
+
+test('A1 rule layer-direction: lib/view importing lib/draw only from lib/view and its own folder passes', () => {
+  const r = runCheck(tree({ ...GOOD, ...VIEW_DRAW }))
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+})
+
+test('A1 rule layer-direction: lib/view importing lib/draw is caught', () => {
+  const r = runCheck(tree({ ...GOOD, ...VIEW_DRAW, 'lib/view/floor.ts': `${imp('{ V }', './pane.ts')}\n\n${imp('{ T }', '../draw/term.ts')}\nexport const F = [V, T]\n` }))
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(r.stdout.trim(), 'lib/view/floor.ts:3: layer-direction: imports ../draw/term.ts (lib/view imports nothing from lib/draw, I5)')
+})
+
+test('A1 rule layer-direction: lib/draw importing outside lib/view and lib/draw is caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      ...VIEW_DRAW,
+      'lib/draw/svg.ts': `${imp('{ T }', './term.ts')}\n${imp('{ B }', '../record/fold.ts')}\n${imp('type { A }', '../types.ts')}\n${imp('x', 'some-pkg')}\nexport const S = [T, B, x]\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'lib/draw/svg.ts:2: layer-direction: imports ../record/fold.ts (lib/draw imports only lib/view and lib/draw, I5)',
+    'lib/draw/svg.ts:3: layer-direction: imports ../types.ts (lib/draw imports only lib/view and lib/draw, I5)',
+    'lib/draw/svg.ts:4: layer-direction: imports some-pkg (lib/draw imports only lib/view and lib/draw, I5)',
+  ])
+})
+
 test('A1: this checkout passes bake check-arch', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'bake.ts'), 'check-arch'], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stdout + r.stderr)

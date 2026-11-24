@@ -3,7 +3,7 @@
 // No node built-ins here: mod loads this file.
 
 import { validateAdapter } from './adapter.ts'
-import { specTitle } from './render.ts'
+import { specTitle } from './record/docs.ts'
 import { parseRecord } from './record/record.ts'
 import type { ParsedRecord, TaskRecord } from './record/record.ts'
 import type { Adapter } from './types.ts'
@@ -91,7 +91,7 @@ export async function loadTaskRecord(reader: Reader, path: string, id: string): 
   return (await readOnce(reader, path, parseTaskRecord))?.forTask(id) ?? null
 }
 
-// spec.md title: the first heading outside a code fence (lib/render.ts specTitle).
+// spec.md title: the first heading outside a code fence (lib/record/docs.ts specTitle).
 export const parseSpecTitle: Parse<string | null> = specTitle
 
 export async function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {

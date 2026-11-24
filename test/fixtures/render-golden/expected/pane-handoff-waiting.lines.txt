@@ -1,0 +1,16 @@
+- B - |bake · demo · bake
+- - - |Task: Fix login redirect
+- - D |Direct · step 8 of 8
+- - - |
+yellow B - |⏸ YOUR TURN · Handoff
+- - - |  Review and merge the pull request.
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage → Direct
+green - - |  ✓ BUILD
+- - D |      Plan, Implementation, Acceptance
+green - - |  ✓ CHECK
+- - D |      Verification, Code review
+blue B - |  ● DELIVER
+yellow B - |    ⏸ Handoff                 you
+- - D |  Not on this route: Design

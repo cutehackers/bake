@@ -1,0 +1,13 @@
+- B - |bake · demo · teamflow
+- - - |
+- B - |○ Not started
+- - - |  Run /teamflow <task> to start.
+- - - |
+- - D |  ○ UNDERSTAND
+- - D |    ○ Team intake
+- - D |  ○ BUILD
+- - D |      Build
+- - D |  ○ CHECK
+- - D |      Check
+- - D |  ○ DELIVER                   you
+- - D |      Ship

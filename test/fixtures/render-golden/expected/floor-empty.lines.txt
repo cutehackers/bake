@@ -1,0 +1,3 @@
+- B - |factory floor
+- - D |  no tasks
+- B - |inbox: 0 blocking, 0 other

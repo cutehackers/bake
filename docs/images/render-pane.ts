@@ -1,11 +1,14 @@
-// Draws the README pane images with the pane's own renderers (lib/render.ts), so they match what the mod shows.
+// Draws the README pane images with the pane's own renderers (lib/view, lib/draw), so they match what the mod shows.
 // Run: node docs/images/render-pane.ts
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { BAKE_GRAPH } from '../../lib/adapter.ts'
-import { paneModel, renderFloorSvg, renderLines, renderSvg } from '../../lib/render.ts'
-import type { FloorModel, TermLine } from '../../lib/render.ts'
+import { paneModel } from '../../lib/view/pane.ts'
+import type { FloorModel, FloorTask } from '../../lib/view/floor.ts'
+import { renderLines } from '../../lib/draw/term.ts'
+import type { TermLine } from '../../lib/draw/term.ts'
+import { renderFloorSvg, renderSvg } from '../../lib/draw/svg.ts'
 import { emptyState } from '../../lib/types.ts'
 import type { StageId, StageState } from '../../lib/types.ts'
 
@@ -63,11 +66,26 @@ ${rows}
 
 const designFirst = paneModel(BAKE_GRAPH, state('spec-review', 'design-first', ['intake', 'triage', 'interview', 'spec'], true), 'bake')
 const direct = paneModel(BAKE_GRAPH, state('implement', 'direct', ['intake', 'triage', 'plan']), 'bake')
+// A floor row draws the task's progress summary (spec 2026-11-11-multi-spec-progress §4.4).
+function floorTask(id: string, project: string, title: string, status: string, stage: StageId, progress: string, turn: FloorTask['summary']['turn'], updatedAt: number): FloorTask {
+  const label = BAKE_GRAPH.nodes.find((n) => n.id === stage)?.label ?? stage
+  return {
+    id,
+    project,
+    title,
+    status,
+    stage,
+    holder: null,
+    mode: 'interactive',
+    waiting: turn !== null,
+    summary: { id, project, title, stage: label, progress, turn, files: null, holder: null, mode: 'interactive', updatedAt },
+  }
+}
 const floor: FloorModel = {
   tasks: [
-    { id: 't-0412', project: 'my-app', title: 'Retry failed uploads', status: 'running', stage: 'implement' },
-    { id: 't-0413', project: 'my-app', title: 'Add CSV export', status: 'waiting', stage: 'spec-review' },
-    { id: 't-0409', project: 'api', title: 'Fix token refresh race', status: 'done', stage: 'handoff' },
+    floorTask('t-0412', 'my-app', 'Retry failed uploads', 'running', 'implement', 'Direct · step 4 of 8', null, 3),
+    floorTask('t-0413', 'my-app', 'Add CSV export', 'waiting', 'spec-review', 'Design first · step 5 of 12', 'waiting', 2),
+    floorTask('t-0409', 'api', 'Fix token refresh race', 'done', 'handoff', 'Direct · step 8 of 8', null, 1),
   ],
   items: [
     { id: 'gate-t-0413', project: 'my-app', kind: 'gate', blocking: true, title: 'Approve the export spec?' },

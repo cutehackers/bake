@@ -1,0 +1,18 @@
+- B - |bake · demo · bake
+- - - |Task: T1 · archived
+- - D |Direct · step 6 of 8
+- - - |
+blue B - |● Now · Verification
+- - - |  Running the project's checks
+- - D |  Next: Code review
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage → Direct
+green - - |  ✓ BUILD
+- - D |      Plan, Implementation, Acceptance
+blue B - |  ● CHECK
+blue B - |    ● Verification
+- - D |    ○ Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff
+- - D |  Not on this route: Design

@@ -1,0 +1,14 @@
+- B - |Task · 2
+- - - |  DIR Task record · T1
+- B - |  ● DIR Task files · 2 of 3 · tasks
+- B - |Spec · 5
+- - - |  MD Spec · spec.md
+- - - |  MD Brief · brief.md
+- - - |  MD Breakdown · breakdown.md
+- B - |  ● DIR Tasks
+- - - |  DIR Research
+- B - |Project · 1
+- - - |  MD Roadmap · ROADMAP.md
+- B - |Delivery · 2
+- - - |  GIT Branch · feat/login
+- - - |  PR Pull request · #42

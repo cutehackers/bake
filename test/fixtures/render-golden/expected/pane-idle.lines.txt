@@ -1,0 +1,16 @@
+- B - |bake · demo · bake
+- - - |
+- B - |○ Not started
+- - - |  Run /bake <task> to start.
+- - - |
+- - D |  ○ UNDERSTAND
+- - D |    ○ Intake
+- - D |    ○ Triage
+- - D |      Next: Direct, Design-first or
+- - D |      Research-first
+- - D |  ○ BUILD                     you
+- - D |      Plan, Implementation, Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff

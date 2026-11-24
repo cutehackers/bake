@@ -19,6 +19,7 @@ import { loadSpecTitle } from '../../io.ts'
 import { nodeReader } from '../reader.ts'
 import { maskSecrets } from '../../mask.ts'
 import { workflowDocs } from '../../record/docs.ts'
+import { GROUP_TITLE, shortPath } from '../../view/files.ts'
 import type { DocEntry, DocGroup } from '../../record/docs.ts'
 import { isSpecId } from '../../spec.ts'
 import { layoutOf, specFiles, specPaths, specRepo } from '../specs.ts'
@@ -164,16 +165,6 @@ async function files(a: Args): Promise<number> {
   return 0
 }
 
-const GROUP_LABEL: Record<DocGroup, string> = { task: 'Task', spec: 'Spec', project: 'Project', delivery: 'Delivery' }
-
-// A path under HOME printed with `~` (spec 2026-11-24-pane-workflow-docs D10).
-function tildePath(p: string): string {
-  const home = os.homedir()
-  if (!home) return p
-  if (p === home) return '~'
-  return p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p
-}
-
 // File names in the tasks folder; the CLI may list it, the pane may not (D5).
 function listTaskFiles(dir: string): string[] {
   try {
@@ -210,10 +201,10 @@ async function docs(a: Args): Promise<number> {
   for (const e of list) {
     if (e.group !== group) {
       group = e.group
-      rows.push(GROUP_LABEL[group])
+      rows.push(GROUP_TITLE[group])
     }
     const local = e.kind === 'file' || e.kind === 'dir'
-    const shown = local ? tildePath(e.path) : e.path
+    const shown = local ? shortPath(e.path, os.homedir()) : e.path
     rows.push(`  ${e.label}  ${shown}${local && !fs.existsSync(e.path) ? '  (missing)' : ''}`)
   }
   out(rows.join('\n'))

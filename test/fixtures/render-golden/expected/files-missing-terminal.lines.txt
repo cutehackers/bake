@@ -1,0 +1,16 @@
+- B - |Task · 4
+- - - |  DIR Task record · T1  [Show in Finder]
+green - - |  ✓ MD 1-a.md  [Open] [Reveal]
+green - - |  ✓ MD 2-b.md  [Open] [Reveal]
+- - - |  MD 3-c.md  [Open] [Reveal]
+- B - |Spec · 5
+- B D |  ● MD Spec · spec.md · not yet
+- - D |  MD Brief · brief.md · not yet
+- - - |  MD Breakdown · breakdown.md  [Open] [Reveal]
+- - - |  DIR Tasks  [Show in Finder]
+- - - |  DIR Research  [Show in Finder]
+- B - |Project · 1
+- - - |  MD Roadmap · ROADMAP.md  [Open] [Reveal]
+- B - |Delivery · 2
+- - - |  GIT Branch · feat/login
+- - - |  PR Pull request · #42

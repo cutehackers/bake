@@ -135,3 +135,18 @@ export function workflowDocs(view: TaskView, layout: ResolvedLayout, roots: DocR
   }
   return GROUPS.flatMap((g) => out.filter((e) => e.group === g))
 }
+
+// D54: the spec title is the first `# ` line of spec.md, before the first `## ` line and outside code fences.
+export function specTitle(text: string): string | null {
+  let fenced = false
+  for (const line of text.split('\n')) {
+    if (line.startsWith('```')) {
+      fenced = !fenced
+      continue
+    }
+    if (fenced) continue
+    if (line.startsWith('## ')) return null
+    if (line.startsWith('# ')) return line.slice(2).trim().replace(/\s+/g, ' ') || null
+  }
+  return null
+}

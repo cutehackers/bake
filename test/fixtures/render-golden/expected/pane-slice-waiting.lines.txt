@@ -1,0 +1,21 @@
+- B - |bake · demo · bake
+- - D |Design-first · step 6 of 12
+- - - |
+yellow B - |⏸ YOUR TURN · Task breakdown
+- - - |  Approve, merge or split the tasks in the chat.
+- - D |  Next: Plan · you may be asked
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage → Design-first
+blue B - |  ● DESIGN
+green - - |    ✓ Interview
+green - - |    ✓ Spec
+green - - |    ✓ Spec review
+yellow B - |    ⏸ Task breakdown          you
+- - D |  ○ BUILD                     you
+- - D |      Plan, Implementation, Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code review
+- - D |  ○ DELIVER                   you
+- - D |      Handoff
+- - D |  Not on this route: Research

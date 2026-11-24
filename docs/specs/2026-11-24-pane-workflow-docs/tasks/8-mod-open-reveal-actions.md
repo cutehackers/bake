@@ -20,7 +20,8 @@ D6, I6, F7, F8, A5, A6, A13, A17
 6, 7
 
 ## checks
-- test/render.spec.ts
+- test/view.spec.ts
+- test/draw.spec.ts
 - mod/tests/task.test.ts
 
 ## done-when

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="356" viewBox="0 0 360 356" font-family="-apple-system, system-ui, sans-serif">
+<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
+<text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">bake · demo · bake</text>
+<text x="14" y="37" font-size="12" fill="currentColor" >Task: Fix login redirect</text>
+<text x="14" y="53" font-size="11.5" fill="currentColor" fill-opacity="0.66">Direct · step 8 of 8</text>
+<rect x="14" y="67" width="332" height="51" rx="8" fill="rgba(194,120,3,0.14)" stroke="#c27803" stroke-opacity="0.6"/>
+<rect x="14" y="67" width="6" height="51" rx="2" fill="#c27803"/>
+<text x="30" y="86" font-size="12.5" fill="currentColor" font-weight="700">⏸ YOUR TURN · Handoff</text>
+<text x="30" y="103" font-size="11.5" fill="currentColor" >Review and merge the pull request.</text>
+<line x1="24" y1="144" x2="24" y2="285" stroke="rgba(138,145,156,0.45)" stroke-width="1.5"/>
+<g data-phase="understand">
+<circle cx="24" cy="144" r="7" fill="#2f9e6b"/>
+<path d="M20.8 144.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="148" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">UNDERSTAND</text>
+</g>
+<text x="40" y="160" font-size="11.5" fill="currentColor" fill-opacity="0.66">Intake, Triage → Direct</text>
+<g data-phase="build">
+<circle cx="24" cy="191" r="7" fill="#2f9e6b"/>
+<path d="M20.8 191.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="195" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">BUILD</text>
+</g>
+<text x="40" y="207" font-size="11.5" fill="currentColor" fill-opacity="0.66">Plan, Implementation, Acceptance</text>
+<g data-phase="check">
+<circle cx="24" cy="238" r="7" fill="#2f9e6b"/>
+<path d="M20.8 238.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="242" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">CHECK</text>
+</g>
+<text x="40" y="254" font-size="11.5" fill="currentColor" fill-opacity="0.66">Verification, Code review</text>
+<g data-phase="deliver">
+<circle cx="24" cy="285" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
+<circle cx="24" cy="285" r="3.2" fill="#3b82f6"/>
+<text x="40" y="289" font-size="11" fill="currentColor" font-weight="700" letter-spacing="0.8">DELIVER</text>
+</g>
+<g data-step="handoff">
+<circle cx="46" cy="307" r="8" fill="#c27803"/>
+<rect x="43" y="303.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
+<rect x="46.8" y="303.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
+<text x="62" y="311" font-size="12.5" fill="currentColor" font-weight="700">Handoff</text>
+<rect x="312" y="299" width="34" height="16" rx="8" fill="rgba(194,120,3,0.16)" stroke="#c27803" stroke-width="1"/>
+<text x="329" y="310.5" font-size="10" fill="currentColor" text-anchor="middle" font-weight="700">you</text>
+</g>
+<text x="14" y="335" font-size="11" fill="currentColor" fill-opacity="0.66">Not on this route: Design</text>
+</svg>

@@ -1,0 +1,31 @@
+- B - |bake · demo · bake
+- - - |Spec: A very long spec title …
+- - - |Task: Move the login redirect
+- - - |after single sign-on to the
+- - - |account settings page & keep
+- - - |<state>
+- - D |Research-first · step 6 of 13
+- - - |
+yellow B - |⏸ YOUR TURN · Spec review
+- - - |  Read the spec, then answer
+- - - |  the question in the chat.
+- - D |  Next: Task breakdown · you
+- - D |  will be asked
+- - - |
+green - - |  ✓ UNDERSTAND
+- - D |      Intake, Triage →
+- - D |      Research-first
+blue B - |  ● DESIGN
+green - - |    ✓ Research
+green - - |    ✓ Interview
+green - - |    ✓ Spec
+yellow B - |    ⏸ Spec review          you
+- - D |    ○ Task breakdown       you
+- - D |  ○ BUILD                  you
+- - D |      Plan, Implementation,
+- - D |      Acceptance
+- - D |  ○ CHECK
+- - D |      Verification, Code
+- - D |      review
+- - D |  ○ DELIVER                you
+- - D |      Handoff
