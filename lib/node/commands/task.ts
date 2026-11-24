@@ -7,14 +7,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { bakeHome, homeWritable, taskDir } from '../home.ts'
 import { resolveProject, rememberProject } from '../project.ts'
-import { appendEvent, newTaskId, readEvents, readRequest, taskIds } from '../tasks.ts'
+import type { Project } from '../project.ts'
+import { appendEvent, newTaskId, readRequest, taskIds, taskRecord } from '../tasks.ts'
 import { ensureDir } from '../fsx.ts'
-import { foldRecord, isOpen, needsCleanup } from '../../taskrecord.ts'
-import type { TaskView } from '../../taskrecord.ts'
-import type { TaskEvent } from '../../status.ts'
+import { isOpen, needsCleanup, titleOf } from '../../record/fold.ts'
+import type { TaskView } from '../../record/fold.ts'
+import { stageFact } from '../../record/progress.ts'
+import { createdLine, endedLine, prLine, pushedLine, specLine, taskFilesLine } from '../../record/lines.ts'
+import { specLocation } from '../../speclayout.ts'
+import { loadSpecTitle } from '../../io.ts'
+import { nodeReader } from '../reader.ts'
 import { maskSecrets } from '../../mask.ts'
-import { workflowDocs } from '../../docs.ts'
-import type { DocEntry, DocGroup } from '../../docs.ts'
+import { workflowDocs } from '../../record/docs.ts'
+import type { DocEntry, DocGroup } from '../../record/docs.ts'
 import { isSpecId } from '../../spec.ts'
 import { layoutOf, specFiles, specPaths, specRepo } from '../specs.ts'
 import { CliError, flag, has, out } from '../cli.ts'
@@ -30,7 +35,7 @@ const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 export async function existingTask(project: string, id: string, cmd: string): Promise<TaskView> {
   if (!TASK_ID.test(id) || id.includes('..')) throw new CliError(`${cmd}: not a task id "${id}"`)
   if (!fs.existsSync(taskDir(project, id))) throw new CliError(`${cmd}: no task ${id} in project ${project}`)
-  return foldRecord(id, (await readEvents(project, id)).events)
+  return (await taskRecord(project, id)).view
 }
 
 // An open task to write to: exists and has no `ended` line.
@@ -56,7 +61,7 @@ function newTask(a: Args): number {
       if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue
       throw e
     }
-    appendEvent(p.key, id, { type: 'created', at: Date.now(), mode: 'interactive', title, project: p.key })
+    appendEvent(p.key, id, createdLine(Date.now(), title, p.key))
     rememberProject(p)
     out(`task: ${id}`)
     return 0
@@ -81,11 +86,19 @@ async function end(a: Args): Promise<number> {
   const branch = flag(a, 'branch')
   const pr = flag(a, 'pr')
   // `pushed` and `pr` are the lines tick's merge check reads for unattended tasks too.
-  if (branch) appendEvent(p.key, id, { type: 'pushed', at: Date.now(), branch })
-  if (pr) appendEvent(p.key, id, { type: 'pr', at: Date.now(), url: pr })
-  appendEvent(p.key, id, { type: 'ended', at: Date.now(), reason, ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) })
+  if (branch) appendEvent(p.key, id, pushedLine(Date.now(), branch))
+  if (pr) appendEvent(p.key, id, prLine(Date.now(), pr))
+  appendEvent(p.key, id, endedLine(Date.now(), reason, branch, pr))
   out(`task: ${id} ended ${reason}`)
   return 0
+}
+
+// spec 2026-11-24-arch-restructure D8 (O4): the title of the task's spec file, where the adapter layout puts it under
+// the repo root repoFor picks from the recorded repo (as the pane reads it); null when there is no spec or no title.
+export async function specTitleOf(p: Project, v: TaskView): Promise<string | null> {
+  if (!v.specId) return null
+  const file = specLocation(p.adapter, v.specId, { repo: specRepo(p, v.repo), homeSpecs: p.dirs.specs })?.spec
+  return file ? loadSpecTitle(nodeReader, file) : null
 }
 
 const time = (ms: number) => (ms > 0 ? new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z') : '-')
@@ -98,10 +111,11 @@ async function list(): Promise<number> {
   const rows: string[] = []
   for (const id of taskIds(p.key)) {
     if (!fs.existsSync(path.join(p.dirs.tasks, id))) continue
-    const v = foldRecord(id, (await readEvents(p.key, id)).events)
+    const v = (await taskRecord(p.key, id)).view
     if (!isOpen(v)) continue
-    const stage = v.state?.stage ? v.state.stage + (v.state.uncertain ? '?' : '') : '-'
-    const title = v.title ?? readRequest(p.key, id)?.title ?? ''
+    const s = stageFact(v.state)
+    const stage = s.stage ? s.stage + (s.uncertain ? '?' : '') : '-'
+    const title = titleOf({ id, specTitle: await specTitleOf(p, v), specId: v.specId, recordTitle: v.title, requestTitle: readRequest(p.key, id)?.title })
     rows.push(`${id}  ${stage}  ${v.holder ? v.holder.slice(0, 8) : '-'}  ${time(v.updatedAt)}  ${title}`)
     const paths = [v.specPath ? `spec: ${v.specPath}` : '', v.tasksDir ? `tasks: ${v.tasksDir}` : ''].filter(Boolean)
     if (paths.length) rows.push(`  ${paths.join('  ')}`)
@@ -109,12 +123,6 @@ async function list(): Promise<number> {
   }
   out(rows.length ? rows.join('\n') : 'no open tasks')
   return 0
-}
-
-// A task record's `spec` line. `repo` is the toplevel of the worktree the command ran in (spec
-// 2026-11-24-pane-workflow-docs D3); old bake ignores it.
-export function specLine(specId: string, repo: string | null): TaskEvent {
-  return { type: 'spec', at: Date.now(), spec_id: specId, ...(repo ? { repo } : {}) }
 }
 
 // `bake task files <task-id> [--spec <spec-id>] [--done <file>]` (D75): counts the task files the layout's
@@ -150,8 +158,8 @@ async function files(a: Args): Promise<number> {
     return 0
   }
   if (!homeWritable()) throw new CliError(`bake task files: ${bakeHome()} is not writable; nothing was written`)
-  if (!v.specId) appendEvent(p.key, v.id, specLine(specId, repo))
-  appendEvent(p.key, v.id, { type: 'task-files', at: Date.now(), total, ...(done !== undefined ? { done } : {}) })
+  if (!v.specId) appendEvent(p.key, v.id, specLine(Date.now(), specId, repo))
+  appendEvent(p.key, v.id, taskFilesLine(Date.now(), total, done))
   count(known.length + (done !== undefined && !known.includes(done) ? 1 : 0))
   return 0
 }
@@ -186,7 +194,7 @@ async function docs(a: Args): Promise<number> {
   if (!id) throw new CliError('bake task docs <task-id> [--json]')
   const p = resolveProject(process.cwd())
   if (!TASK_ID.test(id) || id.includes('..') || !fs.existsSync(taskDir(p.key, id))) throw new CliError(`bake task docs: no task ${id}`)
-  const v = foldRecord(id, (await readEvents(p.key, id)).events)
+  const v = (await taskRecord(p.key, id)).view
   // D5: the same root rule as `bake task files` (repoFor).
   const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo: specRepo(p, v.repo) }
   const layout = layoutOf(p)

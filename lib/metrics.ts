@@ -3,7 +3,7 @@
 
 import type { Correction } from './types.ts'
 import type { GateRecord } from './gates.ts'
-import type { TaskEvent } from './status.ts'
+import type { TaskRecord } from './record/record.ts'
 
 export interface RunRecord {
   at: number
@@ -26,7 +26,7 @@ export interface MetricsInput {
   runs: RunRecord[]
   corrections: Correction[]
   gates: GateRecord[]
-  tasks: { id: string; events: TaskEvent[]; merged: boolean }[]
+  tasks: { record: TaskRecord; merged: boolean }[]
   stageLog: StageLogRecord[]
   // Inbox answer latency: created_at -> answer written, per answered item.
   answerLatencyMs: number[]
@@ -82,22 +82,13 @@ export function computeMetrics(i: MetricsInput): Metrics {
   let firstVerifyTotal = 0
   let firstVerifyPass = 0
   for (const t of i.tasks) {
-    let open: number | null = null
-    let sawVerify = false
-    for (const e of t.events) {
-      if (e.at < i.since) continue
-      if (e.type === 'started') open = e.at
-      if (e.type === 'exited') {
-        if (open !== null) taskMs += e.at - open
-        open = null
-        tokens += e.tokens ?? 0
-      }
-      if (e.type === 'pr') shipped += 1
-      if (e.type === 'verify' && !sawVerify) {
-        sawVerify = true
-        firstVerifyTotal += 1
-        if (e.code === 0 && e.tests > 0) firstVerifyPass += 1
-      }
+    const r = t.record.runTotals(i.since)
+    taskMs += r.taskMs
+    tokens += r.tokens
+    shipped += r.prs
+    if (r.firstVerifyPass !== null) {
+      firstVerifyTotal += 1
+      if (r.firstVerifyPass) firstVerifyPass += 1
     }
   }
   const merged = i.tasks.filter((t) => t.merged).length

@@ -24,7 +24,8 @@ import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { agentStatus } from './launchd.ts'
 import { launcherPath } from './setup.ts'
-import { openTask, specLine } from './task.ts'
+import { openTask } from './task.ts'
+import { specLine } from '../../record/lines.ts'
 import { readReview } from '../reviews.ts'
 import { headSha } from '../git.ts'
 import { appendEvent } from '../tasks.ts'
@@ -234,7 +235,7 @@ async function specNew(p: Project, a: Args): Promise<number> {
     fs.mkdirSync(dir, { recursive: true })
     if (sp.researchDir) fs.mkdirSync(sp.researchDir, { recursive: true })
     if (sp.tasksDir) fs.mkdirSync(sp.tasksDir, { recursive: true })
-    if (taskId) appendEvent(p.key, taskId, specLine(id, repo))
+    if (taskId) appendEvent(p.key, taskId, specLine(Date.now(), id, repo))
     const taskFile = sp.tasksDir ? taskFileTemplate(p) : undefined
     out(
       JSON.stringify(

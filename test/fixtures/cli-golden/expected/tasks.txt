@@ -2,9 +2,9 @@ $ bake tasks
 cwd: tool
 exit: 0
 --- stdout
-kit/20261122-kit-layout-8888  manual  Kit layout
+kit/20261122-kit-layout-8888  manual  Gamma
 lab/20261121-lab-probe-7777  manual  Lab probe
-tool/20261118-fix-the-pane-a1b2  manual  Fix the pane
+tool/20261118-fix-the-pane-a1b2  manual  Alpha
 tool/20261119-ship-docs-c3d4  manual  Ship the docs
 tool/20261120-queued-run-0a0b  pending  Queued run
 

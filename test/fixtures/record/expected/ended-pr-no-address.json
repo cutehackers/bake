@@ -1,0 +1,93 @@
+{
+  "parse": {
+    "count": 3,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "ended-pr-no-address",
+    "title": "Ended pr without an address",
+    "mode": "interactive",
+    "state": null,
+    "holder": "sess-noaddr-1",
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": {
+      "reason": "pr"
+    },
+    "taskFiles": null,
+    "updatedAt": 1779000120000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": false,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "Ended pr without an address",
+      "listed": false
+    },
+    "bare": {
+      "status": "manual",
+      "title": "Ended pr without an address",
+      "listed": false
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "ended-pr-no-address",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": "sess-noaddr-1",
+      "mode": "interactive",
+      "updatedAt": 1779000120000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Ended pr without an address",
+      "noneGiven": "Ended pr without an address",
+      "emptySpecTitle": "Ended pr without an address"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

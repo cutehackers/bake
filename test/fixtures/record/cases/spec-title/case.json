@@ -1,0 +1,6 @@
+{
+  "specTitle": "Spec title from the spec file",
+  "request": { "title": "Request title", "branch": "bake/spec-title-req" },
+  "worktree": { "branch": "bake/spec-title-wt" },
+  "statusFile": { "status": "manual" }
+}

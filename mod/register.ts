@@ -17,11 +17,12 @@ import { detect, postInput, taskBinding } from '../lib/stage.ts'
 import { effectiveAdapter } from '../lib/adapter.ts'
 import { adaptersDirFor, homeFor, projectNames, repoFor, repoForStat, resolveContext, unattendedKey } from '../lib/context.ts'
 import type { Context, ContextFacts, EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
-import { actionLabel, copyNotice, filesModel, paneModel, paneResources, progressSummary, renderFilesLines, renderLines, renderSvg, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
+import { actionLabel, copyNotice, filesModel, paneModel, paneResources, paneTaskContext, progressSummary, renderFilesLines, renderLines, renderSvg, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
 import type { FileAction, FileGroup, FileItem, FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
-import { parseEvents } from '../lib/status.ts'
-import { foldRecord, isOpen, seedState, taskListRow } from '../lib/taskrecord.ts'
-import type { TaskView } from '../lib/taskrecord.ts'
+import { isOpen, seedState, taskListRow } from '../lib/record/fold.ts'
+import { restoredStage } from '../lib/record/progress.ts'
+import { RECORD_FILE, recordPath, taskFolder } from '../lib/record/files.ts'
+import type { TaskView } from '../lib/record/fold.ts'
 import { emptyState } from '../lib/types.ts'
 import { effectiveLayout, specLocation } from '../lib/speclayout.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
@@ -247,7 +248,7 @@ async function logRender($: any, entry: Record<string, unknown>): Promise<void> 
 }
 
 function taskRecord(id: string): string {
-  return home + '/' + state.project + '/tasks/' + id + '/events.jsonl'
+  return recordPath(home, state.project, id)
 }
 
 function point(id: string | null): void {
@@ -303,7 +304,7 @@ async function refreshTask($: any): Promise<void> {
   }
   if (!r.changed || !r.value) return
   try {
-    task = foldRecord(taskId, r.value.events)
+    task = r.value.forTask(taskId).view
     taskMtime = r.mtime
     if (seed && task.state) state = seedState(task, sessionId, state.project, Date.now())
     seed = false
@@ -396,15 +397,7 @@ async function refreshSpec($: any): Promise<void> {
 function drawn(): { state: StageState; ctx?: PaneTaskContext } {
   if (picked) return drawnPicked(picked)
   if (!task || (!taskId && !taskArchived)) return { state }
-  const ctx: PaneTaskContext = {
-    id: task.id,
-    title: task.title,
-    holder: task.holder,
-    mine: task.holder === null || task.holder === sessionId,
-    ended: task.ended?.reason ?? null,
-    archived: taskArchived,
-    spec: task.specId ? (specText ?? task.specId) : null,
-  }
+  const ctx = paneTaskContext(task.id, task, { sessionId, archived: taskArchived, specTitle: specText })
   if (task.ended && ownAfterEnd) return { state, ctx }
   return { state: task.state ? { ...task.state, project: state.project } : state, ctx }
 }
@@ -412,16 +405,7 @@ function drawn(): { state: StageState; ctx?: PaneTaskContext } {
 // D73: a picked task is drawn from its own record: never mine, held by whoever holds it.
 function drawnPicked(p: NonNullable<typeof picked>): { state: StageState; ctx: PaneTaskContext } {
   const v = p.view
-  const ctx: PaneTaskContext = {
-    id: p.id,
-    title: v?.title ?? null,
-    holder: v?.holder ?? null,
-    mine: false,
-    ended: v?.ended?.reason ?? null,
-    archived: p.archived,
-    spec: v?.specId ? (p.spec ?? v.specId) : null,
-    picked: true,
-  }
+  const ctx = paneTaskContext(p.id, v, { sessionId: null, archived: p.archived, specTitle: p.spec, picked: true })
   const st = v?.state ? { ...v.state, project: p.project } : emptyState(sessionId, p.project, 0)
   return { state: st, ctx }
 }
@@ -489,11 +473,11 @@ async function loadPickList($: any): Promise<void> {
     if (id === taskId) continue
     let text: string
     try {
-      text = String(await $.fs.read(root + '/' + id + '/events.jsonl'))
+      text = String(await $.fs.read(recordPath(home, state.project, id)))
     } catch {
       continue
     }
-    const v = foldRecord(id, parseEvents(text).events)
+    const v = parseTaskRecord(text).forTask(id).view
     if (!isOpen(v)) continue
     list.push(progressSummary(adapter.graph, v, { project: state.project, skill: skillName, specTitle: v.specId ? await readSpecTitle($, v.specId, await repoOf($, v)) : null, fallbackTitle: null }))
   }
@@ -517,7 +501,7 @@ async function refreshPicked($: any): Promise<void> {
   if (!r.changed || !r.value) return
   let v: TaskView
   try {
-    v = foldRecord(picked.id, r.value.events)
+    v = r.value.forTask(picked.id).view
   } catch {
     // try again on the next event
     pickedRecords.forget(path)
@@ -536,7 +520,7 @@ async function refreshPicked($: any): Promise<void> {
 }
 
 function pickedRecord(p: { id: string; project: string }): string {
-  return home + '/' + p.project + '/tasks/' + p.id + '/events.jsonl'
+  return recordPath(home, p.project, p.id)
 }
 
 async function pick($: any, id: string, project = state.project, spec: string | null = null): Promise<void> {
@@ -626,49 +610,28 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
     const ids = new Set<string>((await listNames($, root + '/queue', 'file')).map((n) => n.replace(/\.json$/, '')))
     for (const d of await listNames($, root + '/tasks', 'dir')) ids.add(d)
     for (const id of ids) {
-      const dir = root + '/tasks/' + id
+      const dir = taskFolder(home, project, id)
       // An appended line moves the file's mtime, not the folder's (D45).
-      sig.push(await mtime($, dir), await mtime($, dir + '/events.jsonl'))
+      sig.push(await mtime($, dir), await mtime($, dir + '/' + RECORD_FILE))
       const req = await floorJson.get(root + '/queue/' + id + '.json')
       const st = await floorJson.get(dir + '/status.json')
-      const events = ((await floorRecords.get(dir + '/events.jsonl')) ?? parseEvents('')).events
-      const view = foldRecord(id, events)
+      const rec = ((await floorRecords.get(dir + '/' + RECORD_FILE)) ?? parseTaskRecord('')).forTask(id)
+      const view = rec.view
       // D105: the same row as `bake tasks`: listed until it ends, is merged or archived (결정10).
       const row = taskListRow(id, view, st, req)
       if (!row.listed) continue
       // The stage comes from the record's last `stage` line; a record without one falls back to the state
       // file of the last session that started the task.
-      let stage: string | null = view.state?.stage ?? null
-      let waiting = view.state?.waiting ?? false
-      let drawnView = view
-      if (!view.state) {
-        let session: string | null = null
-        for (const ev of events) if (ev.type === 'started' && typeof ev.session_id === 'string') session = ev.session_id
-        const ss = session ? await floorJson.get(root + '/state/' + session + '.json') : null
-        stage = ss?.stage ?? null
-        waiting = ss?.waiting === true
-        if (session && typeof ss?.stage === 'string') {
-          drawnView = {
-            ...view,
-            state: {
-              ...emptyState(session, project, 0),
-              stage: ss.stage,
-              route: typeof ss.route === 'string' ? ss.route : null,
-              done: Array.isArray(ss.done) ? ss.done : [],
-              waiting,
-              uncertain: ss.uncertain === true,
-              blocked: typeof ss.blocked === 'string' && ss.blocked ? ss.blocked : null,
-            },
-          }
-        }
-      }
+      const session = view.state ? null : rec.lastSession
+      const { stage, waiting, view: drawnView } = restoredStage(view, session, session ? await floorJson.get(root + '/state/' + session + '.json') : null, project)
       const status = row.status
       const specPath = view.specId ? await specFileOf(view) : null
       // spec.md is read only when its path is new or its mtime moved; a missing or unreadable file gives null (the
       // spec id is drawn) and is looked at again next round (FloorCache).
       const title = specPath ? await floorTitles.get(specPath) : null
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
-      tasks.push({ id, project, title: row.title, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
+      // O4: the row's title is the summary's (titleOf with the spec title read above).
+      tasks.push({ id, project, title: summary.title, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
     }
     for (const name of await listNames($, root + '/inbox', 'file')) {
       const id = name.replace(/\.json$/, '')

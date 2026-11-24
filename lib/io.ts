@@ -4,10 +4,8 @@
 
 import { validateAdapter } from './adapter.ts'
 import { specTitle } from './render.ts'
-import { parseEvents } from './status.ts'
-import type { TaskEvent } from './status.ts'
-import { foldRecord } from './taskrecord.ts'
-import type { TaskView } from './taskrecord.ts'
+import { parseRecord } from './record/record.ts'
+import type { ParsedRecord, TaskRecord } from './record/record.ts'
 import type { Adapter } from './types.ts'
 
 export interface Reader {
@@ -84,16 +82,13 @@ export async function readOnce<T>(reader: Reader, path: string, parse: Parse<T>)
 
 // --- shared loaders: each is a Parse for MtimeCache and a one-shot load ---
 
-// Task record (`tasks/<id>/events.jsonl`): parseEvents, as lib/node/tasks.ts readEvents and readRecord do.
-export const parseTaskRecord: Parse<{ events: TaskEvent[]; brokenLast: boolean }> = parseEvents
+// Task record (`tasks/<id>/events.jsonl`): parsed lines that become the task's projections once the id is known
+// (spec 2026-11-24-arch-restructure I4: a caller never gets the event array). The mtime caches keep this.
+export const parseTaskRecord: Parse<ParsedRecord> = parseRecord
 
-// The record folded to its view, as mod refreshTask and refreshPicked do.
-export function taskView(id: string): Parse<TaskView> {
-  return (text) => foldRecord(id, parseEvents(text).events)
-}
-
-export function loadTaskRecord(reader: Reader, path: string): Promise<{ events: TaskEvent[]; brokenLast: boolean } | null> {
-  return readOnce(reader, path, parseTaskRecord)
+// One read of a task record as its projections; null when it cannot be read.
+export async function loadTaskRecord(reader: Reader, path: string, id: string): Promise<TaskRecord | null> {
+  return (await readOnce(reader, path, parseTaskRecord))?.forTask(id) ?? null
 }
 
 // spec.md title: the first heading outside a code fence (lib/render.ts specTitle).

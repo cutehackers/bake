@@ -3,12 +3,11 @@
 
 import path from 'node:path'
 import { gateApprovals } from '../approval.ts'
-import { foldRecord } from '../taskrecord.ts'
 import { BAKE_ROOT } from './home.ts'
 import { run } from './git.ts'
 import type { Project } from './project.ts'
 import { readState } from './stagefile.ts'
-import { readRecord } from './tasks.ts'
+import { existingRecord } from './tasks.ts'
 import type { BakeEvent } from '../types.ts'
 
 // The lines to hand the model, or '' when the answer records nothing.
@@ -16,8 +15,7 @@ export async function recordApprovals(p: Project, sessionId: string, ev: BakeEve
   if (ev.kind !== 'tool' || ev.tool !== 'AskUserQuestion' || ev.phase !== 'post' || ev.agentId || process.env.BAKE_TASK_ID) return ''
   try {
     const taskId = (await readState(p, sessionId)).task_id ?? null
-    const events = taskId ? await readRecord(p.key, taskId) : null
-    const specId = taskId && events ? foldRecord(taskId, events).specId : null
+    const specId = taskId ? ((await existingRecord(p.key, taskId))?.view.specId ?? null) : null
     const done: string[] = []
     for (const args of gateApprovals(ev.input as Parameters<typeof gateApprovals>[0], { specId })) {
       const r = run('node', [path.join(BAKE_ROOT, 'bin', 'bake.ts'), ...args], { cwd, timeoutMs: 60_000 })

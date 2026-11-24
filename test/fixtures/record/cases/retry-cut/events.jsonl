@@ -1,0 +1,9 @@
+{"type":"started","at":1779000000000,"session_id":"sess-retry-1","reason":"new"}
+{"type":"opened","at":1779000060000}
+{"type":"needs_interactive","at":1779000070000,"item_id":"interactive-retry-1","tool":"WebFetch"}
+{"type":"exited","at":1779000120000,"code":1,"tokens":1200}
+{"type":"retry","at":1779000180000}
+{"type":"started","at":1779000240000,"session_id":"sess-retry-2","reason":"new"}
+{"type":"exited","at":1779000300000,"code":0,"tokens":3400}
+{"type":"pushed","at":1779000310000,"branch":"bake/retry-cut"}
+{"type":"pr","at":1779000320000,"url":"https://github.com/me/tool/pull/7"}

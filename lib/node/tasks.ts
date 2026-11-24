@@ -4,8 +4,13 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { appendJsonl, listDirs, listFiles, readJson, writeJsonAtomic, writeOnce, exists } from './fsx.ts'
 import { projectDirs, taskDir } from './home.ts'
-import type { StatusFile, TaskEvent } from '../status.ts'
-import { loadTaskRecord } from '../io.ts'
+import type { StatusFile } from '../record/status.ts'
+import type { TaskEvent } from '../record/fold.ts'
+import { parseEvents } from '../record/fold.ts'
+import { RECORD_FILE } from '../record/files.ts'
+import { emptyRecord, projectRecord } from '../record/record.ts'
+import type { TaskRecord } from '../record/record.ts'
+import { loadTaskRecord, readOnce } from '../io.ts'
 import { nodeReader } from './reader.ts'
 
 export interface TaskRequest {
@@ -42,23 +47,53 @@ export function readRequest(project: string, id: string): TaskRequest | null {
   return readJson<TaskRequest>(path.join(projectDirs(project).queue, `${id}.json`))
 }
 
+// spec 2026-11-24-arch-restructure D9: the one place on the node side that knows where a task record is. Every line
+// comes from lib/record/lines.ts and goes through appendEvent.
 export function eventsFile(project: string, id: string): string {
-  return path.join(taskDir(project, id), 'events.jsonl')
+  return path.join(taskDir(project, id), RECORD_FILE)
 }
 
 export function appendEvent(project: string, id: string, ev: TaskEvent): void {
   appendJsonl(eventsFile(project, id), ev)
 }
 
-// spec 2026-11-24-arch-restructure I8: the shared task record loader with the node Reader. Empty when unreadable.
-export async function readEvents(project: string, id: string): Promise<{ events: TaskEvent[]; brokenLast: boolean }> {
-  return (await loadTaskRecord(nodeReader, eventsFile(project, id))) ?? { events: [], brokenLast: false }
+// spec 2026-11-24-arch-restructure I4, I8: the task's record as its projections, read with the shared loader and the
+// node Reader. A record that cannot be read has no lines.
+export async function taskRecord(project: string, id: string): Promise<TaskRecord> {
+  return (await loadTaskRecord(nodeReader, eventsFile(project, id), id)) ?? emptyRecord(id)
 }
 
 // The task record for the stage hooks (D45): null when the file is missing or cannot be read, so a caller
 // can tell "no record" from "a record with no lines" and never recreates an archived folder.
-export async function readRecord(project: string, id: string): Promise<TaskEvent[] | null> {
-  return (await loadTaskRecord(nodeReader, eventsFile(project, id)))?.events ?? null
+export async function existingRecord(project: string, id: string): Promise<TaskRecord | null> {
+  return loadTaskRecord(nodeReader, eventsFile(project, id), id)
+}
+
+function archivedFile(project: string, month: string, id: string): string {
+  return path.join(projectDirs(project).archive, month, id, 'task', RECORD_FILE)
+}
+
+// Archived task ids (archive/<month>/<task-id>/), month by month: the given months, or every month there is.
+function archivedIds(project: string, months?: string[]): { month: string; id: string }[] {
+  const archive = projectDirs(project).archive
+  return (months ?? listDirs(archive)).flatMap((month) => listDirs(path.join(archive, month)).map((id) => ({ month, id })))
+}
+
+// Archived task records (archive/<month>/<task-id>/task/events.jsonl) as projections. An unreadable record has no lines.
+export async function archivedRecords(project: string, months?: string[]): Promise<TaskRecord[]> {
+  const out: TaskRecord[] = []
+  for (const { month, id } of archivedIds(project, months)) out.push((await loadTaskRecord(nodeReader, archivedFile(project, month, id), id)) ?? emptyRecord(id))
+  return out
+}
+
+// F3 metrics input (lib/metrics.ts MetricsInput.tasks): every live task, then every archived one (counted as merged),
+// each with its lines before `until`. An unreadable record has no lines.
+export async function metricTasks(project: string, until: number): Promise<{ record: TaskRecord; merged: boolean }[]> {
+  const record = async (file: string, id: string) => projectRecord(id, ((await readOnce(nodeReader, file, parseEvents))?.events ?? []).filter((e) => e.at < until))
+  const out: { record: TaskRecord; merged: boolean }[] = []
+  for (const id of taskIds(project)) out.push({ record: await record(eventsFile(project, id), id), merged: false })
+  for (const { month, id } of archivedIds(project)) out.push({ record: await record(archivedFile(project, month, id), id), merged: true })
+  return out
 }
 
 export function statusFile(project: string, id: string): string {
@@ -94,12 +129,4 @@ export function taskIds(project: string): string[] {
 
 export function isQueued(project: string, id: string): boolean {
   return exists(path.join(projectDirs(project).queue, `${id}.json`))
-}
-
-export function lastSession(events: TaskEvent[]): string | null {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]
-    if (e.type === 'started') return e.session_id
-  }
-  return null
 }

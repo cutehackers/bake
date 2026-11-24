@@ -6,6 +6,7 @@ import { validateProposals, d9Allows } from '../lib/retro.ts'
 import type { Proposal, RetroContext } from '../lib/retro.ts'
 import { gateRecords, gateStats, gateProposals } from '../lib/gates.ts'
 import { computeMetrics, regressed } from '../lib/metrics.ts'
+import { projectRecord } from '../lib/record/record.ts'
 import type { Correction } from '../lib/types.ts'
 
 test('parseDiff collects added lines per file across commits', () => {
@@ -146,7 +147,7 @@ test('metrics from records', () => {
     ],
     corrections: [corr('c1'), { ...corr('ci1'), source: 'ci' }],
     gates: [],
-    tasks: [{ id: 't', merged: true, events: [{ type: 'started', at: 0, session_id: 's' }, { type: 'verify', at: 1, code: 0, tests: 3 }, { type: 'pr', at: 2, url: 'u' }, { type: 'exited', at: 120_000, code: 0, tokens: 50 }] }],
+    tasks: [{ merged: true, record: projectRecord('t', [{ type: 'started', at: 0, session_id: 's' }, { type: 'verify', at: 1, code: 0, tests: 3 }, { type: 'pr', at: 2, url: 'u' }, { type: 'exited', at: 120_000, code: 0, tokens: 50 }]) }],
     stageLog: [{ at: 1, session_id: 's', stage: 'implement', uncertain: true }, { at: 2, session_id: 's', stage: 'verify', uncertain: false }],
     answerLatencyMs: [60_000],
   })

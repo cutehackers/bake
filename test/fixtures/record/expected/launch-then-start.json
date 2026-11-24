@@ -1,0 +1,94 @@
+{
+  "parse": {
+    "count": 2,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "launch-then-start",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000200000
+  },
+  "lastSession": "sess-launch-1",
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "running",
+      "action": {
+        "kind": "over-time",
+        "minutes": 16665
+      }
+    },
+    "open": {
+      "status": "running",
+      "action": {
+        "kind": "over-time",
+        "minutes": 16665
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "running",
+      "action": {
+        "kind": "over-time",
+        "minutes": 16665
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "launching",
+      "title": "launch-then-start",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "launch-then-start",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "launch-then-start",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000200000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "launch-then-start",
+      "noneGiven": "launch-then-start",
+      "emptySpecTitle": "launch-then-start"
+    }
+  },
+  "branchOf": {
+    "withRequest": "bake/launch-then-start",
+    "withoutRequest": "bake/launch-then-start",
+    "withoutRequestFromEvents": "bake/launch-then-start"
+  }
+}

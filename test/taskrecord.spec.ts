@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STALE_MS, foldRecord, isOpen, needsCleanup, seedState } from '../lib/taskrecord.ts'
-import { computeStatus, parseEvents } from '../lib/status.ts'
-import type { StatusInput, TaskEvent } from '../lib/status.ts'
+import { STALE_MS, foldRecord, isOpen, needsCleanup, seedState } from '../lib/record/fold.ts'
+import { computeStatus } from '../lib/record/status.ts'
+import { parseEvents } from '../lib/record/fold.ts'
+import type { StatusInput } from '../lib/record/status.ts'
+import type { TaskEvent } from '../lib/record/fold.ts'
 
 const A = 'aaaaaaaa-1111-2222-3333-444444444444'
 const B = 'bbbbbbbb-1111-2222-3333-444444444444'

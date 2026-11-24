@@ -5,8 +5,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { computeStatus } from '../lib/status.ts'
-import type { StatusInput, TaskEvent } from '../lib/status.ts'
+import { computeStatus } from '../lib/record/status.ts'
+import type { StatusInput } from '../lib/record/status.ts'
+import type { TaskEvent } from '../lib/record/fold.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -253,10 +254,10 @@ test('D106: a task idle for three days asks once; Finished archives it, Keep ope
 })
 
 test('D105: floor and bake tasks draw a task row the same way', async () => {
-  const { taskListRow, foldRecord } = await import('../lib/taskrecord.ts')
+  const { taskListRow, foldRecord } = await import('../lib/record/fold.ts')
   const v = foldRecord('t1', [created, bound, stage])
   assert.deepEqual(taskListRow('t1', v, null, null), { status: 'manual', title: 't', listed: true })
-  assert.deepEqual(taskListRow('t1', v, { status: 'failed' }, { title: 'req' }), { status: 'failed', title: 'req', listed: true })
+  assert.deepEqual(taskListRow('t1', v, { status: 'failed' }, { title: 'req' }), { status: 'failed', title: 't', listed: true })
   const u = foldRecord('q1', [])
   assert.deepEqual(taskListRow('q1', u, null, { title: 'queued' }), { status: 'pending', title: 'queued', listed: true })
   assert.equal(taskListRow('x', u, null, null).listed, false)

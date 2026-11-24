@@ -1,0 +1,114 @@
+{
+  "parse": {
+    "count": 8,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "spec-title",
+    "title": "Record title",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-spec-1",
+      "project": "golden",
+      "stage": "spec-review",
+      "route": "design-first",
+      "done": [
+        "intake",
+        "triage",
+        "interview",
+        "spec"
+      ],
+      "waiting": true,
+      "uncertain": false,
+      "actor": null,
+      "entered_at": null,
+      "updated_at": 1779000120000,
+      "rework": null,
+      "rounds": {},
+      "blocked": null
+    },
+    "holder": "sess-spec-1",
+    "specId": "2026-05-04-spec-title",
+    "repo": "/work/tool-wt",
+    "specPath": "docs/specs/2026-05-04-spec-title/spec.md",
+    "tasksDir": "docs/specs/2026-05-04-spec-title/tasks",
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000420000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-spec-title-2026-05-17"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-spec-title-2026-05-17"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-spec-title-2026-05-17"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "2026-05-04-spec-title",
+      "listed": true
+    },
+    "bare": {
+      "status": "manual",
+      "title": "2026-05-04-spec-title",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "spec-title",
+      "project": "golden",
+      "title": "Spec title from the spec file",
+      "stage": "Spec review",
+      "progress": "Design-first · step 5 of 12",
+      "turn": "waiting",
+      "files": null,
+      "holder": "sess-spec-1",
+      "mode": "interactive",
+      "updatedAt": 1779000420000
+    },
+    "titles": {
+      "specAndRequest": "Spec title from the spec file",
+      "requestOnly": "2026-05-04-spec-title",
+      "noneGiven": "2026-05-04-spec-title",
+      "emptySpecTitle": "2026-05-04-spec-title"
+    }
+  },
+  "branchOf": {
+    "withRequest": "bake/spec-title-wt",
+    "withoutRequest": "bake/spec-title-wt",
+    "withoutRequestFromEvents": "bake/spec-title-wt"
+  }
+}

@@ -1,0 +1,11 @@
+{"type":"created","at":1779000000000,"mode":"interactive","title":"Bound lines and a handover","project":"golden"}
+{"type":"bound","at":1779000060000,"session_id":"sess-bound-a"}
+{"type":"stage","at":1779000120000,"session_id":"sess-bound-a","stage":"review","route":"direct","done":["intake","triage","plan","implement","verify"],"waiting":true,"uncertain":false,"actor":"reviewer","rework":{"kind":"rework","from":"review","round":2,"max":3},"rounds":{"review":2},"blocked":"review found two problems"}
+{"type":"unbound","at":1779000180000,"session_id":"sess-bound-a","reason":"unbind"}
+{"type":"bound","at":1779000240000,"session_id":"sess-bound-b"}
+{"type":"stage","at":1779000240000,"session_id":"sess-bound-b","stage":"review","route":"direct","done":["intake","triage","plan","implement","verify"],"waiting":true,"uncertain":false,"actor":"reviewer","rework":{"kind":"rework","from":"review","round":2,"max":3},"rounds":{"review":2},"blocked":"review found two problems"}
+{"type":"unbound","at":1779000300000,"session_id":"sess-bound-a","reason":"unbind"}
+{"type":"task-files","at":1779000360000,"total":3}
+{"type":"task-files","at":1779000420000,"total":3,"done":"10-first.md"}
+{"type":"task-files","at":1779000480000,"total":4,"done":"10-first.md"}
+{"type":"task-files","at":1779000540000,"total":4,"done":"20-second.md"}

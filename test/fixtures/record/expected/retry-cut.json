@@ -1,0 +1,93 @@
+{
+  "parse": {
+    "count": 9,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "retry-cut",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": "bake/retry-cut",
+    "pr": "https://github.com/me/tool/pull/7",
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000320000
+  },
+  "lastSession": "sess-retry-2",
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "exited 0 without an open pull request"
+      }
+    },
+    "open": {
+      "status": "done",
+      "action": {
+        "kind": "await-merge"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "exited 0 without an open pull request"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": false,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "running",
+      "title": "Retry cut request",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "retry-cut",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "retry-cut",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000320000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Retry cut request",
+      "noneGiven": "retry-cut",
+      "emptySpecTitle": "Retry cut request"
+    }
+  },
+  "branchOf": {
+    "withRequest": "bake/retry-cut-req",
+    "withoutRequest": "bake/retry-cut",
+    "withoutRequestFromEvents": "bake/retry-cut"
+  }
+}

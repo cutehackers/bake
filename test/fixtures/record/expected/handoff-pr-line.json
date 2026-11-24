@@ -1,0 +1,122 @@
+{
+  "parse": {
+    "count": 6,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "handoff-pr-line",
+    "title": "Handoff pr line only",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-handoff-1",
+      "project": "golden",
+      "stage": "handoff",
+      "route": "design-first",
+      "done": [
+        "intake",
+        "triage",
+        "interview",
+        "spec",
+        "spec-review",
+        "slice",
+        "plan",
+        "implement",
+        "accept",
+        "verify",
+        "review"
+      ],
+      "waiting": false,
+      "uncertain": false,
+      "actor": null,
+      "entered_at": null,
+      "updated_at": 1779000120000,
+      "rework": null,
+      "rounds": {
+        "review": 1
+      },
+      "blocked": null
+    },
+    "holder": "sess-handoff-1",
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": "feat/handoff-branch",
+    "pr": "https://github.com/me/tool/pull/12",
+    "ended": {
+      "reason": "pr"
+    },
+    "taskFiles": null,
+    "updatedAt": 1779000300000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": false,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "Handoff pr line only",
+      "listed": false
+    },
+    "bare": {
+      "status": "manual",
+      "title": "Handoff pr line only",
+      "listed": false
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "handoff-pr-line",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": "Handoff",
+      "progress": "Design-first · step 12 of 12",
+      "turn": null,
+      "files": null,
+      "holder": "sess-handoff-1",
+      "mode": "interactive",
+      "updatedAt": 1779000300000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Handoff pr line only",
+      "noneGiven": "Handoff pr line only",
+      "emptySpecTitle": "Handoff pr line only"
+    }
+  },
+  "branchOf": {
+    "withRequest": "feat/handoff-branch",
+    "withoutRequest": "feat/handoff-branch",
+    "withoutRequestFromEvents": "feat/handoff-branch"
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "parse": {
+    "count": 11,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "bound-handover",
+    "title": "Bound lines and a handover",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-bound-b",
+      "project": "golden",
+      "stage": "review",
+      "route": "direct",
+      "done": [
+        "intake",
+        "triage",
+        "plan",
+        "implement",
+        "verify"
+      ],
+      "waiting": true,
+      "uncertain": false,
+      "actor": "reviewer",
+      "entered_at": null,
+      "updated_at": 1779000240000,
+      "rework": {
+        "kind": "rework",
+        "from": "review",
+        "round": 2,
+        "max": 3
+      },
+      "rounds": {
+        "review": 2
+      },
+      "blocked": "review found two problems"
+    },
+    "holder": "sess-bound-b",
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": {
+      "total": 4,
+      "done": [
+        "10-first.md",
+        "20-second.md"
+      ]
+    },
+    "updatedAt": 1779000540000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-bound-handover-2026-05-17"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-bound-handover-2026-05-17"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-bound-handover-2026-05-17"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "Bound lines and a handover",
+      "listed": true
+    },
+    "bare": {
+      "status": "manual",
+      "title": "Bound lines and a handover",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "bound-handover",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": "Code review",
+      "progress": "Direct · step 7 of 8",
+      "turn": "stopped",
+      "files": {
+        "done": 2,
+        "total": 4
+      },
+      "holder": "sess-bound-b",
+      "mode": "interactive",
+      "updatedAt": 1779000540000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Bound lines and a handover",
+      "noneGiven": "Bound lines and a handover",
+      "emptySpecTitle": "Bound lines and a handover"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

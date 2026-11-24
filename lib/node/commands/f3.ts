@@ -9,7 +9,7 @@ import { resolveProject, resolveProjectByKey, rememberProject } from '../project
 import type { Project } from '../project.ts'
 import { ensureDir, listDirs, listFiles, readJson, readJsonl, writeJsonAtomic, appendJsonl } from '../fsx.ts'
 import { loadCorrections } from '../corrections.ts'
-import { readEvents, taskIds } from '../tasks.ts'
+import { metricTasks } from '../tasks.ts'
 import { listItems, readAnswer, createItem, closedByPerson, closeDecidedItems } from '../inbox.ts'
 import { git, headSha, run } from '../git.ts'
 import { computeMetrics, regressed } from '../../metrics.ts'
@@ -23,7 +23,6 @@ import { sanitize } from '../../mask.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { forbiddenNames } from './f0.ts'
-import type { TaskEvent } from '../../status.ts'
 
 function projectFor(a: Args): Project {
   const key = flag(a, 'project')
@@ -35,21 +34,8 @@ function projectFor(a: Args): Project {
 
 // ---------- metrics ----------
 
-function archivedTasks(p: Project): { id: string; events: TaskEvent[]; merged: boolean }[] {
-  const out: { id: string; events: TaskEvent[]; merged: boolean }[] = []
-  for (const month of listDirs(p.dirs.archive)) {
-    for (const id of listDirs(path.join(p.dirs.archive, month))) {
-      const evFile = path.join(p.dirs.archive, month, id, 'task', 'events.jsonl')
-      out.push({ id, events: readJsonl<TaskEvent>(evFile), merged: true })
-    }
-  }
-  return out
-}
-
 export async function gatherMetrics(p: Project, since: number, until = Number.POSITIVE_INFINITY): Promise<Metrics> {
   const within = <T extends { at: number }>(xs: T[]) => xs.filter((x) => x.at < until)
-  const live: { id: string; events: TaskEvent[]; merged: boolean }[] = []
-  for (const id of taskIds(p.key)) live.push({ id, events: (await readEvents(p.key, id)).events.filter((e) => e.at < until), merged: false })
   const latency: number[] = []
   for (const it of listItems(p.key)) {
     const ans = readAnswer(p.key, it.id)
@@ -61,7 +47,8 @@ export async function gatherMetrics(p: Project, since: number, until = Number.PO
     runs: within(readJsonl<RunRecord>(p.dirs.runs)),
     corrections: loadCorrections(p.key).filter((c) => Date.parse(c.created_at) < until),
     gates: within(readJsonl<GateRecord>(p.dirs.gates)),
-    tasks: [...live, ...archivedTasks(p).map((t) => ({ ...t, events: t.events.filter((e) => e.at < until) }))],
+    // Live tasks, then archived ones (merged), read by lib/node/tasks.ts (spec 2026-11-24-arch-restructure I4).
+    tasks: await metricTasks(p.key, until),
     stageLog: within(readJsonl<StageLogRecord>(p.dirs.stageLog)),
     answerLatencyMs: latency.filter((x) => x >= 0),
   })

@@ -1,9 +1,9 @@
 // One task's workflow documents (spec 2026-11-24-pane-workflow-docs D1, D2, D4, D5, I1, I4, I5). Pure: no node
 // built-ins and no file reads, so the pane, its remote chips and `bake task docs` draw the same list.
 
-import { specLocation } from './speclayout.ts'
-import type { ResolvedLayout } from './speclayout.ts'
-import type { TaskView } from './taskrecord.ts'
+import { specLocation } from '../speclayout.ts'
+import type { ResolvedLayout } from '../speclayout.ts'
+import type { TaskView } from './fold.ts'
 
 export type DocGroup = 'task' | 'spec' | 'project' | 'delivery'
 export type DocSource = 'record' | 'layout' | 'artifact' | 'named'

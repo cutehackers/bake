@@ -6,12 +6,12 @@ import fs, { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { workflowDocs } from '../lib/docs.ts'
-import type { DocEntry, DocRoots } from '../lib/docs.ts'
+import { workflowDocs } from '../lib/record/docs.ts'
+import type { DocEntry, DocRoots } from '../lib/record/docs.ts'
 import { effectiveLayout } from '../lib/speclayout.ts'
 import type { ResolvedLayout } from '../lib/speclayout.ts'
-import { foldRecord } from '../lib/taskrecord.ts'
-import type { TaskEvent } from '../lib/status.ts'
+import { foldRecord } from '../lib/record/fold.ts'
+import type { TaskEvent } from '../lib/record/fold.ts'
 
 const REPO = '/w/repo'
 const STATUS = '/h/.bake/demo/specs'
@@ -181,11 +181,18 @@ test('the $BAKE_HOME layout needs no repo root', () => {
   )
 })
 
-test('I1: lib/docs.ts imports no node built-in module', () => {
-  const src = readFileSync(new URL('../lib/docs.ts', import.meta.url), 'utf8')
+test('I1: lib/record/docs.ts imports only the pure layer', () => {
+  const file = new URL('../lib/record/docs.ts', import.meta.url)
+  const src = readFileSync(file, 'utf8')
   const specifiers = [...src.matchAll(/\bfrom\s+['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\bimport\s+['"]([^'"]+)['"]/g)].map((m) => m[1] ?? m[2] ?? m[3])
   assert.ok(specifiers.length > 0)
-  for (const s of specifiers) assert.ok(s.startsWith('./'), `unexpected import ${s}`)
+  const lib = new URL('../lib/', import.meta.url).href
+  const node = new URL('../lib/node/', import.meta.url).href
+  for (const s of specifiers) {
+    assert.ok(s.startsWith('./') || s.startsWith('../'), `unexpected import ${s}`)
+    const target = new URL(s, file).href
+    assert.ok(target.startsWith(lib) && !target.startsWith(node), `import outside the pure layer: ${s}`)
+  }
 })
 
 test('task files sort by their leading number, so 10 comes after 9', () => {

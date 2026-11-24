@@ -13,6 +13,7 @@ hooks/*.ts                Claude Code 이벤트 진입점 (stage-detect, headles
 bin/bake.ts               CLI 진입점
 mod/register.ts           workflow pane과 floor (Claude Code mod)
 lib/*.ts                  순수 함수. node 내장 모듈 없음. mod도 import한다
+lib/record/*.ts           작업 기록(events.jsonl) 해석과 투영. 순수 함수
 lib/node/*.ts             파일, git, 잠금, 알림 같은 I/O
 lib/node/commands/        CLI 명령 구현 (f0.ts–f4.ts, task.ts)
 ```
@@ -20,7 +21,7 @@ lib/node/commands/        CLI 명령 구현 (f0.ts–f4.ts, task.ts)
 지킬 원칙(그대로 둔다):
 
 - `lib/`는 순수 함수, I/O는 `lib/node/`와 진입점에만 둔다. 테스트 가능성이 이 경계에서 나온다.
-- 작업 상태는 `tasks/<id>/events.jsonl`에 덧붙이기만 하고, 읽는 쪽은 `foldRecord`(lib/taskrecord.ts)로 접는다.
+- 작업 상태는 `tasks/<id>/events.jsonl`에 덧붙이기만 하고, 읽는 쪽은 `foldRecord`(lib/record/fold.ts)로 접는다.
 - 이벤트에서 단계를 정하는 규칙은 `lib/stage.ts` 한 곳(D18), spec 위치 계산은 `lib/speclayout.ts` 한 곳(D86).
 
 ## 2. 폴더 구조
@@ -43,6 +44,7 @@ mod/
   tests/*.test.ts        claude plugin test가 읽는 mod 테스트
 lib/
   *.ts                   순수 함수. node 내장 모듈 금지. mod도 import한다
+  record/*.ts            작업 기록 해석과 투영(fold, record, status, docs, delivery, progress …)
   node/*.ts              파일, git, 잠금, 알림 I/O
   node/commands/*.ts     CLI 명령 구현
 test/
@@ -68,7 +70,7 @@ docs/
 개선안(§4)을 적용하면 늘어날 폴더와 파일:
 
 ```
-lib/context.ts, lib/docs.ts, lib/delivery.ts, lib/progress.ts   개선1, 개선2
+lib/context.ts, lib/record/*.ts                                 개선1, 개선2
 lib/view/*.ts, lib/draw/*.ts                                    개선5
 lib/node/commands/<group>.ts                                    개선4 (f0.ts–f4.ts 대신)
 mod/state.ts, mod/io.ts, mod/view.ts                            개선3
@@ -134,10 +136,10 @@ CLI(`lib/node/project.ts`), hook, mod가 모두 이 함수를 거친다. `bake s
 
 | 모듈 | 내놓는 것 | 쓰는 곳 |
 | --- | --- | --- |
-| `lib/taskrecord.ts` `foldRecord` | `TaskView` (지금 그대로) | 전부 |
-| `lib/docs.ts` `workflowDocs` | 작업의 문서 목록(spec, brief, breakdown, task 파일, research, named, 기록 폴더), 각 항목의 `kind: file\|dir` | pane, `bake task docs` |
-| `lib/delivery.ts` | 브랜치, PR, 끝난 이유 | pane, floor, `bake task list` |
-| `lib/progress.ts` | 단계 진행 요약 (`progressSummary`를 옮김) | pane, floor |
+| `lib/record/fold.ts` `foldRecord` | `TaskView` (지금 그대로) | 전부 |
+| `lib/record/docs.ts` `workflowDocs` | 작업의 문서 목록(spec, brief, breakdown, task 파일, research, named, 기록 폴더), 각 항목의 `kind: file\|dir` | pane, `bake task docs` |
+| `lib/record/delivery.ts` | 브랜치, PR, 끝난 이유 | pane, floor, `bake task list` |
+| `lib/record/progress.ts` | 단계 진행 요약 (`progressSummary`를 옮김) | pane, floor |
 
 규칙: 기록을 해석하는 코드는 이 모듈들에만 둔다. 화면과 CLI는 투영 결과를 받아 그리기만 한다.
 `workflowDocs`의 상세는 spec `2026-11-24-pane-workflow-docs`에서 정한다.

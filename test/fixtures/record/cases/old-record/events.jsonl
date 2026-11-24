@@ -1,0 +1,7 @@
+{"type":"created","at":1779000000000,"mode":"interactive","title":"Old record task","project":"golden"}
+{"type":"bound","at":1779000060000,"session_id":"sess-old-1"}
+{"type":"stage","at":1779000120000,"session_id":"sess-old-1","stage":"implement","route":"direct","done":["intake","triage","plan"],"waiting":false,"uncertain":false,"actor":null}
+not a json line in the middle
+{"type":"spec","at":1779000180000,"spec_id":"2026-05-01-old-spec"}
+{"type":"artifact","at":1779000240000,"kind":"spec","path":"docs/specs/old.md"}
+{"type":"stage","at":17790003

@@ -1,0 +1,100 @@
+{
+  "parse": {
+    "count": 2,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "launch-no-start",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000150000
+  },
+  "lastSession": "sess-nostart-1",
+  "stoppedSinceStart": true,
+  "status": {
+    "none": {
+      "status": "launching",
+      "action": {
+        "kind": "relaunch",
+        "attempts": 2,
+        "reason": "answer",
+        "answer_id": "gate-nostart-1"
+      }
+    },
+    "open": {
+      "status": "launching",
+      "action": {
+        "kind": "relaunch",
+        "attempts": 2,
+        "reason": "answer",
+        "answer_id": "gate-nostart-1"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "launching",
+      "action": {
+        "kind": "relaunch",
+        "attempts": 2,
+        "reason": "answer",
+        "answer_id": "gate-nostart-1"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "launching",
+      "title": "launch-no-start",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "launch-no-start",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "launch-no-start",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000150000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "launch-no-start",
+      "noneGiven": "launch-no-start",
+      "emptySpecTitle": "launch-no-start"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeStatus, parseEvents, LAUNCH_TIMEOUT_MS } from '../lib/status.ts'
-import type { StatusInput, TaskEvent } from '../lib/status.ts'
+import { computeStatus, LAUNCH_TIMEOUT_MS } from '../lib/record/status.ts'
+import { parseEvents } from '../lib/record/fold.ts'
+import type { StatusInput } from '../lib/record/status.ts'
+import type { TaskEvent } from '../lib/record/fold.ts'
 
 const base = (over: Partial<StatusInput> = {}): StatusInput => ({
   now: 10_000_000,

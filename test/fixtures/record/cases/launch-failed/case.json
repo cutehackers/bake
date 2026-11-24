@@ -1,0 +1,4 @@
+{
+  "statusFile": { "status": "failed", "launched_at": 1779000200000, "launch_attempts": 2, "reason": "new", "launch_failed": true },
+  "queued": true
+}

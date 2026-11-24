@@ -1,0 +1,8 @@
+{"type":"created","at":1779000000000,"mode":"interactive","title":"Record title","project":"golden"}
+{"type":"bound","at":1779000060000,"session_id":"sess-spec-1"}
+{"type":"stage","at":1779000120000,"session_id":"sess-spec-1","stage":"spec-review","route":"design-first","done":["intake","triage","interview","spec"],"waiting":true,"uncertain":false,"actor":null,"rework":null,"rounds":{},"blocked":null}
+{"type":"spec","at":1779000180000,"spec_id":"2026-05-03-first-spec","repo":"/work/tool"}
+{"type":"spec","at":1779000240000,"spec_id":"2026-05-04-spec-title","repo":"/work/tool-wt"}
+{"type":"artifact","at":1779000300000,"kind":"spec","path":"docs/specs/2026-05-04-spec-title/spec.md"}
+{"type":"artifact","at":1779000360000,"kind":"tasks","path":"docs/specs/2026-05-04-spec-title/tasks"}
+{"type":"artifact","at":1779000420000,"kind":"other","path":"docs/ignored.md"}
