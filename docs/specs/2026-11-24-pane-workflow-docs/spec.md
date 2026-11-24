@@ -394,119 +394,119 @@ mod의 `$.session.cwd()`가 세션 시작 폴더를 주는지, Bash에서 `cd`�
 ### A1. workflowDocs가 출처 넷을 묶음별로 합친다
 - covers: D1, D2, D4, I1, I5, F4, F12
 - check: test/workflow-docs.spec.ts
-- evidence:
+- evidence: test/workflow-docs.spec.ts "A1: all four sources together come out by group, and a named path equal to the spec is listed once", "A1/F4/I5: an artifact path equal to the layout path is one entry; a different one shows with its file name", "F5/F12: without a repo root, repo-side spec entries and named entries are left out", "I1: lib/docs.ts imports no node built-in module" (npm run check: ℹ pass 555, fail 0)
 
 spec id, `artifact` 줄, `task-files` 줄, `layout.named`를 조합한 기록마다 묶음과 순서가 기대값과 같다. 같은 경로는 한 번만 나온다. layout 경로와 `artifact` 경로가 다르면 둘 다 나오고 `artifact` 쪽 라벨에 파일 이름이 붙는다. 저장소 루트가 없으면 named 항목이 빠진다. `lib/docs.ts`는 node 내장 모듈을 import하지 않는다.
 
 ### A2. spec id 없이 artifact 줄만 있는 작업에도 Spec과 Tasks가 나온다
 - covers: D2, F3, F5
 - check: test/workflow-docs.spec.ts, test/render.spec.ts
-- evidence:
+- evidence: test/render.spec.ts "A2: artifact lines without a spec id give Spec and Tasks; neither gives Task record and Delivery only", "A2: with no repository the layout gives no place, so the Spec group has only the brief and breakdown"; test/workflow-docs.spec.ts "F5/D2: artifact paths are relative to the repository; without a repository root they are left out"
 
 `spec` 줄 없이 `artifact` 줄만 있는 기록의 `paneResources`에 Spec과 Tasks가 있다. `artifact` 줄도 layout도 없으면 Task record와 Delivery만 있다. `specLocation`이 null이면 brief와 breakdown만 Spec 묶음에 있다.
 
 ### A3. spec 줄의 repo와 pickRepo 순서
 - covers: D3, I3, F1
 - check: test/speclayout.spec.ts, test/taskrecord.spec.ts, test/task-command.spec.ts
-- evidence:
+- evidence: test/speclayout.spec.ts "A3: pickRepo picks the first candidate: view.repo, then the session toplevel, then the main checkout"; test/taskrecord.spec.ts "A3: foldRecord reads repo from the spec line into view.repo; an old spec line leaves it null"; test/task-command.spec.ts "spec new --task: appends a spec line ..." (repo 확인 추가), "task files --spec: the spec line it adds carries the calling toplevel as repo (A3)", "task files: an old spec line without repo uses the calling toplevel and is left as it is (A3, F1)"
 
 `pickRepo`가 `view.repo`, 세션 toplevel, main checkout 순서로 처음 값을 고른다. `foldRecord`가 `spec` 줄의 `repo`를 `view.repo`로 읽고, 없으면 null이다. worktree에서 부른 `bake spec new --task`와 `bake task files`가 그 worktree toplevel을 `repo`로 쓴다.
 
 ### A4. worktree에서 만든 spec의 pane 경로가 그 worktree를 가리킨다
 - covers: D3, I3, F2
 - check: mod/tests/pane.test.ts
-- evidence:
+- evidence: mod/tests/pane.test.ts "A4 a record made in a worktree points the Spec at that worktree; once it is gone, at the main checkout", "A4 a record without repo takes the session cwd toplevel before the main checkout"
 
 `repo`가 worktree인 기록에서 pane의 Spec 경로가 worktree 아래다. 그 worktree가 없으면 main checkout 아래 경로로 바뀐다.
 
 ### A5. 파일은 Open과 Reveal, 폴더는 Show in Finder
 - covers: D6, F7
 - check: test/render.spec.ts, mod/tests/task.test.ts
-- evidence:
+- evidence: mod/tests/task.test.ts "spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Finder; the name press is the primary action; a phone copies"; test/render.spec.ts "D6/D14: a file opens and reveals, a folder shows in Finder; the name press is the first action"
 
 파일 항목에는 `open-<i>`, `reveal-<i>`가, 폴더 항목에는 Finder 버튼 하나만 있다. 각 버튼이 `open <경로>`, `open -R <경로>`, `open <폴더>`를 실행하고 알림 글이 D6과 같다. 실패하면 `Could not open` 알림이 뜬다.
 
 ### A6. 휴대폰 화면에는 여는 동작이 없다
 - covers: I6, F8, D12
 - check: mod/tests/task.test.ts
-- evidence:
+- evidence: mod/tests/task.test.ts "spec 2026-11-24-pane-workflow-docs A5 A6 A17: ..." (mobile 부분: 여는 버튼 없음, run 호출 0, 복사됨); test/render.spec.ts "I6: a phone has no open, reveal or Finder action; the name press copies"
 
 `mobile` 화면의 `Files`에 여는 버튼이 없고, `mobile`에서 온 누름은 `$.process.run`을 부르지 않는다. 복사 버튼은 있다.
 
 ### A7. mod는 폴더를 나열하지 않고 정해진 때만 stat한다
 - covers: I2, D7, I7
 - check: mod/tests/pane.test.ts
-- evidence:
+- evidence: mod/tests/pane.test.ts "A7 the pane lists no folder and stats the list only when the record moved or on /bake-pane; no timer", "I7 a stat that fails for every path does not stop the pane, the tool call or the turn"
 
 pane을 그리는 동안 `$.fs.list` 같은 폴더 나열 호출이 없다. 목록 경로의 stat은 작업 기록 mtime이 바뀐 이벤트와 `/bake-pane` 때만 일어나고, 같은 mtime의 이벤트에서는 없다. stat이나 목록 계산이 예외를 내도 pane이 직전 목록을 그린다.
 
 ### A8. 없는 경로는 흐리게, 여는 버튼 없이 그린다
 - covers: D7, F6
 - check: test/render.spec.ts, mod/tests/pane.test.ts
-- evidence:
+- evidence: mod/tests/pane.test.ts "A8 a path the stat did not find is dim with not yet and only a copy; a stat error draws as there"; test/render.spec.ts "A17: ✓ on finished task files, not yet on a missing item without open actions, ● and bold on the stage documents"
 
 stat이 없음이라고 한 항목은 `not yet`이 붙은 흐린 글이고 여는 버튼이 없으며 복사 버튼은 있다. stat이 예외를 낸 항목은 있는 항목처럼 그린다.
 
 ### A9. doctor가 layout 없는 프로젝트 스킬 adapter를 경고한다
 - covers: D8, F3
 - check: test/doctor.spec.ts
-- evidence:
+- evidence: test/doctor.spec.ts "A9: doctor warns once when a skill adapter has no layout and no artifacts", "A9: no layout warning with layout, with artifacts, without a skill, or without an adapter", "A9: bake doctor prints the layout warning for the selected skill adapter only when it lacks layout and artifacts"
 
 `skill`이 있고 `layout`과 `artifacts`가 없는 adapter에서 `doctorText`에 경고 한 줄이 있다. `layout`이나 `artifacts`가 있거나 `skill`이 없으면 그 줄이 없다.
 
 ### A10. infer는 기존 adapter를 덮지 않고, approve --layout은 layout만 더한다
 - covers: D9, F11
 - check: test/adapter-layout.spec.ts
-- evidence:
+- evidence: test/adapter-layout.spec.ts "A10/D9: infer on an existing adapter without layout prints the draft, notes and approve hint; the file stays", "A10/D9: approve --layout adds only layout; skill, stage_map and every other field stay the same", "A10/F11: infer and approve --layout leave the file as it is when the layout cannot be inferred"
 
 프로젝트 스킬 adapter가 있을 때 `bake adapter infer`가 파일을 바꾸지 않고 layout 초안과 안내를 찍는다. `approve --layout` 뒤 adapter는 `layout`만 더해졌고 `skill`, `stage_map` 등 다른 필드가 같다. 추정 실패면 파일이 그대로이고 종료 코드가 1이다.
 
 ### A11. bake task docs가 같은 목록을 찍는다
 - covers: D10, D5, F9, F10
 - check: test/task-command.spec.ts
-- evidence:
+- evidence: test/task-command.spec.ts "task docs: lines follow workflowDocs order, list every tasks-folder file, shorten HOME, mark missing (A11, D10, D5)", "task docs: an unknown task exits 1 with "no task <id>" and writes nothing (F10, A11)"; pane 쪽 이름 규칙은 test/workflow-docs.spec.ts "A1/D5: task-files done names become files under the tasks folder; CLI names add the rest", "F9: task-files names holding a path separator are dropped"
 
 `bake task docs <id>`의 줄이 같은 기록의 `workflowDocs` 결과와 같은 순서이고, tasks 폴더의 모든 task 파일이 나온다. `--json` 출력이 `DocEntry[]`다. pane 쪽 목록에는 끝낸 이름만 파일로 나오고 구분자가 든 이름은 빠진다. 없는 작업이면 종료 코드 1이고 아무 파일도 쓰지 않는다.
 
 ### A12. 원격 칩은 task 파일을 개수 칩 하나로 그린다
 - covers: D11, D4
 - check: test/render.spec.ts, mod/tests/pane.test.ts
-- evidence:
+- evidence: test/render.spec.ts "A12/D11: remote draws the task files as one count chip that acts as the tasks folder; the terminal lists each file", "A12/D4: an empty group has no header"; mod/tests/pane.test.ts "A12 a remote pane folds task files into one count chip; the terminal draws each file"
 
 원격 화면의 Task 묶음에 `Task files · n of total` 칩이 하나 있고, 터미널에는 개별 파일이 모두 있다. 비어 있는 묶음은 머리가 없다.
 
 ### A13. floor와 브랜치, PR 동작이 그대로다
 - covers: D12
 - check: test/render.spec.ts, mod/tests/task.test.ts
-- evidence:
+- evidence: test/render.spec.ts "A13/D12: the floor output has no document list"; mod/tests/task.test.ts의 floor 테스트(A26, A-7 (A117), D109)와 브랜치 복사, PR Link 테스트(A49, A-2/A-4 (D54))가 통과한다(npm run check: 44 pass, 0 fail). 단 D54 테스트는 자료 번호만 고쳤다(발견3)
 
 기존 floor 테스트와 브랜치 복사, PR `Link` 테스트가 고치지 않은 채 통과한다. floor 출력에 문서 목록이 없다.
 
 ### A14. core에 프로젝트 이름과 경로가 없다
 - covers: I4
 - check: 수동: `npm run check`의 core 검사(check-core)가 `lib/docs.ts`를 포함해 통과하는지 본다
-- evidence:
+- evidence: 수동이지만 직접 돌렸다: `npm run check` → `check-core: ok (10 names checked in skills, agents, hooks, lib, mod, bin, evals)`, `lib/docs.ts`가 포함된 lib 검사
 
 `lib/docs.ts`와 고친 core 파일에 프로젝트 이름, 팀 스킬 이름, 프로젝트 경로가 없다.
 
 ### A15. SPEC에 새 결정이 들어가고 기존 완료 조건이 깨지지 않는다
 - covers: D13
 - check: 수동: docs/SPEC.md §5에 번호 114 결정이 있고 결정 53, 68, 112의 문장이 그것을 가리키는지 읽고, `npm run check`를 돌린다
-- evidence:
+- evidence: 수동이지만 직접 확인했다: docs/SPEC.md §5에 D114 행이 있고 D53, D54(2), D68, D112 행이 D114를 가리킨다. §4.9 표는 바뀌지 않았다(SPEC diff는 이 다섯 행뿐). `npm run check` exit 0(ℹ pass 555, fail 0 / 44 pass, 0 fail)
 
 SPEC 완료 조건 1–20의 테스트가 모두 통과한다. §4.9 adapter 필드 표가 바뀌지 않았다.
 
 ### A16. 실제 pane에서 문서를 열어 본다
 - covers: D1, D6, D3
 - check: 수동: scratch 저장소의 worktree에서 `bin/bake dev`로 세션을 열고 spec을 만든 뒤, Desktop과 터미널 pane에서 Spec의 Open과 tasks 폴더의 Show in Finder를 누른다
-- evidence:
+- evidence: 수동: scratch 저장소의 worktree에서 `bin/bake dev`로 세션을 열고 `bake spec new --task`로 spec을 만든다. Desktop과 터미널 pane에서 Spec의 Open(기본 앱으로 열림)과 tasks 폴더의 Show in Finder(Finder에서 그 폴더)를 누르고, pane 경로가 worktree 아래인지 본다. 결과는 docs/acceptance.md에 남긴다. 아직 하지 않았다
 
 Spec 파일이 Mac 기본 앱으로 열리고, Show in Finder가 Finder에서 tasks 폴더를 연다. pane 경로가 worktree 아래다. 결과를 docs/acceptance.md에 남긴다.
 
 ### A17. 문서 목록의 이름, 누름, 상태가 D14와 같다
 - covers: D14
 - check: test/render.spec.ts, mod/tests/task.test.ts
-- evidence:
+- evidence: mod/tests/task.test.ts "spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Finder; the name press is the primary action; a phone copies"; test/render.spec.ts "A17: groups in Task, Spec, Project, Delivery order with counts; each item has badge, name and a meta without a path", "A17: ✓ on finished task files, not yet on a missing item without open actions, ● and bold on the stage documents", "A-4 resourceChip: the kind picks the badge; the meta is a file or folder name, never a path". Desktop에서 실제로 어떻게 보이는지(SVG 다크 테마 글자색, hover 라벨)는 수동이고 아직 하지 않았다
 
 묶음 머리가 `Task`, `Spec`, `Project`, `Delivery` 순서로 항목 수와 함께 나오고, 항목마다 배지, 이름, 보조 글이 있으며 보조 글에 절대 경로가 없다. 원격 칩 이름을 누르면 파일은 `open`, 폴더는 `open`(Finder), 브랜치는 복사가 일어나고, 휴대폰에서는 복사만 일어난다. hover 보조 동작에 글자 라벨이 있다. 끝낸 task 파일에 `✓`, 없는 항목에 `not yet`, 지금 단계의 문서에 `●`와 굵은 이름이 붙는다. 터미널 pane은 같은 머리와 상태 표시에 `[Open]` 같은 글자 버튼을 쓴다.
 
