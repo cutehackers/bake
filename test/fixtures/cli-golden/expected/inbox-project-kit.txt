@@ -1,0 +1,7 @@
+$ bake inbox --project kit
+cwd: tool
+exit: 0
+--- stdout
+inbox: empty
+
+--- stderr

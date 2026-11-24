@@ -17,7 +17,9 @@ import { answeredIds, closeItem, closeStatusItems, createItem, listItems, openIt
 import { isProposalKind } from '../../inboxclose.ts'
 import { itemPlan } from '../../inboxplan.ts'
 import type { InboxItem } from '../inbox.ts'
-import { IDLE_FINISHED, IDLE_KEEP, computeStatus, parseEvents } from '../../status.ts'
+import { IDLE_FINISHED, IDLE_KEEP, computeStatus } from '../../status.ts'
+import { loadState, loadTaskRecord } from '../../io.ts'
+import { nodeReader } from '../reader.ts'
 import { foldRecord, taskListRow } from '../../taskrecord.ts'
 import { plistPath } from './launchd.ts'
 import { gateRecords } from '../../gates.ts'
@@ -75,34 +77,31 @@ export function add(a: Args): number {
 
 // ---------- tick ----------
 
-function startedToday(project: string, now: number): number {
+async function startedToday(project: string, now: number): Promise<number> {
   const day = new Date(now).toISOString().slice(0, 10)
   let n = 0
   const month = day.slice(0, 7)
-  const archived = listDirs(path.join(projectDirs(project).archive, month)).map((id) => readJsonlEvents(path.join(projectDirs(project).archive, month, id, 'task', 'events.jsonl')))
+  const archived: TaskEvent[][] = []
+  for (const id of listDirs(path.join(projectDirs(project).archive, month))) archived.push(await readJsonlEvents(path.join(projectDirs(project).archive, month, id, 'task', 'events.jsonl')))
   for (const evs of archived) for (const e of evs) if (e.type === 'started' && e.reason !== 'answer' && e.reason !== 'dead' && new Date(e.at).toISOString().slice(0, 10) === day) n++
   for (const id of taskIds(project)) {
-    for (const e of readEvents(project, id).events) {
+    for (const e of (await readEvents(project, id)).events) {
       if (e.type === 'started' && e.reason !== 'answer' && e.reason !== 'dead' && new Date(e.at).toISOString().slice(0, 10) === day) n++
     }
   }
   return n
 }
 
-function readJsonlEvents(file: string): TaskEvent[] {
-  try {
-    return parseEvents(fs.readFileSync(file, 'utf8')).events
-  } catch {
-    return []
-  }
+async function readJsonlEvents(file: string): Promise<TaskEvent[]> {
+  return (await loadTaskRecord(nodeReader, file))?.events ?? []
 }
 
 // D28 token cap: tokens of today's runs (claude -p reports them in its JSON result).
-function tokensToday(project: string, now: number): number {
+async function tokensToday(project: string, now: number): Promise<number> {
   const day = new Date(now).toISOString().slice(0, 10)
   let n = 0
   for (const id of taskIds(project)) {
-    for (const e of readEvents(project, id).events) {
+    for (const e of (await readEvents(project, id)).events) {
       if (e.type === 'exited' && new Date(e.at).toISOString().slice(0, 10) === day) n += e.tokens ?? 0
     }
   }
@@ -110,7 +109,7 @@ function tokensToday(project: string, now: number): number {
 }
 
 // D28: running tasks (run.lock held) plus fresh `launching` ones, across every project.
-export function countActive(now: number): number {
+export async function countActive(now: number): Promise<number> {
   let n = 0
   const home = bakeHome()
   for (const project of listDirs(home)) {
@@ -121,7 +120,7 @@ export function countActive(now: number): number {
       if (fs.existsSync(lock) && isLocked(lock)) n++
       else if (st?.status === 'launching' && now - (st.launched_at ?? 0) < 2 * 60_000) {
         // A launch that already produced `started` is counted by its lock, not by the stale status.
-        const started = readEvents(project, id).events.some((e) => e.type === 'started' && e.at >= (st.launched_at ?? 0))
+        const started = (await readEvents(project, id)).events.some((e) => e.type === 'started' && e.at >= (st.launched_at ?? 0))
         if (!started) n++
       }
     }
@@ -146,19 +145,19 @@ let lastHold = ''
 // When a limit holds the task back, `lastHold` says which.
 async function launch(p: Project, id: string, opts: { answer?: string; reason: 'new' | 'answer' | 'dead'; attempts?: number }, now: number): Promise<boolean> {
   lastHold = ''
-  const r = await withLock(launchLock(), 30, () => {
+  const r = await withLock(launchLock(), 30, async () => {
     const limit = Math.min(GLOBAL_CONCURRENT(), p.adapter.limits?.concurrent ?? GLOBAL_CONCURRENT())
-    if (countActive(now) >= limit) {
+    if ((await countActive(now)) >= limit) {
       lastHold = `concurrent limit ${limit}`
       return false
     }
     const daily = Math.min(p.adapter.limits?.daily_tasks ?? DEFAULT_DAILY, DEFAULT_DAILY)
-    if (opts.reason === 'new' && startedToday(p.key, now) >= daily) {
+    if (opts.reason === 'new' && (await startedToday(p.key, now)) >= daily) {
       lastHold = `daily limit ${daily}`
       return false
     }
     const tokenCap = p.adapter.limits?.daily_tokens
-    if (tokenCap && tokensToday(p.key, now) >= tokenCap) {
+    if (tokenCap && (await tokensToday(p.key, now)) >= tokenCap) {
       lastHold = `daily token limit ${tokenCap}`
       return false
     }
@@ -172,26 +171,26 @@ async function launch(p: Project, id: string, opts: { answer?: string; reason: '
 
 // The task's real branch: worktree.json (an adapter template may rename it), else the request's, else the
 // last `pushed` line (an interactive task has neither, D45).
-export function branchOf(p: Project, id: string, req: TaskRequest | null, events?: TaskEvent[]): string | null {
+export async function branchOf(p: Project, id: string, req: TaskRequest | null, events?: TaskEvent[]): Promise<string | null> {
   const wt = readJson<{ branch: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.branch ?? req?.branch
   if (wt) return wt
-  const evs = events ?? readEvents(p.key, id).events
+  const evs = events ?? (await readEvents(p.key, id)).events
   const pushed = evs.findLast((e) => e.type === 'pushed')
   return pushed?.type === 'pushed' ? pushed.branch : null
 }
 
-function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): 'open' | 'merged' | 'closed' | 'none' | 'error' {
+async function prOf(p: Project, id: string, req: TaskRequest | null, events: TaskEvent[]): Promise<'open' | 'merged' | 'closed' | 'none' | 'error'> {
   // An auto task (D57) whose branch git could not read still has its PR address.
   const lastPr = events.findLast((e) => e.type === 'pr')
-  const ref = branchOf(p, id, req, events) ?? (lastPr?.type === 'pr' ? lastPr.url : null)
+  const ref = (await branchOf(p, id, req, events)) ?? (lastPr?.type === 'pr' ? lastPr.url : null)
   if (!ref || !p.mainWorktree) return 'none'
   const touched = events.some((e) => e.type === 'pushed' || e.type === 'pr' || (e.type === 'exited' && e.code === 0))
   if (!touched) return 'none'
   return prState(p.mainWorktree, ref, repoSlug(p.remote)).state
 }
 
-function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): void {
-  createItem(p.key, { id: `${kind}-${taskId}-${suffix}`, kind, task_id: taskId, title, body, branch: branchOf(p, taskId, readRequest(p.key, taskId)), created_by: 'tick' })
+async function blockOnce(p: Project, taskId: string, kind: InboxItem['kind'], suffix: string, title: string, body: string): Promise<void> {
+  createItem(p.key, { id: `${kind}-${taskId}-${suffix}`, kind, task_id: taskId, title, body, branch: await branchOf(p, taskId, readRequest(p.key, taskId)), created_by: 'tick' })
 }
 
 // D106: the chosen label of this task's answered idle questions.
@@ -240,11 +239,11 @@ export interface TickReport {
 
 async function tickTask(p: Project, id: string, now: number): Promise<TickReport> {
   const req = readRequest(p.key, id)
-  const { events, brokenLast } = readEvents(p.key, id)
-  if (brokenLast) blockOnce(p, id, 'broken-log', String(events.length), `events.jsonl of ${id} ends in a broken line`, 'The last line of the task log is not JSON. Check the runner and the hooks.')
+  const { events, brokenLast } = await readEvents(p.key, id)
+  if (brokenLast) await blockOnce(p, id, 'broken-log', String(events.length), `events.jsonl of ${id} ends in a broken line`, 'The last line of the task log is not JSON. Check the runner and the hooks.')
   const lockFile = runLockFile(p.key, id)
   const lockHeld = fs.existsSync(lockFile) && isLocked(lockFile)
-  const pr = prOf(p, id, req, events)
+  const pr = await prOf(p, id, req, events)
   // gh could not answer (network, auth): decide nothing about this task now.
   if (pr === 'error') return { task: id, status: readStatus(p.key, id)?.status ?? 'pending', action: 'skipped: gh pr view failed' }
   const answers = answeredIds(p.key)
@@ -272,7 +271,7 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
       if (await launch(p, id, { reason: act.reason, answer: act.answer_id, attempts: act.attempts }, now)) return { task: id, status: 'launching', action: `relaunched (attempt ${act.attempts})` }
       return { task: id, status, action: 'waiting for a slot' }
     case 'fail-launch': {
-      blockOnce(p, id, 'failed', `launch-${readStatus(p.key, id)?.launched_at ?? now}`, `${req?.title ?? id}: ${act.reason}`, `The runner for ${id} never started. Check ${path.join(taskDir(p.key, id), 'runner.log')} (for example node or claude missing from PATH under launchd).`)
+      await blockOnce(p, id, 'failed', `launch-${readStatus(p.key, id)?.launched_at ?? now}`, `${req?.title ?? id}: ${act.reason}`, `The runner for ${id} never started. Check ${path.join(taskDir(p.key, id), 'runner.log')} (for example node or claude missing from PATH under launchd).`)
       const sf = readStatus(p.key, id)
       writeStatus(p.key, id, { status: 'failed', launched_at: sf?.launched_at, launch_attempts: sf?.launch_attempts, reason: sf?.reason, answer_id: sf?.answer_id, launch_failed: true })
       return { task: id, status: 'failed', action: 'launch failed' }
@@ -288,11 +287,11 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
       break
     case 'fail':
       if (!(act.reason.startsWith('exited 0') && hasBlockingItem(p, id))) {
-        blockOnce(p, id, 'failed', startedN, `${req?.title ?? id}: ${act.reason}`, `Task ${id} failed: ${act.reason}. Inspect with: bake open ${id}`)
+        await blockOnce(p, id, 'failed', startedN, `${req?.title ?? id}: ${act.reason}`, `Task ${id} failed: ${act.reason}. Inspect with: bake open ${id}`)
       }
       break
     case 'over-time':
-      blockOnce(p, id, 'over-time', startedN, `${req?.title ?? id} has run ${act.minutes} minutes`, `Over limits.task_minutes. Inspect with: bake open ${id}`)
+      await blockOnce(p, id, 'over-time', startedN, `${req?.title ?? id} has run ${act.minutes} minutes`, `Over limits.task_minutes. Inspect with: bake open ${id}`)
       break
     case 'ensure-idle-item':
       if (!readItem(p.key, act.item_id)) {
@@ -335,7 +334,7 @@ export async function tickProject(p: Project, opts: { interactiveOnly?: boolean 
       const before = pendingSignature(p)
       const now = Date.now()
       for (const id of taskIds(p.key)) {
-        if (opts.interactiveOnly && foldRecord(id, readEvents(p.key, id).events).mode !== 'interactive') continue
+        if (opts.interactiveOnly && foldRecord(id, (await readEvents(p.key, id)).events).mode !== 'interactive') continue
         reports.push(await tickTask(p, id, now))
       }
       if (pendingSignature(p) === before) break
@@ -348,11 +347,11 @@ export async function tickProject(p: Project, opts: { interactiveOnly?: boolean 
 
 // HEAD of each task branch not yet archived: its verify record is what handoff reads (D25), so it stays.
 // null when the repository cannot be read, so no verify record is taken for unused.
-export function liveBranchShas(p: Project): Set<string> | null {
+export async function liveBranchShas(p: Project): Promise<Set<string> | null> {
   const shas = new Set<string>()
   if (!p.mainWorktree || !git(p.mainWorktree, 'rev-parse', '--git-dir')) return null
   for (const id of taskIds(p.key)) {
-    const branch = branchOf(p, id, readRequest(p.key, id))
+    const branch = await branchOf(p, id, readRequest(p.key, id))
     const sha = branch ? git(p.mainWorktree, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) : null
     if (!sha) continue
     shas.add(sha)
@@ -365,10 +364,10 @@ export function liveBranchShas(p: Project): Set<string> | null {
 
 // D44: once a day, after the tasks are ticked. A failure is reported and never fails tick. tick.log is
 // trimmed last, so nothing this tick prints lands after the trim.
-function autoPrune(p: Project, now: number): void {
+async function autoPrune(p: Project, now: number): Promise<void> {
   try {
     if (!pruneDue(p.dirs, now)) return
-    const r = pruneFiles(p.dirs, now, liveBranchShas(p))
+    const r = pruneFiles(p.dirs, now, await liveBranchShas(p))
     out(`prune: ${r.state} state file(s), ${r.verify} verify record(s)`)
     const trimmed = trimTickLog(p.dirs.tickLog)
     writePruneRecord(p.dirs, { at: new Date(now).toISOString(), state: r.state, verify: r.verify, tick_log_bytes: trimmed })
@@ -406,7 +405,7 @@ export async function tick(a: Args): Promise<number> {
   }
   for (const r of reports) out(`${r.task}: ${r.status} (${r.action})`)
   closeStale(p)
-  autoPrune(p, Date.now())
+  await autoPrune(p, Date.now())
   await sweepAgentless(p.key)
   return 0
 }
@@ -486,7 +485,7 @@ export async function runTask(a: Args): Promise<number> {
   const dir = taskDir(p.key, id)
   ensureDir(dir)
   const fd = fs.openSync(runLockFile(p.key, id), 'a')
-  const prev = lastSession(readEvents(p.key, id).events)
+  const prev = lastSession((await readEvents(p.key, id)).events)
   const sessionId = reason === 'new' || !prev ? randomUUID() : prev
   const prompt = reason === 'answer' && answerId ? answerPrompt(p.key, answerId) : reason === 'dead' ? 'The previous run of this task stopped unexpectedly. Continue the task from where it stopped.' : taskPrompt(p, req)
   // The worktree path is known before it exists (findWorktree after create may differ only for adapter
@@ -515,7 +514,7 @@ export async function runTask(a: Args): Promise<number> {
   const first = await readFirstLine(child, 40_000)
   // A late runner from an earlier launch: someone already started this launch (§8.1). Leave no event.
   const launchedAt = Number(flag(a, 'launched-at') ?? 0)
-  const alreadyStarted = launchedAt > 0 && readEvents(p.key, id).events.some((e) => e.type === 'started' && e.at >= launchedAt)
+  const alreadyStarted = launchedAt > 0 && (await readEvents(p.key, id)).events.some((e) => e.type === 'started' && e.at >= launchedAt)
   if (first !== 'LOCKED' || alreadyStarted) {
     // Another runner holds or already ran the task (§8.1): leave no event.
     child.kill()
@@ -631,7 +630,7 @@ export function retry(a: Args): number {
 // /bake: a gate item and `asked` (answered with bake answer, then the same session resumes).
 // A project skill: an interactive item and `needs_interactive` (continued with bake open).
 // headless.guard denies every later tool call in the session.
-export function ask(a: Args): number {
+export async function ask(a: Args): Promise<number> {
   const taskId = process.env.BAKE_TASK_ID
   const project = process.env.BAKE_PROJECT
   if (process.env.BAKE_HEADLESS !== '1' || !taskId || !project) throw new CliError('bake ask is for unattended runs; in a session with a person, use AskUserQuestion')
@@ -641,8 +640,8 @@ export function ask(a: Args): number {
   const options = a.multi.option ?? []
   const questions = questionText.map((q, i) => ({ question: q, header: flag(a, 'header'), options: i === 0 ? options : [] }))
   const now = Date.now()
-  const session = lastSession(readEvents(p.key, taskId).events)
-  const stage = session ? (readJson<{ stage: string | null }>(path.join(p.dirs.state, `${session}.json`))?.stage ?? null) : null
+  const session = lastSession((await readEvents(p.key, taskId)).events)
+  const stage = session ? ((await loadState<{ stage: string | null }>(nodeReader, path.join(p.dirs.state, `${session}.json`)))?.stage ?? null) : null
   if (!p.adapter.skill) {
     const item = createItem(p.key, { kind: 'gate', task_id: taskId, title: questions[0].question, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, gate: { stage, session_id: session }, created_by: 'bake ask' })
     appendEvent(p.key, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
@@ -701,14 +700,14 @@ export function answer(a: Args): number {
   return 0
 }
 
-export function openTask(a: Args): number {
+export async function openTask(a: Args): Promise<number> {
   const id = a._[0]
   if (!id) throw new CliError('bake open <task-id>')
   const p = projectFor(a)
-  const { events } = readEvents(p.key, id)
+  const { events } = await readEvents(p.key, id)
   // An interactive task's session is the one holding it (its last `bound`), an unattended one's the last `started`.
   const session = lastSession(events) ?? foldRecord(id, events).holder
-  const branch = branchOf(p, id, readRequest(p.key, id))
+  const branch = await branchOf(p, id, readRequest(p.key, id))
   const wt = readJson<{ path: string }>(path.join(taskDir(p.key, id), 'worktree.json'))?.path ?? (branch ? findWorktree(p.mainWorktree ?? '.', branch) : null)
   appendEvent(p.key, id, { type: 'opened', at: Date.now() })
   // D108: opening the task is the answer to its interactive items.
@@ -733,7 +732,7 @@ export function openTask(a: Args): number {
 }
 
 // D113: what bake's notifier applet calls. `next` hands over one queued notification; `click` goes to the last one.
-export function notifierCmd(a: Args): number {
+export async function notifierCmd(a: Args): Promise<number> {
   const sub = a._[0]
   if (sub === 'next') {
     out(notifierNext())
@@ -743,7 +742,7 @@ export function notifierCmd(a: Args): number {
     const t = lastTarget()
     if (t?.task_id) {
       try {
-        return openTask({ _: [t.task_id], flags: { terminal: true, project: t.project }, multi: {} })
+        return await openTask({ _: [t.task_id], flags: { terminal: true, project: t.project }, multi: {} })
       } catch (e) {
         err(`notifier: ${e instanceof Error ? e.message : String(e)}`)
       }
@@ -804,12 +803,12 @@ export function inbox(a: Args): number {
   return 0
 }
 
-export function tasks(a: Args): number {
+export async function tasks(a: Args): Promise<number> {
   const projects = flag(a, 'project') ? [flag(a, 'project')!] : listDirs(bakeHome())
   const rows: string[] = []
   for (const project of projects) {
     for (const id of taskIds(project)) {
-      const row = taskListRow(id, foldRecord(id, readEvents(project, id).events), readStatus(project, id), readRequest(project, id))
+      const row = taskListRow(id, foldRecord(id, (await readEvents(project, id)).events), readStatus(project, id), readRequest(project, id))
       if (row.listed) rows.push(`${project}/${id}  ${row.status}  ${row.title}`)
     }
   }

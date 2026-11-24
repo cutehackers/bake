@@ -1,0 +1,74 @@
+$ bake task docs 20261118-fix-the-pane-a1b2 --json
+cwd: tool
+exit: 0
+--- stdout
+[
+  {
+    "group": "task",
+    "role": "record",
+    "label": "Task record",
+    "path": "<tmp>/user/.bake/tool/tasks/20261118-fix-the-pane-a1b2",
+    "kind": "dir",
+    "source": "record"
+  },
+  {
+    "group": "task",
+    "role": "task-file",
+    "label": "1-first.md",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/tasks/1-first.md",
+    "kind": "file",
+    "source": "record",
+    "done": true
+  },
+  {
+    "group": "task",
+    "role": "task-file",
+    "label": "2-second.md",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/tasks/2-second.md",
+    "kind": "file",
+    "source": "record",
+    "done": false
+  },
+  {
+    "group": "spec",
+    "role": "spec",
+    "label": "Spec",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/spec.md",
+    "kind": "file",
+    "source": "layout"
+  },
+  {
+    "group": "spec",
+    "role": "brief",
+    "label": "Brief",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/brief.md",
+    "kind": "file",
+    "source": "record"
+  },
+  {
+    "group": "spec",
+    "role": "breakdown",
+    "label": "Breakdown",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/breakdown.md",
+    "kind": "file",
+    "source": "record"
+  },
+  {
+    "group": "spec",
+    "role": "tasks",
+    "label": "Tasks",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/tasks",
+    "kind": "dir",
+    "source": "layout"
+  },
+  {
+    "group": "spec",
+    "role": "research",
+    "label": "Research",
+    "path": "<tmp>/user/.bake/tool/specs/2026-11-01-alpha/research",
+    "kind": "dir",
+    "source": "layout"
+  }
+]
+
+--- stderr

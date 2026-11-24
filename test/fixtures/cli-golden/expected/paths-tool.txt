@@ -1,0 +1,17 @@
+$ bake paths
+cwd: tool
+exit: 0
+--- stdout
+{
+  "bake_root": "<bake>",
+  "bake_home": "<tmp>/user/.bake",
+  "project": "tool",
+  "project_dir": "<tmp>/user/.bake/tool",
+  "specs": "<tmp>/user/.bake/tool/specs",
+  "spec_status": "<tmp>/user/.bake/tool/specs",
+  "corrections": "<tmp>/user/.bake/tool/corrections",
+  "retro": "<tmp>/user/.bake/tool/retro",
+  "holdout": "<tmp>/user/.bake/tool/holdout"
+}
+
+--- stderr

@@ -1,0 +1,7 @@
+$ bake spec list
+cwd: kit
+exit: 0
+--- stdout
+2026-11-03-gamma  implemented
+
+--- stderr

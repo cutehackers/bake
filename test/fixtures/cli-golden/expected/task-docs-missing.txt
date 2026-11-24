@@ -1,0 +1,7 @@
+$ bake task docs 20261101-none-0000
+cwd: tool
+exit: 1
+--- stdout
+
+--- stderr
+bake task docs: no task 20261101-none-0000

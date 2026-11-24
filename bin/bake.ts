@@ -2,6 +2,7 @@
 
 import { CliError, err, out, parseArgs } from '../lib/node/cli.ts'
 import { headlessBakeAllowed } from '../lib/headless.ts'
+import { checkArch } from '../lib/node/archcheck.ts'
 import * as f0 from '../lib/node/commands/f0.ts'
 import * as f1 from '../lib/node/commands/f1.ts'
 import { agentCmd } from '../lib/node/commands/launchd.ts'
@@ -49,6 +50,7 @@ const HELP = `bake: private software factory
   bake improve signals|propose|evaluate|accept|reject|watch
   bake monitor                  operating signals (CI on the base branch, monitor commands)
   bake check-core               A7: core names no project
+  bake check-arch               code boundaries: imports between layers, imported files exist
 `
 
 const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Promise<number>> = {
@@ -58,6 +60,7 @@ const COMMANDS: Record<string, (a: ReturnType<typeof parseArgs>) => number | Pro
   stage: f0.stage,
   route: f0.route,
   'check-core': () => f0.checkCore(),
+  'check-arch': () => checkArch(),
   doctor: () => f0.doctor(),
   paths: () => f0.paths(),
   spec: f0.spec,

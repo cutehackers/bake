@@ -1,0 +1,7 @@
+$ bake inbox --proposals
+cwd: tool
+exit: 0
+--- stdout
+· lab/i-imp-4  improvement: Shorter stage prompt
+
+--- stderr

@@ -1,0 +1,5 @@
+{"type":"created","at":1794992400000,"mode":"interactive","title":"Fix the pane","project":"tool"}
+{"type":"bound","at":1794992401000,"session_id":"5e55a0aa-1111-2222-3333-444455556666"}
+{"type":"spec","at":1794992402000,"spec_id":"2026-11-01-alpha","repo":"{{TMP}}/tool"}
+{"type":"stage","at":1794992403000,"session_id":"5e55a0aa-1111-2222-3333-444455556666","stage":"implement","route":"design-first","done":["intake","triage","spec","spec-review","slice"],"waiting":false,"uncertain":false,"actor":"implementer"}
+{"type":"task-files","at":1794992404000,"total":2,"done":"1-first.md"}

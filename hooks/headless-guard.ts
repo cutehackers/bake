@@ -17,6 +17,8 @@ import { effectiveAllowed, explain, privilegedBake, protectedBranches } from '..
 import { layoutRoots } from '../lib/speclayout.ts'
 import { spawnSync } from 'node:child_process'
 import type { TaskEvent } from '../lib/status.ts'
+import { loadState } from '../lib/io.ts'
+import { nodeReader } from '../lib/node/reader.ts'
 
 function stop(reason: string): string {
   return JSON.stringify({
@@ -43,7 +45,7 @@ async function main(): Promise<void> {
     const input = parseInput(readStdin())
     if (!input) out = stop('bake: unreadable hook input; stopping the unattended session')
     else if (!homeWritable()) out = stop(`bake: ${bakeHome()} is not writable; stopping the unattended session`)
-    else out = guard(input)
+    else out = await guard(input)
   } catch (e) {
     out = stop(`bake: headless.guard failed (${String((e as Error).message).slice(0, 200)}); stopping the unattended session`)
   }
@@ -84,14 +86,14 @@ function specRoots(): string[] {
   return layoutRoots(p.adapter, { repo: p.repoRoot ?? p.cwd, homeSpecs: p.dirs.specs })
 }
 
-function guard(input: HookInput): string | void {
+async function guard(input: HookInput): Promise<string | void> {
   const taskId = process.env.BAKE_TASK_ID
   const projectKey = process.env.BAKE_PROJECT
   if (!taskId || !projectKey) return stop('bake: headless session without a task id; stopping')
   const p = resolveProjectByKey(projectKey) ?? resolveProject(input.cwd ?? process.cwd())
   const tool = String(input.tool_name ?? '')
   const ti = (input.tool_input ?? {}) as Record<string, unknown>
-  const { events } = readEvents(projectKey, taskId)
+  const { events } = await readEvents(projectKey, taskId)
   if (stoppedSinceStart(events)) return stop('bake: this task is waiting for a person; no more tool calls in this session')
 
   const now = Date.now()
@@ -108,7 +110,7 @@ function guard(input: HookInput): string | void {
     if (!p.adapter.skill) {
       // /bake gate: answered through `bake answer`, then the same session resumes.
       const session = input.session_id ?? null
-      const stage = session ? (readJson<{ stage: string | null }>(path.join(p.dirs.state, `${session}.json`))?.stage ?? null) : null
+      const stage = session ? ((await loadState<{ stage: string | null }>(nodeReader, path.join(p.dirs.state, `${session}.json`)))?.stage ?? null) : null
       const item = createItem(projectKey, { kind: 'gate', task_id: taskId, title, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, gate: { stage, session_id: session }, created_by: 'headless.guard' })
       appendEvent(projectKey, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
       return stop('bake: gate question sent to the inbox; the session ends here and resumes with the answer')

@@ -1,0 +1,10 @@
+$ bake task docs 20261119-ship-docs-c3d4
+cwd: tool
+exit: 0
+--- stdout
+Task
+  Task record  ~/.bake/tool/tasks/20261119-ship-docs-c3d4
+Delivery
+  Branch bake/ship-docs  bake/ship-docs
+
+--- stderr

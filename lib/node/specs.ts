@@ -12,6 +12,8 @@ import { validateAdapter } from '../adapter.ts'
 import type { Adapter } from '../types.ts'
 import { listFiles, readJson } from './fsx.ts'
 import { adaptersDir } from './project.ts'
+import { readOnce } from '../io.ts'
+import { nodeReader } from './reader.ts'
 
 // The parts of a resolved project placement needs.
 export interface SpecProject {
@@ -202,16 +204,13 @@ export interface LoadedSpecs {
   tasks: Record<string, ParsedTask[]> | null
 }
 
-function readText(file: string): string | null {
-  try {
-    return fs.readFileSync(file, 'utf8')
-  } catch {
-    return null
-  }
+// spec 2026-11-24-arch-restructure I8: spec, task and research files are read through the node Reader.
+function readText(file: string): Promise<string | null> {
+  return readOnce(nodeReader, file, (t) => t)
 }
 
 // Reads and parses every spec the layout finds. Paths in the parsed specs are relative to `base` when inside it.
-export function readSpecs(p: SpecProject): LoadedSpecs {
+export async function readSpecs(p: SpecProject): Promise<LoadedSpecs> {
   const l = layoutOf(p)
   const base = p.repoRoot ?? p.cwd
   const shown = (abs: string) => {
@@ -222,22 +221,27 @@ export function readSpecs(p: SpecProject): LoadedSpecs {
   const specs: ParsedSpec[] = []
   const tasks: Record<string, ParsedTask[]> | null = l.tasks ? {} : null
   for (const e of entries) {
-    const text = readText(e.spec)
+    const text = await readText(e.spec)
     if (text === null) continue
-    const research = e.research.flatMap((f) => {
-      const t = readText(f)
-      return t === null ? [] : [{ path: shown(f), text: t }]
-    })
+    const research: { path: string; text: string }[] = []
+    for (const f of e.research) {
+      const t = await readText(f)
+      if (t !== null) research.push({ path: shown(f), text: t })
+    }
     specs.push(parseSpec(e.id, { path: shown(e.spec), text }, research))
-    if (tasks) tasks[e.id] = e.tasks.flatMap((t) => {
-      const tt = readText(t.path)
-      return tt === null ? [] : [parseTask(shown(t.path), tt)]
-    })
+    if (tasks) {
+      const parsed: ParsedTask[] = []
+      for (const t of e.tasks) {
+        const tt = await readText(t.path)
+        if (tt !== null) parsed.push(parseTask(shown(t.path), tt))
+      }
+      tasks[e.id] = parsed
+    }
   }
   for (const [alias, rel] of Object.entries(l.named ?? {})) {
     if (specs.some((s) => s.id === alias)) continue
     const file = absolute(p, rel)
-    const text = readText(file)
+    const text = await readText(file)
     if (text !== null) specs.push(parseSpec(alias, { path: shown(file), text }))
   }
   return { base, entries, specs, tasks }

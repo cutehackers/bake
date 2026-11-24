@@ -61,6 +61,7 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
 - 설치·삭제(D42)를 바꿨으면 임시 `HOME`과 `CLAUDE_CONFIG_DIR`로 `claude plugin install bake --marketplace <checkout>`부터
   `bake remove --purge`까지 돌려 본다. 사용자 설정에는 설치하지 않는다.
 - core 변경마다 `bin/bake check-core`(A7)로 프로젝트 이름이 섞이지 않았는지 본다(`npm run check`에 들어 있다).
+- import를 바꾸면 `bin/bake check-arch`(D115)로 층 경계를 본다. 순수 `lib/`가 node 내장이나 `lib/node/`를 import하거나, 상대 import가 없는 파일을 가리키면 `<file>:<line>: <rule>: <reason>`을 찍고 실패한다(`npm run check`에 들어 있다).
 - `npm run check`: 타입 검사, `test/*.spec.ts`(node:test), `mod/tests/*.test.ts`(`claude plugin test`), core 검사.
   모두 통과해야 커밋한다(D36). mod 타입 검사는 `npm run typecheck:mod`(대화형 세션이 만든 타입이 있을 때).
 - node 테스트는 `*.spec.ts`로 이름 짓는다. `*.test.ts`는 `claude plugin test`가 mod 테스트로 읽는다.

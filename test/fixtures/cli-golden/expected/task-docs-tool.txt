@@ -1,0 +1,16 @@
+$ bake task docs 20261118-fix-the-pane-a1b2
+cwd: tool
+exit: 0
+--- stdout
+Task
+  Task record  ~/.bake/tool/tasks/20261118-fix-the-pane-a1b2
+  1-first.md  ~/.bake/tool/specs/2026-11-01-alpha/tasks/1-first.md
+  2-second.md  ~/.bake/tool/specs/2026-11-01-alpha/tasks/2-second.md
+Spec
+  Spec  ~/.bake/tool/specs/2026-11-01-alpha/spec.md
+  Brief  ~/.bake/tool/specs/2026-11-01-alpha/brief.md  (missing)
+  Breakdown  ~/.bake/tool/specs/2026-11-01-alpha/breakdown.md  (missing)
+  Tasks  ~/.bake/tool/specs/2026-11-01-alpha/tasks
+  Research  ~/.bake/tool/specs/2026-11-01-alpha/research  (missing)
+
+--- stderr

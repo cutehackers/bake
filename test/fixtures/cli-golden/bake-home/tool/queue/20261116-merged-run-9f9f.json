@@ -1,0 +1,9 @@
+{
+  "id": "20261116-merged-run-9f9f",
+  "project": "tool",
+  "title": "Merged run",
+  "prompt": "Fix a typo.",
+  "source": "cli",
+  "created_at": "2026-11-16T09:00:00.000Z",
+  "branch": "bake/merged-run"
+}

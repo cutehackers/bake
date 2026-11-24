@@ -107,7 +107,7 @@ test('trimTickLog: over 1MB keeps the last 256KB in the same file; under the cap
   assert.equal(trimTickLog(path.join(d.root, 'none.log')), 0)
 })
 
-test('liveBranchShas: the HEAD of each task branch not yet archived', () => {
+test('liveBranchShas: the HEAD of each task branch not yet archived', async () => {
   const dir = tmpHome()
   const home = path.join(dir, 'home')
   const repo = path.join(dir, 'tool')
@@ -126,13 +126,13 @@ test('liveBranchShas: the HEAD of each task branch not yet archived', () => {
     const p = resolveProject(repo)
     put(path.join(p.dirs.tasks, 't1', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/t1' }))
     put(path.join(p.dirs.tasks, 't2', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/gone' }))
-    assert.deepEqual([...liveBranchShas(p)!], [sha])
+    assert.deepEqual([...(await liveBranchShas(p))!], [sha])
   } finally {
     delete process.env.BAKE_HOME
   }
 })
 
-test('liveBranchShas: also the parent of a branch HEAD that changes only evidence lines (spec 2026-11-12 D8)', () => {
+test('liveBranchShas: also the parent of a branch HEAD that changes only evidence lines (spec 2026-11-12 D8)', async () => {
   const dir = tmpHome()
   const home = path.join(dir, 'home')
   const repo = path.join(dir, 'tool')
@@ -165,7 +165,7 @@ test('liveBranchShas: also the parent of a branch HEAD that changes only evidenc
     p.adapter.layout = { spec: 'specs/{id}/spec.md' }
     put(path.join(p.dirs.tasks, 't1', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/ev' }))
     put(path.join(p.dirs.tasks, 't2', 'worktree.json'), JSON.stringify({ path: '/nowhere', branch: 'bake/other' }))
-    assert.deepEqual([...liveBranchShas(p)!].sort(), [head, reviewed, other].sort())
+    assert.deepEqual([...(await liveBranchShas(p))!].sort(), [head, reviewed, other].sort())
   } finally {
     delete process.env.BAKE_HOME
   }

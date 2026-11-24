@@ -1,0 +1,7 @@
+$ bake task list
+cwd: loose
+exit: 0
+--- stdout
+no open tasks
+
+--- stderr

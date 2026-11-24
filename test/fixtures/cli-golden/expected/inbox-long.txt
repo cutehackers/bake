@@ -1,0 +1,15 @@
+$ bake inbox --long
+cwd: tool
+exit: 0
+--- stdout
+· lab/i-imp-4  improvement: Shorter stage prompt
+    Seen in three retros.
+! tool/i-gate-1  gate: Which flag name?
+    The run needs a name.
+    Pick one.
+    ? Flag name?
+      1. --fast
+      2. --quick
+· tool/i-pr-2  pr-ready: PR ready: bake/ship-docs
+
+--- stderr

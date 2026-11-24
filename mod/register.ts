@@ -8,8 +8,8 @@
 // events compares the record's mtime and reads it only when it changed. It never lists tasks/.
 // Factory floor view: while it is open, every 10 s it compares the mtimes of queue/, tasks/, inbox/,
 // state/, answers/ and each task's folder and events.jsonl across projects and redraws only when one
-// changed (D27). Each task is drawn as a progress summary with its project's graph (adapter, else the built-in
-// one) and its spec title; spec.md is stat'd on each round and read only when its mtime moved, but its mtime is
+// changed (D27). Each round reads only the files whose mtime moved (spec 2026-11-24-arch-restructure D2).
+// Each task is drawn as a progress summary with its project's graph (adapter, else the built-in one) and its spec title; spec.md is stat'd on each round and read only when its mtime moved, but its mtime is
 // not part of the redraw check (spec 2026-11-11-multi-spec-progress §4.4).
 // Desktop and VS Code draw an Svg; the terminal draws Box/Text lines (F1).
 
@@ -25,6 +25,8 @@ import { effectiveLayout, pickRepo, specLocation } from '../lib/speclayout.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
+import { MtimeCache, parseSpecTitle, parseState, parseTaskRecord } from '../lib/io.ts'
+import { FloorCache, modReader as io, useFs } from './io.ts'
 
 const PANE = 'bake'
 const FLOOR_MS = 10_000
@@ -32,8 +34,20 @@ const FLOOR_MS = 10_000
 let adapter: Adapter | null = null
 // Every valid adapter read at start, so the floor draws each project with its own graph (§4.4).
 let adapters: Adapter[] = []
-// The floor's spec titles by spec.md path: the mtime when read and the title then.
-const floorTitles = new Map<string, { mtime: number; title: string | null }>()
+// spec 2026-11-24-arch-restructure D2, I8: every read that follows a file's mtime goes through these caches.
+// A state file that is not a truthy JSON value counts as unreadable: the pane reads it again next time (D57).
+const ownStates = new MtimeCache(io, (t) => {
+  const v = parseState<Record<string, unknown>>(t)
+  if (!v) throw new Error('empty state')
+  return v
+})
+const ownRecords = new MtimeCache(io, parseTaskRecord)
+const specTitles = new MtimeCache(io, parseSpecTitle)
+const pickedRecords = new MtimeCache(io, parseTaskRecord)
+// The floor's reads: spec titles, task records and JSON files (queue, status, state, inbox, project.json).
+const floorTitles = new FloorCache(io, parseSpecTitle)
+const floorRecords = new FloorCache(io, parseTaskRecord)
+const floorJson = new FloorCache<any>(io, (t) => JSON.parse(t))
 let skillName = 'bake'
 let state: StageState = emptyState('unknown', 'unknown', 0)
 let view: 'session' | 'floor' = 'session'
@@ -52,7 +66,7 @@ let cwdTop = ''
 let sessionId = 'unknown'
 // An unattended session (BAKE_TASK_ID) stays bound through a new /bake, as in the hook.
 let unattended = false
-// D45: the task this session points at, the record's mtime when it was last read, and what was read.
+// D45: the task this session points at, the record's mtime when it was last read (the Files key), and what was read.
 let taskId: string | null = null
 let taskMtime = -2
 let task: TaskView | null = null
@@ -61,12 +75,10 @@ let seed = false
 // D57: a project skill run with no task yet. The hook makes the task and names it in this session's state file,
 // so on its own events the pane stats that one file and reads it only when its mtime moved.
 let awaitTask = false
-let ownStateMtime = -2
 // D52: this session moved on after its task ended (a fix after the PR), so the pane draws this session.
 let ownAfterEnd = false
-// D54: the spec.md last read, its mtime then, and the title taken from it (null: none found or not read).
+// D54: the spec.md last read and the title taken from it (null: none found or not read).
 let specPath = ''
-let specMtime = -2
 let specText: string | null = null
 // spec 2026-11-24-pane-workflow-docs D7, I2, I7: the Files list of a task, the repository root it was computed from,
 // and what the last stat found per path. Made again only when the record's mtime moved (`key`) or on /bake-pane;
@@ -84,9 +96,9 @@ let pickedDocs: Docs | null = null
 // D73: the pick list, read only when the person calls /bake-pane (null before that), and when it was read.
 let pickList: ProgressSummary[] | null = null
 let pickReadAt = 0
-// D73: the task picked from that list, drawn view only: its record's mtime when last read, what was read, and
-// whether its folder is gone. Picking writes nothing and never changes taskId.
-let picked: { id: string; project: string; mtime: number; view: TaskView | null; archived: boolean; spec: string | null } | null = null
+// D73: the task picked from that list, drawn view only: what was read and whether its folder is gone. Picking writes
+// nothing and never changes taskId.
+let picked: { id: string; project: string; view: TaskView | null; archived: boolean; spec: string | null } | null = null
 // D109: the floor item opened in place, the options chosen for its questions, and a choice waiting for Confirm on a
 // phone (D110).
 let floorOpen: string | null = null
@@ -190,6 +202,8 @@ function point(id: string | null): void {
   seed = false
   taskId = id
   taskMtime = -2
+  // A new pointer reads its record even when the mtime is the one read before.
+  if (id) ownRecords.forget(taskRecord(id))
   task = null
   taskArchived = false
   ownAfterEnd = false
@@ -208,12 +222,10 @@ async function loadPointer($: any): Promise<void> {
 // in either order, so a file without pending_task does not end the wait; a task or a `bake task` result does.
 async function awaitAutoTask($: any): Promise<void> {
   if (!awaitTask || taskId || unattended) return
-  const path = home + '/' + state.project + '/state/' + sessionId + '.json'
-  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
-  if (m < 0 || m === ownStateMtime) return
-  const st = await readJson($, path)
-  if (!st) return
-  ownStateMtime = m
+  useFs($)
+  const r = await ownStates.get(home + '/' + state.project + '/state/' + sessionId + '.json')
+  if (!r.changed || !r.value) return
+  const st = r.value
   if (typeof st.task_id === 'string' && st.task_id) {
     // A task just made keeps this session's stage (no seed). A fork starts from the record's last stage (D96).
     point(st.task_id)
@@ -226,24 +238,26 @@ async function awaitAutoTask($: any): Promise<void> {
 // archived: keep what was read, say archived, and let go of the pointer. A read error skips this round.
 async function refreshTask($: any): Promise<void> {
   if (!taskId) return
+  useFs($)
   const path = taskRecord(taskId)
-  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
-  if (m === taskMtime) return
-  if (m < 0) {
+  const r = await ownRecords.get(path)
+  if (r.mtime === null) {
+    // Not there (or a read error with nothing read yet, where the folder is there and this round is skipped).
     const folder = await safe(() => $.fs.exists(home + '/' + state.project + '/tasks/' + taskId), true)
     if (folder) return
     taskArchived = true
     taskId = null
     return
   }
+  if (!r.changed || !r.value) return
   try {
-    const text = String(await $.fs.read(path))
-    task = foldRecord(taskId, parseEvents(text).events)
-    taskMtime = m
+    task = foldRecord(taskId, r.value.events)
+    taskMtime = r.mtime
     if (seed && task.state) state = seedState(task, sessionId, state.project, Date.now())
     seed = false
   } catch {
-    // read error: try again on the next event
+    // try again on the next event
+    ownRecords.forget(path)
   }
 }
 
@@ -311,27 +325,17 @@ function drawnDocs(): Docs | null {
 // leaves no title, a read error keeps the last one and reads again on the next event.
 async function refreshSpec($: any): Promise<void> {
   if (!task || !taskId || taskArchived || !task.specId || !adapter) return
+  useFs($)
   const path = specFile(task.specId, ownDocs?.id === taskId ? ownDocs.repo : pickRepo([cwdTop, mainDir]))
   if (!path) return
   if (path !== specPath) {
-    // Another task (or the first look): the last title is not this spec's.
+    // Another task (or the first look): the last title is not this spec's, and this one is read again.
     specPath = path
-    specMtime = -2
+    specTitles.forget(path)
     specText = null
   }
-  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
-  if (m === specMtime) return
-  if (m < 0) {
-    specMtime = -1
-    specText = null
-    return
-  }
-  try {
-    specText = specTitle(String(await $.fs.read(path)))
-    specMtime = m
-  } catch {
-    // read error: try again on the next event
-  }
+  // The cache keeps the last title on a read error and drops it when the file is gone.
+  specText = (await specTitles.get(path)).value
 }
 
 // What the pane draws: the task record while bound (or just archived), this session's own state otherwise.
@@ -395,7 +399,7 @@ async function apply($: any, ev: BakeEvent | null): Promise<void> {
     else if (r.changed && taskArchived) point(null)
     if (r.rule?.reset && !unattended && adapter.skill) {
       awaitTask = true
-      ownStateMtime = -2
+      ownStates.forget(home + '/' + state.project + '/state/' + sessionId + '.json')
     }
     const bind = unattended ? undefined : taskBinding(ev)
     // D73: binding the picked task makes it this session's own; one task is not drawn in two views.
@@ -447,30 +451,44 @@ async function loadPickList($: any): Promise<void> {
 // (D16, no timer). A missing folder means archived: keep what was read and stop reading.
 async function refreshPicked($: any): Promise<void> {
   if (!picked || picked.archived) return
-  const path = home + '/' + picked.project + '/tasks/' + picked.id + '/events.jsonl'
-  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
-  if (m === picked.mtime) return
-  if (m < 0) {
+  useFs($)
+  const path = pickedRecord(picked)
+  const r = await pickedRecords.get(path)
+  if (r.mtime === null) {
+    // Not there (or a read error with nothing read yet, where the folder is there).
     const folder = await safe(() => $.fs.exists(home + '/' + picked!.project + '/tasks/' + picked!.id), true)
     if (!folder) picked.archived = true
     return
   }
+  if (!r.changed || !r.value) return
+  let v: TaskView
   try {
-    const v = foldRecord(picked.id, parseEvents(String(await $.fs.read(path))).events)
-    picked.view = v
-    picked.mtime = m
+    v = foldRecord(picked.id, r.value.events)
+  } catch {
+    // try again on the next event
+    pickedRecords.forget(path)
+    return
+  }
+  picked.view = v
+  try {
     if (picked.project === state.project) {
       // D7: the record moved, so its Files list and their stats are made again.
-      pickedDocs = await makeDocs($, pickedDocs, picked.id + '@' + m, picked.id, v)
+      pickedDocs = await makeDocs($, pickedDocs, picked.id + '@' + r.mtime, picked.id, v)
       picked.spec = await readSpecTitle($, v.specId, pickedDocs.repo)
     }
   } catch {
-    // read error: try again on the next event
+    // the record stays read
   }
 }
 
+function pickedRecord(p: { id: string; project: string }): string {
+  return home + '/' + p.project + '/tasks/' + p.id + '/events.jsonl'
+}
+
 async function pick($: any, id: string, project = state.project, spec: string | null = null): Promise<void> {
-  picked = { id, project, mtime: -2, view: null, archived: false, spec }
+  picked = { id, project, view: null, archived: false, spec }
+  // A new pick reads its record even when the mtime is the one read before.
+  pickedRecords.forget(pickedRecord(picked))
   pickedDocs = null
   await refreshPicked($)
   await redraw($)
@@ -523,26 +541,8 @@ function toolInput(e: Record<string, unknown>): Record<string, unknown> {
   return out
 }
 
-// A spec title for the floor: stat spec.md, read it only when its path is new or its mtime moved. A missing
-// or unreadable file gives null (the spec id is drawn) and is looked at again next round.
-async function floorSpecTitle($: any, path: string): Promise<string | null> {
-  const m = await safe(async () => Number((await $.fs.stat(path)).mtimeMs) || 0, -1)
-  if (m < 0) {
-    floorTitles.delete(path)
-    return null
-  }
-  const known = floorTitles.get(path)
-  if (known && known.mtime === m) return known.title
-  try {
-    const title = specTitle(String(await $.fs.read(path)))
-    floorTitles.set(path, { mtime: m, title })
-    return title
-  } catch {
-    return null
-  }
-}
-
 async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
+  useFs($)
   const tasks: FloorTask[] = []
   const items: FloorItem[] = []
   const sig: number[] = []
@@ -564,7 +564,7 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       if (project === state.project) fallback = [cwdTop, mainDir]
       else {
         if (repoDir === undefined) {
-          const repo = (await readJson($, root + '/project.json'))?.repo
+          const repo = (await floorJson.get(root + '/project.json'))?.repo
           repoDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') : null
         }
         fallback = [repoDir]
@@ -580,10 +580,9 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       const dir = root + '/tasks/' + id
       // An appended line moves the file's mtime, not the folder's (D45).
       sig.push(await mtime($, dir), await mtime($, dir + '/events.jsonl'))
-      const req = await readJson($, root + '/queue/' + id + '.json')
-      const st = await readJson($, dir + '/status.json')
-      const text = await safe(async () => String(await $.fs.read(dir + '/events.jsonl')), '')
-      const events = parseEvents(text).events
+      const req = await floorJson.get(root + '/queue/' + id + '.json')
+      const st = await floorJson.get(dir + '/status.json')
+      const events = ((await floorRecords.get(dir + '/events.jsonl')) ?? parseEvents('')).events
       const view = foldRecord(id, events)
       // D105: the same row as `bake tasks`: listed until it ends, is merged or archived (결정10).
       const row = taskListRow(id, view, st, req)
@@ -596,7 +595,7 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       if (!view.state) {
         let session: string | null = null
         for (const ev of events) if (ev.type === 'started' && typeof ev.session_id === 'string') session = ev.session_id
-        const ss = session ? await readJson($, root + '/state/' + session + '.json') : null
+        const ss = session ? await floorJson.get(root + '/state/' + session + '.json') : null
         stage = ss?.stage ?? null
         waiting = ss?.waiting === true
         if (session && typeof ss?.stage === 'string') {
@@ -616,14 +615,16 @@ async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
       }
       const status = row.status
       const specPath = view.specId ? await specFileOf(view) : null
-      const title = specPath ? await floorSpecTitle($, specPath) : null
+      // spec.md is read only when its path is new or its mtime moved; a missing or unreadable file gives null (the
+      // spec id is drawn) and is looked at again next round (FloorCache).
+      const title = specPath ? await floorTitles.get(specPath) : null
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
       tasks.push({ id, project, title: row.title, status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })
     }
     for (const name of await listNames($, root + '/inbox', 'file')) {
       const id = name.replace(/\.json$/, '')
       if (answered.has(id)) continue
-      const it = await readJson($, root + '/inbox/' + name)
+      const it = await floorJson.get(root + '/inbox/' + name)
       if (it) items.push({ id, project, kind: it.kind, blocking: Boolean(it.blocking), title: it.title, body: typeof it.body === 'string' ? it.body : '', task_id: typeof it.task_id === 'string' ? it.task_id : null, questions: Array.isArray(it.questions) ? it.questions : undefined, details: it.details && typeof it.details === 'object' ? it.details : undefined })
     }
   }
