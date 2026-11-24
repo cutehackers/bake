@@ -388,3 +388,21 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
 - **설치본 0.7.8(2026-11-23)**: 배포하고 `claude plugin update bake@bake`, 설치본 `bake setup --no-agent` 뒤 `bake doctor` 첫 줄이 `bake 0.7.8`,
   `plugin-root`가 0.7.8이었다. 같은 scratch 시험에서 `closed pg-1 (superseded)`만 나왔고, GitHub에 없는 `me/tool`의 `pg-2`는 열린 채
   남았다. launchd tick은 `last exit code = 0`.
+
+## D115 코드 구조 개편(spec 2026-11-24-arch-restructure, 2026-11-24)
+
+- **차례마다 commit 하나(A2)**: 해결6 `020192f`, 해결1 `846d201`, 해결2 `e99a72d`, 해결5 `edf5cf2`, 해결3 `dd89492`, 해결4 `9051e4d` 순서다.
+  commit마다 바로 앞에서 `npm run typecheck:mod`(main checkout의 `.claude-plugin/types`를 잠시 연결)와 `npm run check`를 돌렸고 모두
+  exit 0이었다. 마지막 commit에서 node 시험 801개, mod 시험 55개, `check-core`, `check-arch`(규칙 7개)가 통과했다. hook이 `BAKE_HOME`을
+  못 쓸 때 exit 0인지는 `test/context.spec.ts` I10이 본다.
+- **사람이 보는 출력(A10, A7)**: 바꾸기 전 출력을 golden으로 고정했다. CLI 7개 명령 28가지(`test/cli-golden.spec.ts`), 기록 해석
+  17가지(`test/record-golden.spec.ts`), 화면 88가지(`test/render-golden.spec.ts`), mod floor 글(`mod/tests/pane.test.ts` FLOOR_TEXT)이다.
+  바뀐 expected 파일은 사람이 고른 변경뿐이다: O3 `ended-pr-branch.json`의 `branchOf`, O4 제목 줄(`tasks.txt`, `task-list-tool.txt`,
+  `task-list-kit.txt`와 기록 golden 셋), O6 `task-unknown.txt`, `inbox-unknown.txt`.
+- **문서(A12)**: SPEC §5에 D115가 있고 규칙 (1)–(7)을 적었다. SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`,
+  `lib/docs.ts`, `lib/taskrecord.ts`를 grep하면 commit에 고정한 참조(`@sha`)와 ARCHITECTURE.md §3의 9464cde 기록, D115의 금지 규칙 글만 남는다.
+- **branch와 worktree(A13)**: 이 작업은 새 branch나 worktree를 만들지 않았고 push하지 않았다. 작업 branch는 pane PR branch(`5528956`) 위로
+  fast-forward해서 시작했다.
+- **아직 사람이 확인할 것(A11, R1)**: 실제 Claude Code 세션은 돌리지 않았다. scratch 저장소에서 `bin/bake dev`로 대화형 세션과 worktree 세션의
+  pane 단계, Files, floor가 전과 같은지, 무인 작업 하나가 tick으로 PR까지 가는지, mod의 맥락 git이 세션 cwd에서 도는지(R1, 코드는 `{ cwd }`를
+  넘기고 `mod/tests/task.test.ts`가 본다) 확인해야 한다. mod는 이제 pass를 하나씩 돌리므로 `$.ui.open`이 멈추면 뒤의 이벤트도 기다린다.
