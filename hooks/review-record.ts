@@ -5,6 +5,8 @@
 
 import path from 'node:path'
 import { runHook } from '../lib/node/hookio.ts'
+import { unattendedKey } from '../lib/context.ts'
+import { envFacts } from '../lib/node/probe.ts'
 import { resolveProject } from '../lib/node/project.ts'
 import { recordReview } from '../lib/node/reviews.ts'
 import { gitOps, readTrusted } from '../lib/node/trusted.ts'
@@ -18,7 +20,8 @@ await runHook((input) => {
   const cwd = input.cwd ?? process.cwd()
   const p = resolveProject(cwd)
   // In an unattended run, git is read through the task's record made outside the sandbox (D41).
-  const t = process.env.BAKE_TASK_ID && process.env.BAKE_PROJECT ? readTrusted(process.env.BAKE_PROJECT, process.env.BAKE_TASK_ID) : null
+  const key = unattendedKey(envFacts())
+  const t = process.env.BAKE_TASK_ID && key ? readTrusted(key, process.env.BAKE_TASK_ID) : null
   const g = gitOps(cwd, t)
   if (input.hook_event_name === 'SubagentStop') {
     if (isReviewerAgent(input.agent_type)) recordReview(p.dirs, cwd, input.last_assistant_message, input.agent_id ?? null, g)

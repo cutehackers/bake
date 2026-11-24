@@ -2,7 +2,10 @@
 // sources into the Task, Spec, Project and Delivery groups.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import fs, { readFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { workflowDocs } from '../lib/docs.ts'
 import type { DocEntry, DocRoots } from '../lib/docs.ts'
 import { effectiveLayout } from '../lib/speclayout.ts'
@@ -207,4 +210,65 @@ test('F5/D2: artifact paths are relative to the repository; without a repository
   assert.deepEqual(withRepo, [`${REPO}/plans/p1/design.md`, `${REPO}/plans/p1/steps`])
   const none = workflowDocs(v, folder, roots({ repo: null })).filter((e) => e.group === 'spec')
   assert.deepEqual(none, [])
+})
+
+// spec 2026-11-24-arch-restructure A4 (D5): stage.detect finds a held task's spec at the adapter layout path under
+// the repo repoFor picks (the recorded repo here), not at $BAKE_HOME/<key>/specs/<id>/spec.md.
+test('A4: with a layout adapter, the stage record counts an edit of the layout spec in the recorded repo', () => {
+  const ROOT = path.resolve(import.meta.dirname, '..')
+  const KEY = 'my-tool'
+  const TASK = '20261124-layout-flag-ab12'
+  const SPEC = '2026-11-24-flag'
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-repofor-'))
+  const home = path.join(dir, 'home')
+  const main = path.join(dir, 'main')
+  const wt = path.join(dir, 'wt')
+  fs.mkdirSync(main)
+  const g = (...a: string[]) => spawnSync('git', a, { cwd: main })
+  g('init', '-q')
+  g('config', 'user.email', 't@t')
+  g('config', 'user.name', 't')
+  g('remote', 'add', 'origin', 'https://github.com/me/my-tool.git')
+  fs.writeFileSync(path.join(main, 'a.txt'), 'a')
+  g('add', '.')
+  g('commit', '-qm', 'init')
+  g('worktree', 'add', '-q', wt, '-b', 'wt')
+  const specFile = path.join(main, 'plans', 'specs', `${SPEC}.md`)
+  fs.mkdirSync(path.dirname(specFile), { recursive: true })
+  fs.writeFileSync(specFile, 'x')
+  const a = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/team-app.json'), 'utf8'))
+  fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
+  fs.writeFileSync(path.join(home, 'adapters', `${KEY}.json`), JSON.stringify({ ...a, project: KEY, match: { remote: 'github.com/me/my-tool' }, layout: { spec: 'plans/specs/{id}.md' } }))
+  const events = path.join(home, KEY, 'tasks', TASK, 'events.jsonl')
+  const run = (hook: string, input: Record<string, unknown>) => {
+    const env: Record<string, string | undefined> = { ...process.env, BAKE_HOME: home, BAKE_NO_NOTIFY: '1' }
+    delete env.BAKE_TASK_ID
+    delete env.BAKE_ADAPTERS_DIR
+    delete env.BAKE_PROJECT
+    delete env.BAKE_HEADLESS
+    return spawnSync('node', [path.join(ROOT, 'hooks', hook)], { input: JSON.stringify({ session_id: 'SA', cwd: wt, ...input }), encoding: 'utf8', env: env as NodeJS.ProcessEnv })
+  }
+  const pre = (tool: string, input: Record<string, unknown>) => run('stage-detect.ts', { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input })
+  const bash = (command: string, stdout: string) => {
+    pre('Bash', { command })
+    run('stage-detect.ts', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout, stderr: '', interrupted: false } })
+  }
+  const inbox = () => {
+    const d = path.join(home, KEY, 'inbox')
+    return fs.existsSync(d) ? fs.readdirSync(d).map((f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')) as Record<string, unknown>) : []
+  }
+  run('stage-prompt.ts', { hook_event_name: 'UserPromptSubmit', prompt: '/ship add a flag' })
+  fs.mkdirSync(path.dirname(events), { recursive: true })
+  fs.appendFileSync(events, JSON.stringify({ type: 'created', at: Date.now(), mode: 'interactive', title: 'flag', project: KEY }) + '\n')
+  fs.appendFileSync(events, JSON.stringify({ type: 'spec', at: Date.now(), spec_id: SPEC, repo: main }) + '\n')
+  bash('bake task new "add a flag"', `task: ${TASK}\n`)
+  pre('Agent', { subagent_type: 'tasker' })
+  // The file is outside the session's worktree, so only the layout path under the recorded repo matches it.
+  pre('Edit', { file_path: specFile })
+  assert.equal(inbox().length, 0)
+  pre('Agent', { subagent_type: 'bake-implementer' })
+  assert.deepEqual(
+    inbox().map((i) => [i.kind, i.blocking]),
+    [['mixed-flow', false]],
+  )
 })

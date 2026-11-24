@@ -1,7 +1,6 @@
 // git and gh calls. All return null/false on failure instead of throwing.
 
 import { spawnSync } from 'node:child_process'
-import path from 'node:path'
 import { NOT_VISIBLE } from '../github.ts'
 
 export interface RunResult {
@@ -27,20 +26,6 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; input?: s
 export function git(cwd: string, ...args: string[]): string | null {
   const r = run('git', args, { cwd })
   return r.code === 0 ? r.stdout.trim() : null
-}
-
-export function remoteUrl(cwd: string, name = 'origin'): string | null {
-  return git(cwd, 'remote', 'get-url', name)
-}
-
-export function mainWorktree(cwd: string): string | null {
-  const common = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir')
-  if (!common) return null
-  return path.dirname(common)
-}
-
-export function topLevel(cwd: string): string | null {
-  return git(cwd, 'rev-parse', '--show-toplevel')
 }
 
 export function headSha(cwd: string): string | null {

@@ -104,6 +104,79 @@ function isFile(p: string): boolean {
   }
 }
 
+// The source with comments blanked (line breaks kept, so line numbers hold). Strings stay; a quote left open at
+// the end of a line is closed there, so a regex literal holding a quote spoils one line at most.
+export function codeOnly(text: string): string {
+  let out = ''
+  let mode: 'code' | 'line' | 'block' | "'" | '"' | '`' = 'code'
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    const n = text[i + 1]
+    if (mode === 'line') {
+      if (c === '\n') {
+        mode = 'code'
+        out += c
+      }
+      continue
+    }
+    if (mode === 'block') {
+      if (c === '*' && n === '/') {
+        mode = 'code'
+        i++
+      } else if (c === '\n') out += c
+      continue
+    }
+    if (mode === 'code') {
+      if (c === '/' && n === '/') {
+        mode = 'line'
+        i++
+        continue
+      }
+      if (c === '/' && n === '*') {
+        mode = 'block'
+        i++
+        continue
+      }
+      if (c === "'" || c === '"' || c === '`') mode = c
+      out += c
+      continue
+    }
+    out += c
+    if (c === '\\') {
+      if (n !== undefined && n !== '\n') out += text[++i]
+    } else if (c === mode || (c === '\n' && mode !== '`')) mode = 'code'
+  }
+  return out
+}
+
+// (4) The context's env names and git commands (I2), and the functions that resolve the context (I1).
+const PROBE_FILES = ['lib/node/probe.ts', 'mod/io.ts']
+const CONTEXT_ENV = ['BAKE_HOME', 'HOME', 'BAKE_ADAPTERS_DIR', 'BAKE_PROJECT']
+// A line reads the process env when it names process.env (node) or $.env (mod). A probed facts object
+// (`env.HOME` in mod/register.ts) is not the process env and does not match.
+const ENV_READ = /\bprocess\.env\b|\$\.env\b/
+const CONTEXT_GIT: { name: string; re: RegExp }[] = [
+  { name: '--show-toplevel', re: /(['"`])--show-toplevel\1/ },
+  { name: '--git-common-dir', re: /(['"`])--git-common-dir\1/ },
+  { name: 'remote get-url', re: /(['"`])get-url\1/ },
+]
+// lib/adapter.ts defines selectAdapter and projectKey; lib/context.ts (resolveContext) is their one caller.
+const RESOLVER_FILES = ['lib/context.ts', 'lib/adapter.ts']
+const RESOLVERS = ['pickRepo', 'projectKey', 'selectAdapter']
+
+// Lines rule (4) lets through: they do not find the run context. `text` is a piece of the line (comments
+// removed); without it the whole file passes.
+export const PROBE_ALLOW: { file: string; text?: string; reason: string }[] = [
+  { file: 'lib/node/archcheck.ts', reason: 'names the patterns this rule looks for' },
+  { file: 'lib/node/worktree.ts', text: 'commonDir: real(git(wtPath', reason: 'records the git common dir of the task worktree it just made (D41 trusted record)' },
+  { file: 'lib/node/commands/f1.ts', text: "G.out('remote', 'get-url', remote)", reason: 'the push gate compares the task worktree URL of an allowed remote, which may not be origin' },
+  { file: 'lib/node/commands/launchd.ts', text: "for (const k of ['BAKE_ADAPTERS_DIR'", reason: 'copies BAKE_ADAPTERS_DIR into the launchd plist unread, so the agent looks where this shell looks' },
+]
+
+const outOfProbeRule = (file: string) => file.startsWith('test/') || file.startsWith('mod/tests/')
+
+const word = (name: string) => new RegExp(`(?<![\\w$])${name}(?![\\w$])`)
+
 export const RULES: ArchRule[] = [
   {
     // (1) The pure layer (lib/ outside lib/node/) imports no node built-in and nothing from lib/node/ (I3).
@@ -118,6 +191,49 @@ export const RULES: ArchRule[] = [
           } else if (i.target !== null && i.target.startsWith('lib/node/')) {
             hits.push({ file: f.file, line: i.line, rule: 'pure-layer', reason: `imports ${i.spec} (pure lib files import nothing from lib/node, I3)` })
           }
+        }
+      }
+      return hits
+    },
+  },
+  {
+    // (4) Reads of BAKE_HOME, HOME, BAKE_ADAPTERS_DIR, BAKE_PROJECT from the process env and the git commands
+    // `--show-toplevel`, `--git-common-dir`, `remote get-url` are only in lib/node/probe.ts and mod/io.ts (I2).
+    // selectAdapter, projectKey and pickRepo are imported and called only in lib/context.ts (I1). Tests are out.
+    id: 'context-probe',
+    n: 4,
+    check(files) {
+      const hits: ArchHit[] = []
+      for (const f of files) {
+        if (outOfProbeRule(f.file)) continue
+        const allow = PROBE_ALLOW.filter((a) => a.file === f.file)
+        if (allow.some((a) => a.text === undefined)) continue
+        const code = codeOnly(f.text)
+        const lines = code.split('\n')
+        const hit = (i: number, reason: string) => {
+          if (!allow.some((a) => a.text !== undefined && lines[i].includes(a.text))) hits.push({ file: f.file, line: i + 1, rule: 'context-probe', reason })
+        }
+        if (!PROBE_FILES.includes(f.file)) {
+          lines.forEach((l, i) => {
+            if (ENV_READ.test(l)) {
+              const names = CONTEXT_ENV.filter((n) => word(n).test(l))
+              if (names.length) hit(i, `reads ${names.join(', ')} from the environment (only lib/node/probe.ts and mod/io.ts read it, I2)`)
+            }
+            for (const g of CONTEXT_GIT) if (g.re.test(l)) hit(i, `runs git ${g.name} (only lib/node/probe.ts and mod/io.ts run it, I2)`)
+          })
+        }
+        if (!RESOLVER_FILES.includes(f.file)) {
+          const reason = (verb: string, n: string) => `${verb} ${n} (only resolveContext in lib/context.ts resolves the context, I1)`
+          for (const m of code.matchAll(/(?:^|[\n;])[ \t]*(?:import|export)\s*(?:type\s*)?\{([^}]*)\}/g)) {
+            const start = m.index + m[0].indexOf('{') + 1
+            for (const n of RESOLVERS) {
+              const at = m[1].search(word(n))
+              if (at >= 0) hit(code.slice(0, start + at).split('\n').length - 1, reason('imports', n))
+            }
+          }
+          lines.forEach((l, i) => {
+            for (const n of RESOLVERS) if (new RegExp(`(?<![\\w$.]|function\\s)${n}\\s*\\(`).test(l)) hit(i, reason('calls', n))
+          })
         }
       }
       return hits

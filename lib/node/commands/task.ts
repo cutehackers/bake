@@ -13,11 +13,10 @@ import { foldRecord, isOpen, needsCleanup } from '../../taskrecord.ts'
 import type { TaskView } from '../../taskrecord.ts'
 import type { TaskEvent } from '../../status.ts'
 import { maskSecrets } from '../../mask.ts'
-import { pickRepo } from '../../speclayout.ts'
 import { workflowDocs } from '../../docs.ts'
 import type { DocEntry, DocGroup } from '../../docs.ts'
 import { isSpecId } from '../../spec.ts'
-import { layoutOf, specFiles, specPaths } from '../specs.ts'
+import { layoutOf, specFiles, specPaths, specRepo } from '../specs.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
@@ -131,10 +130,10 @@ async function files(a: Args): Promise<number> {
   const specId = v.specId ?? given
   if (!specId) throw new CliError(`bake task files: no spec for task ${v.id}`)
   if (!isSpecId(specId)) throw new CliError(`bake task files: not a spec id "${specId}"`)
-  // spec 2026-11-24-pane-workflow-docs D3, I3: the recorded worktree when it still exists, else the calling
-  // toplevel, else the main checkout. The record is not rewritten (F1).
-  const recorded = v.repo && fs.existsSync(v.repo) ? v.repo : null
-  const sp = { ...p, repoRoot: pickRepo([recorded, p.repoRoot, p.mainWorktree]) }
+  // spec 2026-11-24-arch-restructure D5, F9 (repoFor): the recorded worktree when it can be stat'ed, else the
+  // calling toplevel, else the main checkout. The record is not rewritten (pane-workflow-docs F1).
+  const repo = specRepo(p, v.repo)
+  const sp = { ...p, repoRoot: repo }
   const [entry] = specFiles(sp, specId)
   if (!entry) throw new CliError(`bake task files: no spec ${specId} at ${specPaths(sp, specId).spec}`)
   const dir = specPaths(sp, specId).tasksDir
@@ -151,7 +150,7 @@ async function files(a: Args): Promise<number> {
     return 0
   }
   if (!homeWritable()) throw new CliError(`bake task files: ${bakeHome()} is not writable; nothing was written`)
-  if (!v.specId) appendEvent(p.key, v.id, specLine(specId, p.repoRoot))
+  if (!v.specId) appendEvent(p.key, v.id, specLine(specId, repo))
   appendEvent(p.key, v.id, { type: 'task-files', at: Date.now(), total, ...(done !== undefined ? { done } : {}) })
   count(known.length + (done !== undefined && !known.includes(done) ? 1 : 0))
   return 0
@@ -188,9 +187,8 @@ async function docs(a: Args): Promise<number> {
   const p = resolveProject(process.cwd())
   if (!TASK_ID.test(id) || id.includes('..') || !fs.existsSync(taskDir(p.key, id))) throw new CliError(`bake task docs: no task ${id}`)
   const v = foldRecord(id, (await readEvents(p.key, id)).events)
-  // I3: the same root rule as `bake task files`.
-  const recorded = v.repo && fs.existsSync(v.repo) ? v.repo : null
-  const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo: pickRepo([recorded, p.repoRoot, p.mainWorktree]) }
+  // D5: the same root rule as `bake task files` (repoFor).
+  const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo: specRepo(p, v.repo) }
   const layout = layoutOf(p)
   // The tasks folder is the first `tasks` entry workflowDocs gives (I1: no second path rule here).
   const tasksDir = workflowDocs(v, layout, roots).find((e) => e.role === 'tasks')?.path

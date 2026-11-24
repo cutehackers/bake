@@ -262,9 +262,15 @@ test('I7 a stat that fails for every path does not stop the pane, the tool call 
   await $.session.start({ source: 'resume', cwd: '/repo' })
   expect((await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' }))?.result).toBe('ok')
   await $.turn.complete({ ...TURN, turnId: 't1' })
-  // A stat error counts as there; the repo that could not be stat'd stays the first choice.
+  // spec 2026-11-24-arch-restructure D5, F9: a recorded repo whose stat fails counts as gone, so the Spec falls back
+  // to the main checkout (not there yet: drawn dim with a copy).
   const spec = await termRow($, /MD Spec/)
-  expect(spec?.props?.href).toBe('file:///wt/a/docs/specs/S1/spec.md')
+  expect(spec?.type).toBe('Button')
+  expect(String(spec?.text)).toMatch(/not yet/)
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...DOCS_PANE })
+  await term.press({ key: spec.props.key })
+  await term.unmount()
+  expect(w.copied).toEqual(['/repo/docs/specs/S1/spec.md'])
   expect(await termRow($, /DIR Task record/)).toBeDefined()
 })
 

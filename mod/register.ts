@@ -14,26 +14,48 @@
 // Desktop and VS Code draw an Svg; the terminal draws Box/Text lines (F1).
 
 import { detect, postInput, taskBinding } from '../lib/stage.ts'
-import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../lib/adapter.ts'
+import { effectiveAdapter } from '../lib/adapter.ts'
+import { adaptersDirFor, homeFor, projectNames, repoFor, repoForStat, resolveContext, unattendedKey } from '../lib/context.ts'
+import type { Context, ContextFacts, EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
 import { actionLabel, copyNotice, filesModel, paneModel, paneResources, progressSummary, renderFilesLines, renderLines, renderSvg, sortSummaries, specTitle, summaryLines } from '../lib/render.ts'
 import type { FileAction, FileGroup, FileItem, FloorItem, FloorModel, FloorTask, PaneResource, PaneTaskContext, ProgressSummary, TermLine } from '../lib/render.ts'
 import { parseEvents } from '../lib/status.ts'
 import { foldRecord, isOpen, seedState, taskListRow } from '../lib/taskrecord.ts'
 import type { TaskView } from '../lib/taskrecord.ts'
 import { emptyState } from '../lib/types.ts'
-import { effectiveLayout, pickRepo, specLocation } from '../lib/speclayout.ts'
+import { effectiveLayout, specLocation } from '../lib/speclayout.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
-import { MtimeCache, parseSpecTitle, parseState, parseTaskRecord } from '../lib/io.ts'
-import { FloorCache, modReader as io, useFs } from './io.ts'
+import { MtimeCache, parseSpecTitle, parseState, parseTaskRecord, readOnce } from '../lib/io.ts'
+import type { LoadedAdapter } from '../lib/io.ts'
+import { AdapterFiles, FloorCache, listDirs, modReader as io, probeEnv, probeGit, probeProject, probeRepoGit, sessionCwd, useFs } from './io.ts'
 
 const PANE = 'bake'
 const FLOOR_MS = 10_000
 
 let adapter: Adapter | null = null
-// Every valid adapter read at start, so the floor draws each project with its own graph (§4.4).
-let adapters: Adapter[] = []
+// Every valid adapter, so the floor draws each project with its own graph (§4.4). spec 2026-11-24-arch-restructure
+// D4: read again on own events and floor rounds when the folder or a file's mtime moved.
+const adapterFiles = new AdapterFiles()
+let adapterList: LoadedAdapter[] = []
+// Bumped when adapterList changes, so the floor redraws with the new graphs.
+let adapterGen = 0
+// spec 2026-11-24-arch-restructure I1, D3, D4: what mod's probe (mod/io.ts) gathered at start, and the context
+// lib/context.ts resolveContext made from it. `key` is set for an unattended session (BAKE_PROJECT); `cwdGit` is
+// probed only when the context is looked up by folder.
+interface SessionFacts {
+  cwd: string
+  env: EnvFacts
+  key: string | null
+  project: { meta: ProjectMeta | null; repoPresent: boolean } | null
+  keyGit: GitFacts | null
+  cwdGit?: GitFacts | null
+}
+let facts: SessionFacts | null = null
+let ctx: Context | null = null
+// The repo roots when no context is known.
+const NO_REPO = { cwdTop: null, mainRepo: null }
 // spec 2026-11-24-arch-restructure D2, I8: every read that follows a file's mtime goes through these caches.
 // A state file that is not a truthy JSON value counts as unreadable: the pane reads it again next time (D57).
 const ownStates = new MtimeCache(io, (t) => {
@@ -59,10 +81,6 @@ let stopFloor: { cancel: () => void } | null = null
 let home = ''
 // HOME, for `~` in copy notices (D54). Read always, not only when BAKE_HOME is unset.
 let userHome = ''
-// The main worktree, where an adapter's specs_dir is (D53).
-let mainDir = ''
-// spec 2026-11-24-pane-workflow-docs D3, I3: the session cwd's toplevel, read once at start like mainDir ('' outside git).
-let cwdTop = ''
 let sessionId = 'unknown'
 // An unattended session (BAKE_TASK_ID) stays bound through a new /bake, as in the hook.
 let unattended = false
@@ -109,15 +127,6 @@ let drawnSig = ''
 // Render log for checking a real surface from outside: on when $BAKE_HOME/.debug-render exists.
 let renderLog: string[] | null = null
 
-async function sh($: any, argv: string[]): Promise<string | null> {
-  try {
-    const r = await $.process.run(argv)
-    return r.exitCode === 0 ? String(r.stdout).trim() : null
-  } catch {
-    return null
-  }
-}
-
 async function readJson($: any, path: string): Promise<any> {
   try {
     return JSON.parse(await $.fs.read(path))
@@ -157,35 +166,78 @@ async function envText(read: () => Promise<unknown>): Promise<string> {
   return typeof v === 'string' ? v.trim() : ''
 }
 
-async function loadProject($: any): Promise<void> {
-  const remote = await sh($, ['git', 'remote', 'get-url', 'origin'])
-  const common = await sh($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'])
-  const cwd = String(await safe(() => $.session.cwd(), ''))
-  const main = common ? common.replace(/\/[^/]+\/?$/, '') : cwd
-  mainDir = main
-  cwdTop = (await sh($, ['git', 'rev-parse', '--show-toplevel'])) ?? ''
-  const envHome = await envText(() => $.env.get('BAKE_HOME'))
-  userHome = await envText(() => $.env.get('HOME'))
-  home = envHome || userHome + '/.bake'
-  // Adapters are the person's data in $BAKE_HOME/adapters, as lib/node/project.ts reads them (D43).
-  const override = await envText(() => $.env.get('BAKE_ADAPTERS_DIR'))
-  const dir = override ? (override.startsWith('/') ? override : cwd + '/' + override) : home + '/adapters'
-  adapters = []
-  for (const name of await listNames($, dir, 'file')) {
-    if (!name.endsWith('.json')) continue
-    const a = await readJson($, dir + '/' + name)
-    if (a && validateAdapter(a).length === 0) adapters.push(a as Adapter)
+// spec 2026-11-24-arch-restructure I1, D3, D4: the session's context, by the rules node uses. An unattended session
+// looks its project up by BAKE_PROJECT; when that finds nothing (or the session is interactive) the session cwd's
+// git facts decide, as headless.guard falls back to its cwd.
+async function sessionContext($: any): Promise<Context> {
+  const f = facts!
+  const common: ContextFacts = { cwd: f.cwd, base: f.cwd, env: f.env, git: null, adapters: adapterList }
+  if (f.key) {
+    const byKey = resolveContext({ ...common, git: f.keyGit, key: f.key, project: f.project })
+    if (byKey) return byKey
   }
-  const ctx = { remote, mainWorktree: main }
-  const selected = selectAdapter(adapters, ctx)
-  const key = projectKey(selected, ctx)
-  adapter = effectiveAdapter(selected, key)
+  if (f.cwdGit === undefined) f.cwdGit = await probeGit($, f.cwd)
+  return resolveContext({ ...common, git: f.cwdGit })!
+}
+
+function useContext(c: Context): void {
+  ctx = c
+  home = c.home
+  adapter = c.adapter
   skillName = adapter.skill ?? 'bake'
-  sessionId = String(await safe(() => $.session.id(), 'unknown'))
-  state = emptyState(sessionId, key, Date.now())
+}
+
+// Another project's context by its key (the floor, a task picked there). `project` is its project.json when the
+// caller needs the repo; null when only the adapter is needed.
+function keyContext(key: string, project: SessionFacts['project']): Context | null {
+  const cwd = facts?.cwd ?? ''
+  return resolveContext({ cwd, base: cwd, env: facts?.env ?? {}, git: null, adapters: adapterList, key, project })
+}
+
+function adapterOf(key: string): Adapter {
+  return keyContext(key, null)?.adapter ?? effectiveAdapter(null, key)
+}
+
+async function loadProject($: any): Promise<void> {
+  useFs($)
+  const cwd = await sessionCwd($)
+  const env = await probeEnv($)
+  userHome = (env.HOME ?? '').trim()
   unattended = Boolean(await envText(() => $.env.get('BAKE_TASK_ID')))
+  const key = unattended ? unattendedKey(env) : null
+  let project: SessionFacts['project'] = null
+  let keyGit: GitFacts | null = null
+  if (key) {
+    project = await probeProject((p) => readOnce(io, p, (t) => JSON.parse(t) as unknown), key, homeFor(env, cwd))
+    if (project.repoPresent) keyGit = await probeRepoGit($, project.meta!.repo!)
+  }
+  facts = { cwd, env, key, project, keyGit }
+  // Adapters are the person's data in $BAKE_HOME/adapters (or BAKE_ADAPTERS_DIR), as node reads them (D43).
+  adapterList = (await adapterFiles.load(adaptersDirFor(env, cwd))).adapters
+  useContext(await sessionContext($))
+  sessionId = String(await safe(() => $.session.id(), 'unknown'))
+  state = emptyState(sessionId, ctx!.key, Date.now())
   renderLog = (await safe(() => $.fs.exists(home + '/.debug-render'), false)) ? [] : null
-  await logRender($, { event: 'start', project: key, skill: skillName, surfaces: await safe(() => $.session.surfaces(), []) })
+  await logRender($, { event: 'start', project: ctx!.key, skill: skillName, surfaces: await safe(() => $.session.surfaces(), []) })
+}
+
+// spec 2026-11-24-arch-restructure D4 (5): on an own event or a floor round, the adapters are read again when their
+// folder or a file moved. A change resolves the context again; a new key starts this session over in that project,
+// as the hooks would now write there.
+async function refreshAdapters($: any): Promise<void> {
+  if (!facts) return
+  useFs($)
+  const r = await adapterFiles.load(adaptersDirFor(facts.env, facts.cwd))
+  if (!r.changed) return
+  adapterList = r.adapters
+  adapterGen++
+  const before = state.project
+  useContext(await sessionContext($))
+  ownDocs = null
+  if (ctx!.key !== before) {
+    state = emptyState(sessionId, ctx!.key, Date.now())
+    await loadPointer($)
+  }
 }
 
 async function logRender($: any, entry: Record<string, unknown>): Promise<void> {
@@ -272,11 +324,12 @@ async function present($: any, path: string): Promise<boolean> {
   }
 }
 
-// spec 2026-11-24-pane-workflow-docs D3, I3, F2: the repository root spec paths are computed from: the record's
-// repo while it is there, then the session cwd's toplevel, then the main checkout.
+// spec 2026-11-24-pane-workflow-docs D3, I3, F2 and spec 2026-11-24-arch-restructure D5, F9: the repository root spec
+// paths are computed from: the record's repo while its stat is not null, then the session cwd's toplevel, then the
+// main checkout (lib/context.ts repoFor).
 async function repoOf($: any, v: TaskView): Promise<string | null> {
-  const own = v.repo && (await present($, v.repo)) ? v.repo : null
-  return pickRepo([own, cwdTop, mainDir])
+  useFs($)
+  return repoForStat(ctx ?? NO_REPO, v.repo, io.stat)
 }
 
 function specsHome(): string {
@@ -302,7 +355,7 @@ async function makeDocs($: any, prev: Docs | null, key: string, id: string, v: T
   } catch {
     if (prev && prev.id === id) return { ...prev, key }
     const record: PaneResource = { label: 'Task record', kind: 'path', target: taskDir, group: 'task', role: 'record', pathKind: 'dir' }
-    return { key, id, repo: pickRepo([cwdTop, mainDir]), list: [record], exists: {}, taskFiles: null }
+    return { key, id, repo: repoFor(ctx ?? NO_REPO, null, null), list: [record], exists: {}, taskFiles: null }
   }
 }
 
@@ -326,7 +379,7 @@ function drawnDocs(): Docs | null {
 async function refreshSpec($: any): Promise<void> {
   if (!task || !taskId || taskArchived || !task.specId || !adapter) return
   useFs($)
-  const path = specFile(task.specId, ownDocs?.id === taskId ? ownDocs.repo : pickRepo([cwdTop, mainDir]))
+  const path = specFile(task.specId, ownDocs?.id === taskId ? ownDocs.repo : repoFor(ctx ?? NO_REPO, null, null))
   if (!path) return
   if (path !== specPath) {
     // Another task (or the first look): the last title is not this spec's, and this one is read again.
@@ -389,6 +442,7 @@ async function redraw($: any): Promise<void> {
 async function apply($: any, ev: BakeEvent | null): Promise<void> {
   if (!adapter) await loadProject($)
   if (!adapter) return
+  await safe(() => refreshAdapters($), undefined)
   if (ev) {
     // Detection keeps running while bound, so this session's state is ready when the pointer goes.
     const r = detect(adapter, state, ev, Date.now())
@@ -543,33 +597,28 @@ function toolInput(e: Record<string, unknown>): Record<string, unknown> {
 
 async function loadFloor($: any): Promise<{ model: FloorModel; sig: string }> {
   useFs($)
+  await safe(() => refreshAdapters($), undefined)
   const tasks: FloorTask[] = []
   const items: FloorItem[] = []
-  const sig: number[] = []
-  for (const project of await listNames($, home, 'dir')) {
+  const sig: number[] = [adapterGen]
+  // spec 2026-11-24-arch-restructure D4: `adapters` holds adapter files, not a project (lib/context.ts projectNames).
+  for (const project of projectNames(await listDirs($, home))) {
     const root = home + '/' + project
-    const own = effectiveAdapter(adapters.find((a) => a.project === project) ?? null, project)
+    // This session's project is its own context; another is looked up by key, as tick does (resolveContext).
+    const mine = project === state.project ? ctx : null
+    const own = mine ? mine.adapter : adapterOf(project)
     const skill = own.skill ?? 'bake'
     // Where a spec of this project is: its adapter layout, else $BAKE_HOME/<project>/specs. A layout inside the
-    // repository takes the record's repo while it is there, then for this session's project its cwd toplevel and main
-    // checkout, for another its project.json `repo` (read once per round and only when needed). Unknown: null, so
-    // the spec id is drawn (spec 2026-11-12 D9, spec 2026-11-24-pane-workflow-docs D3: pickRepo like every reader).
-    let repoDir: string | null | undefined
+    // repository takes the root lib/context.ts repoFor picks: the record's repo while its stat is not null, then the
+    // context's cwd toplevel and main checkout; for another project that is its project.json `repo` when on disk
+    // (read once per round and only when needed). Unknown: null, so the spec id is drawn (spec 2026-11-12 D9).
+    let other: Context | null | undefined
     const specFileOf = async (v: TaskView): Promise<string | null> => {
       const base = { repo: null, homeSpecs: root + '/specs' }
       const direct = specLocation(own, v.specId!, base)
       if (direct) return direct.spec
-      const recorded = v.repo && (await present($, v.repo)) ? v.repo : null
-      let fallback: (string | null)[]
-      if (project === state.project) fallback = [cwdTop, mainDir]
-      else {
-        if (repoDir === undefined) {
-          const repo = (await floorJson.get(root + '/project.json'))?.repo
-          repoDir = typeof repo === 'string' && repo ? repo.replace(/\/+$/, '') : null
-        }
-        fallback = [repoDir]
-      }
-      const repo = pickRepo([recorded, ...fallback])
+      if (!mine && other === undefined) other = keyContext(project, await probeProject((p) => floorJson.get(p), project, home))
+      const repo = await repoForStat(mine ?? other ?? NO_REPO, v.repo, io.stat)
       return repo ? specLocation(own, v.specId!, { ...base, repo })?.spec ?? null : null
     }
     for (const d of ['queue', 'tasks', 'inbox', 'state', 'answers']) sig.push(await mtime($, root + '/' + d))
@@ -1032,7 +1081,7 @@ export function register(on: any): void {
     if (!adapter) return Text({ children: ['bake: no project yet'] })
     const d = drawn()
     // A task picked on the floor may be another project's: draw it with that project's graph.
-    const own = picked && picked.project !== state.project ? effectiveAdapter(adapters.find((a) => a.project === picked!.project) ?? null, picked.project) : adapter
+    const own = picked && picked.project !== state.project ? adapterOf(picked.project) : adapter
     const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx)
     await logRender($, { surface: e.surface, view, kind: drawSvg ? 'svg' : 'lines', project: d.state.project, stage: d.state.stage, waiting: d.state.waiting, route: d.state.route, task: d.ctx?.id ?? null })
     const cols = Math.max(24, (e.props?.bodyColumns as number) ?? 48)

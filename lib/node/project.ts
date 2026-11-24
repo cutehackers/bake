@@ -1,32 +1,23 @@
-// Resolves the project for a working directory: adapter selection and the key (D30).
+// Resolves the project for a working directory or a key (D30). spec 2026-11-24-arch-restructure I1, D3: the rules are
+// lib/context.ts resolveContext. These wrappers keep the call sites of hooks and commands.
 
 import path from 'node:path'
 import fs from 'node:fs'
-import { effectiveAdapter, projectKey, selectAdapter, validateAdapter } from '../adapter.ts'
 import type { Adapter } from '../types.ts'
-import { bakeHome, projectDirs } from './home.ts'
 import type { ProjectDirs } from './home.ts'
 import { listFiles, readJson, writeJsonAtomic } from './fsx.ts'
 import { migrateLocation } from '../speclayout.ts'
-import { mainWorktree, remoteUrl, topLevel } from './git.ts'
+import { resolveContext } from '../context.ts'
+import type { Context } from '../context.ts'
+import type { LoadedAdapter } from '../io.ts'
+import { adaptersDir, probeCwd, probeKey, readAdapters } from './probe.ts'
 
 // Adapters are the person's data, not plugin code: the plugin folder is replaced on every update (D43).
-export function adaptersDir(): string {
-  return process.env.BAKE_ADAPTERS_DIR ? path.resolve(process.env.BAKE_ADAPTERS_DIR) : path.join(bakeHome(), 'adapters')
-}
-
-export interface LoadedAdapter {
-  file: string
-  adapter: Adapter
-}
+export { adaptersDir }
+export type { LoadedAdapter }
 
 export function loadAdapters(dir = adaptersDir()): LoadedAdapter[] {
-  const out: LoadedAdapter[] = []
-  for (const file of listFiles(dir)) {
-    const a = readJson<Adapter>(file)
-    if (a && validateAdapter(a).length === 0) out.push({ file, adapter: a })
-  }
-  return out
+  return readAdapters(dir)
 }
 
 // spec 2026-11-12 D13: moves every adapter's `specs_dir` into `layout` when that loses nothing (migrateLocation).
@@ -59,48 +50,28 @@ export interface Project {
   dirs: ProjectDirs
 }
 
-export function resolveProject(cwd: string): Project {
-  const remote = remoteUrl(cwd)
-  const main = mainWorktree(cwd)
-  const loaded = loadAdapters()
-  const ctx = { remote, mainWorktree: main ?? cwd }
-  const selected = selectAdapter(
-    loaded.map((l) => l.adapter),
-    ctx,
-  )
-  const key = projectKey(selected, ctx)
+function toProject(c: Context): Project {
   return {
-    key,
-    selected,
-    selectedFile: selected ? (loaded.find((l) => l.adapter === selected)?.file ?? null) : null,
-    adapter: effectiveAdapter(selected, key),
-    cwd,
-    repoRoot: topLevel(cwd),
-    mainWorktree: main,
-    remote,
-    dirs: projectDirs(key),
+    key: c.key,
+    selected: c.selected,
+    selectedFile: c.selectedFile,
+    adapter: c.adapter,
+    cwd: c.cwd,
+    repoRoot: c.cwdTop,
+    mainWorktree: c.mainRepo,
+    remote: c.remote,
+    dirs: c.dirs,
   }
 }
 
+export function resolveProject(cwd: string): Project {
+  // A lookup by folder always gives a context.
+  return toProject(resolveContext(probeCwd(cwd))!)
+}
+
 export function resolveProjectByKey(key: string): Project | null {
-  const l = loadAdapters().find((x) => x.adapter.project === key)
-  const dirs = projectDirs(key)
-  const meta = readJson<{ repo: string; remote?: string | null }>(path.join(dirs.root, 'project.json'))
-  const repo = meta?.repo && fs.existsSync(meta.repo) ? meta.repo : null
-  // D102: a moved checkout still has its remote, so gh can be asked by owner/name.
-  const knownRemote = typeof meta?.remote === 'string' && meta.remote ? meta.remote : null
-  if (!l && !repo && !knownRemote) return null
-  return {
-    key,
-    selected: l?.adapter ?? null,
-    selectedFile: l?.file ?? null,
-    adapter: effectiveAdapter(l?.adapter ?? null, key),
-    cwd: repo ?? process.cwd(),
-    repoRoot: repo,
-    mainWorktree: repo,
-    remote: (repo ? remoteUrl(repo) : null) ?? knownRemote,
-    dirs,
-  }
+  const c = resolveContext(probeKey(key))
+  return c ? toProject(c) : null
 }
 
 // Remembers where the project's main worktree lives so tick (run by launchd) can find it.

@@ -2,7 +2,9 @@
 // verify record from its output, outside the sandbox (D25, D40, D41). The sandboxed command cannot
 // write $BAKE_HOME, and nothing it could write is trusted. Git is read through the task's trusted record.
 
+import { unattendedKey } from '../lib/context.ts'
 import { runHook } from '../lib/node/hookio.ts'
+import { envFacts } from '../lib/node/probe.ts'
 import { resolveProjectByKey } from '../lib/node/project.ts'
 import { appendJsonl, writeJsonAtomic } from '../lib/node/fsx.ts'
 import { readTrusted, tgit } from '../lib/node/trusted.ts'
@@ -17,7 +19,7 @@ await runHook((input) => {
   if (!/^bake verify$/.test(command)) return
   const resp = input.tool_response as { stdout?: string; interrupted?: boolean } | undefined
   const m = /verify: exit (\d+), (\d+) test\(s\) ran at ([0-9a-f]{40}) (clean|dirty)/.exec(String(resp?.stdout ?? ''))
-  const project = process.env.BAKE_PROJECT
+  const project = unattendedKey(envFacts())
   const taskId = process.env.BAKE_TASK_ID
   if (!m || !project || !taskId || resp?.interrupted) return
   const p = resolveProjectByKey(project)

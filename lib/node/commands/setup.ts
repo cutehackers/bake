@@ -8,7 +8,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { BAKE_ROOT, bakeHome } from '../home.ts'
 import { ensureDir } from '../fsx.ts'
-import { git, run } from '../git.ts'
+import { run } from '../git.ts'
 import { CliError, err, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import { migrateAdapterFiles, rememberProject, resolveProject } from '../project.ts'
@@ -99,7 +99,7 @@ export function setup(a: Args): number {
   if (!onPath) out(`add ${path.dirname(link)} to PATH to run bake from a terminal`)
   if (process.platform === 'darwin' && !has(a, 'no-agent')) {
     const p = resolveProject(process.cwd())
-    if (p.mainWorktree && git(process.cwd(), 'rev-parse', '--show-toplevel')) {
+    if (p.mainWorktree && p.repoRoot) {
       rememberProject(p)
       out(`unattended runs for ${p.key}: ${installAgent(p.key)}`)
     }

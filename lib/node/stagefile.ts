@@ -14,7 +14,7 @@ import { gateRecords } from '../gates.ts'
 import { maskSecrets } from '../mask.ts'
 import { artifactMatches } from '../adapter.ts'
 import { forkParent } from '../fork.ts'
-import { artifactPatterns } from '../speclayout.ts'
+import { artifactPatterns, specLocation } from '../speclayout.ts'
 import { afterSlice, emptyFlow, stepFlow } from '../mixedflow.ts'
 import type { Flow, FlowWarning } from '../mixedflow.ts'
 import { currentBranch } from './git.ts'
@@ -25,6 +25,7 @@ import type { Project } from './project.ts'
 import { rememberProject } from './project.ts'
 import { loadState } from '../io.ts'
 import { nodeReader } from './reader.ts'
+import { specRepo } from './specs.ts'
 import { appendEvent, eventsFile, newTaskId, readRecord } from './tasks.ts'
 
 export interface StateFile extends StageState {
@@ -83,10 +84,12 @@ function realPath(file: string): string {
   }
 }
 
-// D68: the path relative to the repo root with slashes, or null outside the repo or with no root.
+// D68: the path relative to the repo root with slashes, or null outside the repo or with no root. The root is
+// repoFor's (spec 2026-11-24-arch-restructure D5): the session's toplevel, else the main checkout.
 function repoRelative(p: Project, abs: string): string | null {
-  if (!p.repoRoot) return null
-  const rel = path.relative(realPath(p.repoRoot), abs)
+  const root = specRepo(p)
+  if (!root) return null
+  const rel = path.relative(realPath(root), abs)
   if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null
   return rel.split(path.sep).join('/')
 }
@@ -302,8 +305,11 @@ export async function applyEvent(p: Project, sessionId: string, ev: BakeEvent, n
     }
     // A task this event made gets its `bound` line below.
     const held = Boolean(made) || Boolean(view && !view.ended && view.holder === sessionId)
-    const bakeSpec = view?.specId ? realPath(path.join(p.dirs.specs, view.specId, 'spec.md')) : null
-    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && abs === bakeSpec)))
+    // spec 2026-11-24-arch-restructure D5: the held task's spec file is where the adapter layout puts it, under the
+    // repo root repoFor picks from the task's recorded repo.
+    const specAt = view?.specId ? specLocation(p.adapter, view.specId, { repo: specRepo(p, view.repo), homeSpecs: p.dirs.specs })?.spec : null
+    const heldSpec = specAt ? realPath(specAt) : null
+    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && abs === heldSpec)))
     const step = stepFlow(flow, { moved, spec_edited: specEdit, stage: base.stage, has_task: held, subagent: isSubagentCall(ev) })
     flow = step.flow
     warning = step.warning

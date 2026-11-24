@@ -26,7 +26,7 @@ export interface DocRoots {
   taskDir: string
   // $BAKE_HOME/<project>/specs, where the brief and breakdown always are (main:D46, main:D63).
   specStatus: string
-  // The repository root the layout resolves against (pickRepo), or null when there is none.
+  // The repository root the layout resolves against (repoFor, lib/context.ts), or null when there is none.
   repo: string | null
   // Task file names listed from the tasks folder; only the CLI passes them (D5).
   taskFileNames?: string[]

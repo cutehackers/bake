@@ -1,73 +1,24 @@
 // $BAKE_HOME layout (SPEC §4.4) and the bake repo root.
 
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { projectDirs as contextDirs } from '../context.ts'
+import type { ProjectDirs } from '../context.ts'
+import { bakeHomeDir } from './probe.ts'
 
 export const BAKE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
+// The home rule and the folder layout live in lib/context.ts (spec 2026-11-24-arch-restructure I1); the env is read
+// by the probe (I2).
 export function bakeHome(): string {
-  return process.env.BAKE_HOME && process.env.BAKE_HOME.trim() ? path.resolve(process.env.BAKE_HOME) : path.join(os.homedir(), '.bake')
+  return bakeHomeDir()
 }
 
-export interface ProjectDirs {
-  root: string
-  corrections: string
-  runs: string
-  stageLog: string
-  gates: string
-  candidates: string
-  candidateTriage: string
-  reads: string
-  reviews: string
-  verify: string
-  state: string
-  queue: string
-  answers: string
-  tasks: string
-  inbox: string
-  tickLock: string
-  tickLog: string
-  prune: string
-  archive: string
-  proposals: string
-  specs: string
-  holdout: string
-  collector: string
-  improve: string
-  monitor: string
-}
+export type { ProjectDirs }
 
 export function projectDirs(project: string, home = bakeHome()): ProjectDirs {
-  const root = path.join(home, project)
-  return {
-    root,
-    corrections: path.join(root, 'corrections'),
-    runs: path.join(root, 'runs.jsonl'),
-    stageLog: path.join(root, 'stage-log.jsonl'),
-    gates: path.join(root, 'gates.jsonl'),
-    candidates: path.join(root, 'candidates.jsonl'),
-    candidateTriage: path.join(root, 'candidate-triage.jsonl'),
-    reads: path.join(root, 'reads.jsonl'),
-    reviews: path.join(root, 'reviews'),
-    verify: path.join(root, 'verify'),
-    state: path.join(root, 'state'),
-    queue: path.join(root, 'queue'),
-    answers: path.join(root, 'answers'),
-    tasks: path.join(root, 'tasks'),
-    inbox: path.join(root, 'inbox'),
-    tickLock: path.join(root, 'tick.lock'),
-    tickLog: path.join(root, 'tick.log'),
-    prune: path.join(root, 'prune.json'),
-    archive: path.join(root, 'archive'),
-    proposals: path.join(root, 'proposals'),
-    specs: path.join(root, 'specs'),
-    holdout: path.join(root, 'holdout'),
-    collector: path.join(root, 'collector.json'),
-    improve: path.join(root, 'improve'),
-    monitor: path.join(root, 'monitor.json'),
-  }
+  return contextDirs(project, home)
 }
 
 export function wakeFile(home = bakeHome()): string {
