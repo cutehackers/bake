@@ -1,0 +1,5 @@
+{"type":"created","at":1779000000000,"mode":"interactive","title":"Auto task left behind","project":"golden","auto":true}
+{"type":"bound","at":1779000000000,"session_id":"sess-autoab-1"}
+{"type":"stage","at":1779000000000,"session_id":"sess-autoab-1","stage":"plan","route":null,"done":[],"waiting":false,"uncertain":false,"actor":null,"rework":null,"rounds":{},"blocked":null}
+{"type":"unbound","at":1779000060000,"session_id":"sess-autoab-1","reason":"reset"}
+{"type":"ended","at":1779000060000,"reason":"abandoned"}

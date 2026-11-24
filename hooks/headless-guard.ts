@@ -8,7 +8,7 @@ import { isEditableIn, isInside } from '../lib/node/paths.ts'
 import { parseInput, readStdin } from '../lib/node/hookio.ts'
 import type { HookInput } from '../lib/node/hookio.ts'
 import { resolveProjectByKey, resolveProject } from '../lib/node/project.ts'
-import { appendEvent, readEvents } from '../lib/node/tasks.ts'
+import { appendEvent, taskRecord } from '../lib/node/tasks.ts'
 import { createItem } from '../lib/node/inbox.ts'
 import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable, taskDir } from '../lib/node/home.ts'
@@ -19,7 +19,7 @@ import { unattendedKey } from '../lib/context.ts'
 import { envFacts } from '../lib/node/probe.ts'
 import { specRepo } from '../lib/node/specs.ts'
 import { spawnSync } from 'node:child_process'
-import type { TaskEvent } from '../lib/status.ts'
+import { askedLine, needsInteractiveLine } from '../lib/record/lines.ts'
 import { loadState } from '../lib/io.ts'
 import { nodeReader } from '../lib/node/reader.ts'
 
@@ -29,15 +29,6 @@ function stop(reason: string): string {
     stopReason: reason,
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
   })
-}
-
-function stoppedSinceStart(events: TaskEvent[]): boolean {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]
-    if (e.type === 'started') return false
-    if (e.type === 'asked' || e.type === 'needs_interactive') return true
-  }
-  return false
 }
 
 // Unlike the other hooks, the guard fails closed: any error stops the session (D26, D31).
@@ -98,8 +89,7 @@ async function guard(input: HookInput): Promise<string | void> {
   const p = resolveProjectByKey(projectKey) ?? resolveProject(input.cwd ?? process.cwd())
   const tool = String(input.tool_name ?? '')
   const ti = (input.tool_input ?? {}) as Record<string, unknown>
-  const { events } = await readEvents(projectKey, taskId)
-  if (stoppedSinceStart(events)) return stop('bake: this task is waiting for a person; no more tool calls in this session')
+  if ((await taskRecord(projectKey, taskId)).stopped) return stop('bake: this task is waiting for a person; no more tool calls in this session')
 
   const now = Date.now()
   if (tool === 'AskUserQuestion') {
@@ -117,12 +107,12 @@ async function guard(input: HookInput): Promise<string | void> {
       const session = input.session_id ?? null
       const stage = session ? ((await loadState<{ stage: string | null }>(nodeReader, path.join(p.dirs.state, `${session}.json`)))?.stage ?? null) : null
       const item = createItem(projectKey, { kind: 'gate', task_id: taskId, title, body: questions.map((q) => `${q.question}\n  - ${q.options.join('\n  - ')}`).join('\n\n'), questions, gate: { stage, session_id: session }, created_by: 'headless.guard' })
-      appendEvent(projectKey, taskId, { type: 'asked', at: now, item_id: item?.id ?? `gate-${now}` })
+      appendEvent(projectKey, taskId, askedLine(now, item?.id ?? `gate-${now}`))
       return stop('bake: gate question sent to the inbox; the session ends here and resumes with the answer')
     }
     // The project's own skill asked: hand the task over to an interactive session.
     const item = createItem(projectKey, { kind: 'interactive', task_id: taskId, title: `${p.adapter.skill} asked: ${title}`, body: `Continue with: bake open ${taskId}`, questions, created_by: 'headless.guard' })
-    appendEvent(projectKey, taskId, { type: 'needs_interactive', at: now, item_id: item?.id ?? `interactive-${now}`, tool })
+    appendEvent(projectKey, taskId, needsInteractiveLine(now, item?.id ?? `interactive-${now}`, tool))
     return stop(`bake: ${p.adapter.skill} needs a person; handed over as an interactive task`)
   }
 
@@ -157,7 +147,7 @@ async function guard(input: HookInput): Promise<string | void> {
   if (!verdict.ok) {
     const what = (tool === 'Bash' ? `Bash: ${String(ti.command ?? '').slice(0, 120)}` : tool) + ` (${verdict.reason})`
     const item = createItem(projectKey, { kind: 'interactive', task_id: taskId, title: `needs a tool outside headless.allowed_tools: ${what}`, body: `Continue with: bake open ${taskId}`, created_by: 'headless.guard' })
-    appendEvent(projectKey, taskId, { type: 'needs_interactive', at: now, item_id: item?.id ?? `interactive-${now}`, tool })
+    appendEvent(projectKey, taskId, needsInteractiveLine(now, item?.id ?? `interactive-${now}`, tool))
     return stop(`bake: ${what} is not allowed unattended (D31); handed over as an interactive task`)
   }
 }

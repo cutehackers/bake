@@ -1,0 +1,91 @@
+{
+  "parse": {
+    "count": 2,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "launch-failed",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000150000
+  },
+  "lastSession": "sess-failed-1",
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "failed",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "open": {
+      "status": "failed",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "failed",
+      "action": {
+        "kind": "none"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "failed",
+      "title": "launch-failed",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "launch-failed",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "launch-failed",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000150000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "launch-failed",
+      "noneGiven": "launch-failed",
+      "emptySpecTitle": "launch-failed"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

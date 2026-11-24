@@ -1,0 +1,94 @@
+{
+  "parse": {
+    "count": 5,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "stopped-after-start",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000190000
+  },
+  "lastSession": "sess-stop-2",
+  "stoppedSinceStart": true,
+  "status": {
+    "none": {
+      "status": "interactive",
+      "action": {
+        "kind": "ensure-interactive-item",
+        "item_id": "interactive-stop-2"
+      }
+    },
+    "open": {
+      "status": "interactive",
+      "action": {
+        "kind": "ensure-interactive-item",
+        "item_id": "interactive-stop-2"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "interactive",
+      "action": {
+        "kind": "ensure-interactive-item",
+        "item_id": "interactive-stop-2"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "pending",
+      "title": "stopped-after-start",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "stopped-after-start",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "stopped-after-start",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000190000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "stopped-after-start",
+      "noneGiven": "stopped-after-start",
+      "emptySpecTitle": "stopped-after-start"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

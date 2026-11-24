@@ -6,12 +6,12 @@ import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
 import type { StageState } from '../lib/types.ts'
 import type { FileAction, PaneResource, PaneTaskContext, ProgressSummary } from '../lib/render.ts'
-import { foldRecord } from '../lib/taskrecord.ts'
-import type { TaskView } from '../lib/taskrecord.ts'
-import { workflowDocs } from '../lib/docs.ts'
-import type { DocRoots } from '../lib/docs.ts'
+import { foldRecord } from '../lib/record/fold.ts'
+import type { TaskView } from '../lib/record/fold.ts'
+import { workflowDocs } from '../lib/record/docs.ts'
+import type { DocRoots } from '../lib/record/docs.ts'
 import { effectiveLayout } from '../lib/speclayout.ts'
-import type { TaskEvent } from '../lib/status.ts'
+import type { TaskEvent } from '../lib/record/fold.ts'
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')

@@ -1,0 +1,6 @@
+{"type":"created","at":1779000000000,"mode":"interactive","title":"Handoff pr line only","project":"golden"}
+{"type":"bound","at":1779000060000,"session_id":"sess-handoff-1"}
+{"type":"stage","at":1779000120000,"session_id":"sess-handoff-1","stage":"handoff","route":"design-first","done":["intake","triage","interview","spec","spec-review","slice","plan","implement","accept","verify","review"],"waiting":false,"uncertain":false,"actor":null,"rework":null,"rounds":{"review":1},"blocked":null}
+{"type":"pushed","at":1779000180000,"branch":"feat/handoff-branch"}
+{"type":"pr","at":1779000240000,"url":"https://github.com/me/tool/pull/12"}
+{"type":"ended","at":1779000300000,"reason":"pr"}

@@ -1,0 +1,108 @@
+{
+  "parse": {
+    "count": 5,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "auto-task",
+    "title": "Auto task from a skill run",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-auto-1",
+      "project": "golden",
+      "stage": "implement",
+      "route": null,
+      "done": [],
+      "waiting": false,
+      "uncertain": true,
+      "actor": "implementer",
+      "entered_at": null,
+      "updated_at": 1779000000000,
+      "rework": null,
+      "rounds": {},
+      "blocked": null
+    },
+    "holder": "sess-auto-1",
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": "feat/auto-branch",
+    "pr": "https://github.com/me/tool/pull/13",
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000120000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-auto-task-2026-05-17"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-auto-task-2026-05-17"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "archive"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": false,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "Auto task from a skill run",
+      "listed": true
+    },
+    "bare": {
+      "status": "manual",
+      "title": "Auto task from a skill run",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "auto-task",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": "Implementation ?",
+      "progress": "Route not announced · step 4",
+      "turn": null,
+      "files": null,
+      "holder": "sess-auto-1",
+      "mode": "interactive",
+      "updatedAt": 1779000120000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Auto task from a skill run",
+      "noneGiven": "Auto task from a skill run",
+      "emptySpecTitle": "Auto task from a skill run"
+    }
+  },
+  "branchOf": {
+    "withRequest": "feat/auto-branch",
+    "withoutRequest": "feat/auto-branch",
+    "withoutRequestFromEvents": "feat/auto-branch"
+  }
+}

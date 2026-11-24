@@ -1,0 +1,94 @@
+{
+  "parse": {
+    "count": 7,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "multiple-started",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000190000
+  },
+  "lastSession": "sess-multi-2",
+  "stoppedSinceStart": true,
+  "status": {
+    "none": {
+      "status": "resumable",
+      "action": {
+        "kind": "resume",
+        "answer_id": "gate-multi-2"
+      }
+    },
+    "open": {
+      "status": "resumable",
+      "action": {
+        "kind": "resume",
+        "answer_id": "gate-multi-2"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "resumable",
+      "action": {
+        "kind": "resume",
+        "answer_id": "gate-multi-2"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "waiting",
+      "title": "Multiple started request",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "multiple-started",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "multiple-started",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000190000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Multiple started request",
+      "noneGiven": "multiple-started",
+      "emptySpecTitle": "Multiple started request"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

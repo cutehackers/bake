@@ -1,0 +1,5 @@
+{
+  "now": 1779000260000,
+  "statusFile": { "status": "launching", "launched_at": 1779000200000, "launch_attempts": 2, "reason": "dead" },
+  "queued": true
+}

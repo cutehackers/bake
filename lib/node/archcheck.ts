@@ -177,6 +177,33 @@ const outOfProbeRule = (file: string) => file.startsWith('test/') || file.starts
 
 const word = (name: string) => new RegExp(`(?<![\\w$])${name}(?![\\w$])`)
 
+// Names in `import { … }` and `export { … } from` lists of comment-free code, each with its 0-based line.
+function namedImports(code: string, names: string[]): { name: string; line: number }[] {
+  const found: { name: string; line: number }[] = []
+  for (const m of code.matchAll(/(?:^|[\n;])[ \t]*(?:import|export)\s*(?:type\s*)?\{([^}]*)\}/g)) {
+    const start = m.index + m[0].indexOf('{') + 1
+    for (const name of names) {
+      const at = m[1].search(word(name))
+      if (at >= 0) found.push({ name, line: code.slice(0, start + at).split('\n').length - 1 })
+    }
+  }
+  return found
+}
+
+// (2) The functions that take raw task events (I4). The spec's list named readEvents and readRecord; those are
+// gone. lib/record/fold.ts now exports parseEvents (text to raw events) and afterRetry (raw events after the last
+// retry); lib/record/record.ts turns raw events into projections, and lib/node/tasks.ts reads the record files.
+const RAW_EVENT_FNS = ['parseEvents', 'afterRetry']
+const RAW_EVENT_FILES = ['lib/node/tasks.ts']
+// The task record file name: lib/record/files.ts holds it as RECORD_FILE, lib/node/tasks.ts reads the files.
+const RECORD_NAME_FILES = ['lib/record/files.ts', 'lib/node/tasks.ts']
+
+// Lines rule (2) lets through, in the shape of PROBE_ALLOW.
+export const RECORD_ALLOW: { file: string; text?: string; reason: string }[] = [
+  { file: 'lib/node/archcheck.ts', reason: 'names the patterns this rule looks for' },
+  { file: 'lib/node/commands/f1.ts', text: 'events.jsonl of ${id} ends in a broken line', reason: 'the broken-log block message names the file for the person; it does not read it' },
+]
+
 export const RULES: ArchRule[] = [
   {
     // (1) The pure layer (lib/ outside lib/node/) imports no node built-in and nothing from lib/node/ (I3).
@@ -190,6 +217,55 @@ export const RULES: ArchRule[] = [
             hits.push({ file: f.file, line: i.line, rule: 'pure-layer', reason: `imports ${i.spec} (pure lib files import no node built-in, I3)` })
           } else if (i.target !== null && i.target.startsWith('lib/node/')) {
             hits.push({ file: f.file, line: i.line, rule: 'pure-layer', reason: `imports ${i.spec} (pure lib files import nothing from lib/node, I3)` })
+          }
+        }
+      }
+      return hits
+    },
+  },
+  {
+    // (2) Raw task events are read only in lib/record/ and lib/node/tasks.ts (I4): parseEvents and afterRetry are
+    // imported or used there only, and the record file name `events.jsonl` is written only in lib/record/files.ts
+    // and lib/node/tasks.ts. Tests are out.
+    id: 'record-events',
+    n: 2,
+    check(files) {
+      const hits: ArchHit[] = []
+      for (const f of files) {
+        if (outOfProbeRule(f.file)) continue
+        const allow = RECORD_ALLOW.filter((a) => a.file === f.file)
+        if (allow.some((a) => a.text === undefined)) continue
+        const code = codeOnly(f.text)
+        const lines = code.split('\n')
+        const hit = (i: number, reason: string) => {
+          if (!allow.some((a) => a.text !== undefined && lines[i].includes(a.text))) hits.push({ file: f.file, line: i + 1, rule: 'record-events', reason })
+        }
+        if (!f.file.startsWith('lib/record/') && !RAW_EVENT_FILES.includes(f.file)) {
+          const reason = (verb: string, n: string) => `${verb} ${n} (only lib/record and lib/node/tasks.ts read raw task events, I4)`
+          for (const m of namedImports(code, RAW_EVENT_FNS)) hit(m.line, reason('imports', m.name))
+          lines.forEach((l, i) => {
+            for (const n of RAW_EVENT_FNS) if (new RegExp(`\\.\\s*${n}(?![\\w$])`).test(l)) hit(i, reason('uses', n))
+          })
+        }
+        if (!RECORD_NAME_FILES.includes(f.file)) {
+          lines.forEach((l, i) => {
+            if (l.includes('events.jsonl')) hit(i, 'names events.jsonl (only lib/record/files.ts and lib/node/tasks.ts name the task record file, I4)')
+          })
+        }
+      }
+      return hits
+    },
+  },
+  {
+    // (3) Layer direction (I5): lib/record/ imports nothing from lib/view/ or lib/draw/.
+    id: 'layer-direction',
+    n: 3,
+    check(files) {
+      const hits: ArchHit[] = []
+      for (const f of files.filter((x) => x.file.startsWith('lib/record/'))) {
+        for (const i of f.imports) {
+          if (i.target !== null && (i.target.startsWith('lib/view/') || i.target.startsWith('lib/draw/'))) {
+            hits.push({ file: f.file, line: i.line, rule: 'layer-direction', reason: `imports ${i.spec} (lib/record imports nothing from lib/view or lib/draw, I5)` })
           }
         }
       }
@@ -224,13 +300,7 @@ export const RULES: ArchRule[] = [
         }
         if (!RESOLVER_FILES.includes(f.file)) {
           const reason = (verb: string, n: string) => `${verb} ${n} (only resolveContext in lib/context.ts resolves the context, I1)`
-          for (const m of code.matchAll(/(?:^|[\n;])[ \t]*(?:import|export)\s*(?:type\s*)?\{([^}]*)\}/g)) {
-            const start = m.index + m[0].indexOf('{') + 1
-            for (const n of RESOLVERS) {
-              const at = m[1].search(word(n))
-              if (at >= 0) hit(code.slice(0, start + at).split('\n').length - 1, reason('imports', n))
-            }
-          }
+          for (const m of namedImports(code, RESOLVERS)) hit(m.line, reason('imports', m.name))
           lines.forEach((l, i) => {
             for (const n of RESOLVERS) if (new RegExp(`(?<![\\w$.]|function\\s)${n}\\s*\\(`).test(l)) hit(i, reason('calls', n))
           })

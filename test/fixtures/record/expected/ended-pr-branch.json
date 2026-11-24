@@ -1,0 +1,116 @@
+{
+  "parse": {
+    "count": 5,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "ended-pr-branch",
+    "title": "Ended with branch and pr",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-ended-1",
+      "project": "golden",
+      "stage": "handoff",
+      "route": "direct",
+      "done": [
+        "intake",
+        "triage",
+        "plan",
+        "implement",
+        "verify",
+        "review"
+      ],
+      "waiting": false,
+      "uncertain": false,
+      "actor": "bake",
+      "entered_at": null,
+      "updated_at": 1779000120000,
+      "rework": null,
+      "rounds": {},
+      "blocked": null
+    },
+    "holder": "sess-ended-1",
+    "specId": "2026-05-02-ended",
+    "repo": "/work/tool",
+    "specPath": null,
+    "tasksDir": null,
+    "branch": "feat/ended-branch",
+    "pr": "https://github.com/me/tool/pull/11",
+    "ended": {
+      "reason": "pr",
+      "pr": "https://github.com/me/tool/pull/11"
+    },
+    "taskFiles": null,
+    "updatedAt": 1779000240000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "none"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": false,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "2026-05-02-ended",
+      "listed": false
+    },
+    "bare": {
+      "status": "manual",
+      "title": "2026-05-02-ended",
+      "listed": false
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "ended-pr-branch",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": "Handoff",
+      "progress": "Direct · step 8 of 8",
+      "turn": null,
+      "files": null,
+      "holder": "sess-ended-1",
+      "mode": "interactive",
+      "updatedAt": 1779000240000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "2026-05-02-ended",
+      "noneGiven": "2026-05-02-ended",
+      "emptySpecTitle": "2026-05-02-ended"
+    }
+  },
+  "branchOf": {
+    "withRequest": "feat/ended-branch",
+    "withoutRequest": "feat/ended-branch",
+    "withoutRequestFromEvents": "feat/ended-branch"
+  }
+}

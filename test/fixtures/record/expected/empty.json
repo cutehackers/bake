@@ -1,0 +1,94 @@
+{
+  "parse": {
+    "count": 0,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "empty",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 0
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "no queue request and no events"
+      }
+    },
+    "open": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "no queue request and no events"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "no queue request and no events"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "pending",
+      "title": "empty",
+      "listed": false
+    },
+    "bare": {
+      "status": "pending",
+      "title": "empty",
+      "listed": false
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "empty",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 0
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "empty",
+      "noneGiven": "empty",
+      "emptySpecTitle": "empty"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

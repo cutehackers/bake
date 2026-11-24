@@ -1,0 +1,7 @@
+{"type":"started","at":1779000000000,"session_id":"sess-multi-1","reason":"new"}
+{"type":"asked","at":1779000060000,"item_id":"gate-multi-1"}
+{"type":"exited","at":1779000070000,"code":0}
+{"type":"started","at":1779000120000,"session_id":"sess-multi-2","answer_id":"gate-multi-1","reason":"answer"}
+{"type":"verify","at":1779000150000,"code":0,"tests":42}
+{"type":"asked","at":1779000180000,"item_id":"gate-multi-2"}
+{"type":"note","at":1779000190000,"text":"waiting on the second gate"}

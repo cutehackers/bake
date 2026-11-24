@@ -6,11 +6,11 @@ import { unattendedKey } from '../lib/context.ts'
 import { runHook } from '../lib/node/hookio.ts'
 import { envFacts } from '../lib/node/probe.ts'
 import { resolveProjectByKey } from '../lib/node/project.ts'
-import { appendJsonl, writeJsonAtomic } from '../lib/node/fsx.ts'
+import { writeJsonAtomic } from '../lib/node/fsx.ts'
 import { readTrusted, tgit } from '../lib/node/trusted.ts'
 import { verifyFile } from '../lib/node/commands/f1.ts'
-import { taskDir } from '../lib/node/home.ts'
-import path from 'node:path'
+import { appendEvent } from '../lib/node/tasks.ts'
+import { verifyLine } from '../lib/record/lines.ts'
 import { realish } from '../lib/node/paths.ts'
 
 await runHook((input) => {
@@ -33,5 +33,5 @@ await runHook((input) => {
   if (dirty !== (m[4] === 'dirty')) return
   const rec = { sha, at: new Date().toISOString(), command: p.adapter.verify.command, code: Number(m[1]), tests: Number(m[2]), approved: Boolean(p.adapter.verify.approved), dirty }
   writeJsonAtomic(verifyFile(p, sha), rec)
-  appendJsonl(path.join(taskDir(project, taskId), 'events.jsonl'), { type: 'verify', at: Date.now(), code: rec.code, tests: rec.tests })
+  appendEvent(project, taskId, verifyLine(Date.now(), rec.code, rec.tests))
 })

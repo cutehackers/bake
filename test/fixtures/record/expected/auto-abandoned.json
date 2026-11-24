@@ -1,0 +1,108 @@
+{
+  "parse": {
+    "count": 5,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "auto-abandoned",
+    "title": "Auto task left behind",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-autoab-1",
+      "project": "golden",
+      "stage": "plan",
+      "route": null,
+      "done": [],
+      "waiting": false,
+      "uncertain": false,
+      "actor": null,
+      "entered_at": null,
+      "updated_at": 1779000000000,
+      "rework": null,
+      "rounds": {},
+      "blocked": null
+    },
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": {
+      "reason": "abandoned"
+    },
+    "taskFiles": null,
+    "updatedAt": 1779000060000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "archive"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": false,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "Auto task left behind",
+      "listed": false
+    },
+    "bare": {
+      "status": "manual",
+      "title": "Auto task left behind",
+      "listed": false
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "auto-abandoned",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": "Plan",
+      "progress": "Route not announced · step 3",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "interactive",
+      "updatedAt": 1779000060000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "Auto task left behind",
+      "noneGiven": "Auto task left behind",
+      "emptySpecTitle": "Auto task left behind"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

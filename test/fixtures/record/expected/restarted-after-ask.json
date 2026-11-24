@@ -1,0 +1,94 @@
+{
+  "parse": {
+    "count": 3,
+    "brokenLast": false
+  },
+  "view": {
+    "id": "restarted-after-ask",
+    "title": null,
+    "mode": "unattended",
+    "state": null,
+    "holder": null,
+    "specId": null,
+    "repo": null,
+    "specPath": null,
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000120000
+  },
+  "lastSession": "sess-restart-2",
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "task died twice (no exited event, lock free)"
+      }
+    },
+    "open": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "task died twice (no exited event, lock free)"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "failed",
+      "action": {
+        "kind": "fail",
+        "reason": "task died twice (no exited event, lock free)"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "pending",
+      "title": "restarted-after-ask",
+      "listed": true
+    },
+    "bare": {
+      "status": "pending",
+      "title": "restarted-after-ask",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "restarted-after-ask",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": null,
+      "progress": "",
+      "turn": null,
+      "files": null,
+      "holder": null,
+      "mode": "unattended",
+      "updatedAt": 1779000120000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "restarted-after-ask",
+      "noneGiven": "restarted-after-ask",
+      "emptySpecTitle": "restarted-after-ask"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

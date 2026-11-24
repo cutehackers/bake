@@ -1,0 +1,5 @@
+{
+  "statusFile": { "status": "running", "launched_at": 1779000230000, "launch_attempts": 1, "reason": "new" },
+  "queued": true,
+  "request": { "title": "Retry cut request", "branch": "bake/retry-cut-req" }
+}

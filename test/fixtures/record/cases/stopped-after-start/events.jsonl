@@ -1,0 +1,5 @@
+{"type":"started","at":1779000000000,"session_id":"sess-stop-1","reason":"new"}
+{"type":"exited","at":1779000060000,"code":0}
+{"type":"started","at":1779000120000,"session_id":"sess-stop-2","reason":"dead"}
+{"type":"needs_interactive","at":1779000180000,"item_id":"interactive-stop-2","tool":"AskUserQuestion"}
+{"type":"blocked","at":1779000190000,"item_id":"handoff-stop-2","reason":"push rejected"}

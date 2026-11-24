@@ -2,7 +2,7 @@ $ bake task list
 cwd: kit
 exit: 0
 --- stdout
-20261122-kit-layout-8888  slice  -  2026-11-22T09:00:02Z  Kit layout
+20261122-kit-layout-8888  slice  -  2026-11-22T09:00:02Z  Gamma
   정리 필요: bake task end 20261122-kit-layout-8888 abandoned
 
 --- stderr

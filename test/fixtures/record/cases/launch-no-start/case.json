@@ -1,0 +1,5 @@
+{
+  "statusFile": { "status": "launching", "launched_at": 1779000200000, "launch_attempts": 1, "reason": "answer", "answer_id": "gate-nostart-1" },
+  "answers": ["gate-nostart-1"],
+  "queued": true
+}

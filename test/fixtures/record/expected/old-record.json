@@ -1,0 +1,113 @@
+{
+  "parse": {
+    "count": 5,
+    "brokenLast": true
+  },
+  "view": {
+    "id": "old-record",
+    "title": "Old record task",
+    "mode": "interactive",
+    "state": {
+      "v": 1,
+      "session_id": "sess-old-1",
+      "project": "golden",
+      "stage": "implement",
+      "route": "direct",
+      "done": [
+        "intake",
+        "triage",
+        "plan"
+      ],
+      "waiting": false,
+      "uncertain": false,
+      "actor": null,
+      "entered_at": null,
+      "updated_at": 1779000120000,
+      "rework": null,
+      "rounds": {},
+      "blocked": null
+    },
+    "holder": "sess-old-1",
+    "specId": "2026-05-01-old-spec",
+    "repo": null,
+    "specPath": "docs/specs/old.md",
+    "tasksDir": null,
+    "branch": null,
+    "pr": null,
+    "ended": null,
+    "taskFiles": null,
+    "updatedAt": 1779000240000
+  },
+  "lastSession": null,
+  "stoppedSinceStart": false,
+  "status": {
+    "none": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-old-record-2026-05-17"
+      }
+    },
+    "open": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-old-record-2026-05-17"
+      }
+    },
+    "merged": {
+      "status": "merged",
+      "action": {
+        "kind": "archive"
+      }
+    },
+    "closed": {
+      "status": "manual",
+      "action": {
+        "kind": "ensure-idle-item",
+        "item_id": "idle-old-record-2026-05-17"
+      }
+    }
+  },
+  "needsCleanup": {
+    "atNow": true,
+    "hourAfterLastLine": false
+  },
+  "taskListRow": {
+    "withCase": {
+      "status": "manual",
+      "title": "2026-05-01-old-spec",
+      "listed": true
+    },
+    "bare": {
+      "status": "manual",
+      "title": "2026-05-01-old-spec",
+      "listed": true
+    }
+  },
+  "progressSummary": {
+    "summary": {
+      "id": "old-record",
+      "project": "golden",
+      "title": "Spec title",
+      "stage": "Implementation",
+      "progress": "Direct · step 4 of 8",
+      "turn": null,
+      "files": null,
+      "holder": "sess-old-1",
+      "mode": "interactive",
+      "updatedAt": 1779000240000
+    },
+    "titles": {
+      "specAndRequest": "Spec title",
+      "requestOnly": "2026-05-01-old-spec",
+      "noneGiven": "2026-05-01-old-spec",
+      "emptySpecTitle": "2026-05-01-old-spec"
+    }
+  },
+  "branchOf": {
+    "withRequest": null,
+    "withoutRequest": null,
+    "withoutRequestFromEvents": null
+  }
+}

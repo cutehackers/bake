@@ -3,9 +3,11 @@
 
 import { emptyState } from './types.ts'
 import type { Graph, GraphNode, StageState } from './types.ts'
-import type { TaskView } from './taskrecord.ts'
-import { workflowDocs } from './docs.ts'
-import type { DocGroup, DocRoots } from './docs.ts'
+import type { TaskView } from './record/fold.ts'
+import { titleOf } from './record/fold.ts'
+import { stageFact } from './record/progress.ts'
+import { workflowDocs } from './record/docs.ts'
+import type { DocGroup, DocRoots } from './record/docs.ts'
 import type { ResolvedLayout } from './speclayout.ts'
 
 export type NodeStatus = 'done' | 'current' | 'waiting' | 'skipped' | 'pending' | 'off-route'
@@ -106,6 +108,26 @@ export interface PaneTaskContext {
   picked?: boolean
 }
 
+// The pane's task facts from the task record's view (spec 2026-11-24-arch-restructure I4). `specTitle` is the spec
+// file's title when it was read; the spec id stands in for it. A picked task (D73) is never this session's.
+export function paneTaskContext(
+  id: string,
+  view: TaskView | null,
+  o: { sessionId: string | null; archived: boolean; specTitle: string | null; picked?: boolean },
+): PaneTaskContext {
+  const holder = view?.holder ?? null
+  return {
+    id,
+    title: view?.title ?? null,
+    holder,
+    mine: o.picked ? false : holder === null || holder === o.sessionId,
+    ended: view?.ended?.reason ?? null,
+    archived: o.archived,
+    spec: view?.specId ? (o.specTitle ?? view.specId) : null,
+    ...(o.picked ? { picked: true } : {}),
+  }
+}
+
 // D54: the spec title is the first `# ` line of spec.md, before the first `## ` line and outside code fences.
 export function specTitle(text: string): string | null {
   let fenced = false
@@ -148,6 +170,7 @@ function joinOr(xs: string[]): string {
 
 export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: PaneTaskContext): PaneModel {
   const routeLabel = graph.routes.find((r) => r.id === state.route)?.label ?? state.route
+  const guess = stageFact(state)
   const statusOf = (n: GraphNode) => nodeStatus(graph, state, n)
   // Before a route is chosen only the shared stages are drawn; a stage that ran or runs now always is.
   const drawn = graph.nodes.filter((n) => {
@@ -168,7 +191,7 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
   }
   const steps: PaneStep[] = drawn.map((n) => {
     const status = statusOf(n)
-    const label = n.label + (n.id === state.stage && state.uncertain ? ' ?' : '') + (n.id === graph.branch_after && routeLabel ? ` → ${routeLabel}` : '')
+    const label = n.label + (n.id === guess.stage && guess.uncertain ? ' ?' : '') + (n.id === graph.branch_after && routeLabel ? ` → ${routeLabel}` : '')
     // "you" is a warning ahead of time, so a finished step no longer carries it.
     const you = Boolean(STAGE_INFO[n.id]?.you) && status !== 'done' && status !== 'skipped'
     // D52: a stage that sent work back before runs again as its next round (a second review).
@@ -256,7 +279,7 @@ export function progressSummary(
   return {
     id: view.id,
     project: opts.project,
-    title: opts.specTitle || view.specId || view.title || opts.fallbackTitle || view.id,
+    title: titleOf({ id: view.id, specTitle: opts.specTitle, specId: view.specId, recordTitle: view.title, requestTitle: opts.fallbackTitle }),
     stage: m.stage,
     progress: m.progress,
     turn,

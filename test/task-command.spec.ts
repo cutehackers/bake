@@ -489,8 +489,8 @@ function tree(root: string): Record<string, string> {
 }
 
 test('task docs: lines follow workflowDocs order, list every tasks-folder file, shorten HOME, mark missing (A11, D10, D5)', async () => {
-  const { workflowDocs } = await import('../lib/docs.ts')
-  const { foldRecord } = await import('../lib/taskrecord.ts')
+  const { workflowDocs } = await import('../lib/record/docs.ts')
+  const { foldRecord } = await import('../lib/record/fold.ts')
   const { effectiveLayout } = await import('../lib/speclayout.ts')
   const w = docsWorld()
   const id = idOf(w.bake('task', 'new', 'docs').stdout)

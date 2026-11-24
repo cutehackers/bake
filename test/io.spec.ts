@@ -5,11 +5,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MtimeCache, loadAdapters, loadSpecTitle, loadState, loadTaskRecord, readOnce, taskView } from '../lib/io.ts'
+import { MtimeCache, loadAdapters, loadSpecTitle, loadState, loadTaskRecord, parseTaskRecord, readOnce } from '../lib/io.ts'
 import type { Reader } from '../lib/io.ts'
 import { nodeReader } from '../lib/node/reader.ts'
-import { foldRecord } from '../lib/taskrecord.ts'
-import { parseEvents } from '../lib/status.ts'
+import { foldRecord } from '../lib/record/fold.ts'
+import { parseEvents } from '../lib/record/fold.ts'
 
 // A fake Reader over an in-memory table. `fail` makes read throw for that path.
 function fake(files: Record<string, { mtime: number; text: string }>, fail = new Set<string>()) {
@@ -112,10 +112,14 @@ const record = [
 
 test('task record loader parses as parseEvents does, null when unreadable', async () => {
   const f = fake({ '/t/events.jsonl': { mtime: 1, text: record } })
-  assert.deepEqual(await loadTaskRecord(f.reader, '/t/events.jsonl'), parseEvents(record))
-  assert.equal(await loadTaskRecord(f.reader, '/none'), null)
-  const view = await readOnce(f.reader, '/t/events.jsonl', taskView('t1'))
-  assert.deepEqual(view, foldRecord('t1', parseEvents(record).events))
+  const rec = await loadTaskRecord(f.reader, '/t/events.jsonl', 't1')
+  assert.ok(rec)
+  assert.deepEqual(rec.view, foldRecord('t1', parseEvents(record).events))
+  assert.equal(rec.brokenLast, parseEvents(record).brokenLast)
+  assert.equal(rec.lineCount, parseEvents(record).events.length)
+  assert.equal(await loadTaskRecord(f.reader, '/none', 't1'), null)
+  const parsed = await readOnce(f.reader, '/t/events.jsonl', parseTaskRecord)
+  assert.deepEqual(parsed?.forTask('t1').view, foldRecord('t1', parseEvents(record).events))
 })
 
 test('spec title loader takes the first heading, null when unreadable', async () => {
@@ -186,21 +190,23 @@ test('lib/io.ts imports no node: module', () => {
 })
 
 // Task 5 (I8): node reads the task record, state files and spec files through the shared loaders and nodeReader.
-test('node readEvents and readRecord go through the task record loader', async () => {
+test('node taskRecord and existingRecord go through the task record loader', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-io-home-'))
   const prev = process.env.BAKE_HOME
   process.env.BAKE_HOME = home
   try {
-    const { readEvents, readRecord, eventsFile } = await import('../lib/node/tasks.ts')
+    const { taskRecord, existingRecord, eventsFile } = await import('../lib/node/tasks.ts')
     const file = eventsFile('demo', 't1')
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, record)
-    const ev = readEvents('demo', 't1')
+    const ev = taskRecord('demo', 't1')
     assert.ok(ev instanceof Promise)
-    assert.deepEqual(await ev, await loadTaskRecord(nodeReader, file))
-    assert.deepEqual(await readRecord('demo', 't1'), parseEvents(record).events)
-    assert.deepEqual(await readEvents('demo', 'none'), { events: [], brokenLast: false })
-    assert.equal(await readRecord('demo', 'none'), null)
+    assert.deepEqual((await ev).view, (await loadTaskRecord(nodeReader, file, 't1'))?.view)
+    assert.equal((await ev).brokenLast, true)
+    assert.deepEqual((await existingRecord('demo', 't1'))?.view, foldRecord('t1', parseEvents(record).events))
+    const none = await taskRecord('demo', 'none')
+    assert.deepEqual([none.view, none.brokenLast, none.lineCount], [foldRecord('none', []), false, 0])
+    assert.equal(await existingRecord('demo', 'none'), null)
   } finally {
     if (prev === undefined) delete process.env.BAKE_HOME
     else process.env.BAKE_HOME = prev

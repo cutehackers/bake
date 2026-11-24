@@ -4,7 +4,7 @@ exit: 0
 --- stdout
 20261116-merged-run-9f9f  -  -  -  Merged run
   정리 필요: bake task end 20261116-merged-run-9f9f abandoned
-20261118-fix-the-pane-a1b2  implement  5e55a0aa  2026-11-18T09:00:04Z  Fix the pane
+20261118-fix-the-pane-a1b2  implement  5e55a0aa  2026-11-18T09:00:04Z  Alpha
   정리 필요: bake task end 20261118-fix-the-pane-a1b2 abandoned
 20261119-ship-docs-c3d4  verify?  7a7a7a7a  2026-11-19T09:00:03Z  Ship the docs
 

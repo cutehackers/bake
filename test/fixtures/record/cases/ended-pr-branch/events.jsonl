@@ -1,0 +1,5 @@
+{"type":"created","at":1779000000000,"mode":"interactive","title":"Ended with branch and pr","project":"golden"}
+{"type":"bound","at":1779000060000,"session_id":"sess-ended-1"}
+{"type":"stage","at":1779000120000,"session_id":"sess-ended-1","stage":"handoff","route":"direct","done":["intake","triage","plan","implement","verify","review"],"waiting":false,"uncertain":false,"actor":"bake","rework":null,"rounds":{},"blocked":null}
+{"type":"spec","at":1779000180000,"spec_id":"2026-05-02-ended","repo":"/work/tool"}
+{"type":"ended","at":1779000240000,"reason":"pr","branch":"feat/ended-branch","pr":"https://github.com/me/tool/pull/11"}

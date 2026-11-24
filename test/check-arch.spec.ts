@@ -135,6 +135,55 @@ test('A1 rule context-probe: selectAdapter, projectKey and pickRepo outside lib/
   ])
 })
 
+test('A1 rule record-events: raw event readers imported outside lib/record and lib/node/tasks.ts are caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      'lib/record/status.ts': `${imp('{ afterRetry }', './fold.ts')}\nexport const s = afterRetry\n`,
+      'lib/node/tasks.ts': `${imp('{ parseEvents }', '../record/fold.ts')}\nexport const f = 'tasks/T1/events.jsonl'\nexport const p = parseEvents\n`,
+      'lib/node/pane.ts': `\n${imp('{\n  isAuto,\n  parseEvents,\n}', '../record/fold.ts')}\nexport const p = parseEvents\n`,
+      'mod/floor.ts': `export { afterRetry } from ${q}../lib/record/fold.ts${q}\n`,
+      'hooks/h.ts': `${imp('* as fold', '../lib/record/fold.ts')}\nexport const e = fold.parseEvents('')\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'hooks/h.ts:2: record-events: uses parseEvents (only lib/record and lib/node/tasks.ts read raw task events, I4)',
+    'lib/node/pane.ts:4: record-events: imports parseEvents (only lib/record and lib/node/tasks.ts read raw task events, I4)',
+    'mod/floor.ts:1: record-events: imports afterRetry (only lib/record and lib/node/tasks.ts read raw task events, I4)',
+  ])
+})
+
+test('A1 rule record-events: the record file name outside lib/record/files.ts and lib/node/tasks.ts is caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      'lib/record/files.ts': `export const RECORD_FILE = 'events.jsonl'\n`,
+      'lib/node/old.ts': `// events.jsonl named in a comment\nexport const f = (dir: string) => dir + "/events.jsonl"\n`,
+      'mod/tests/x.test.ts': `export const t = '/h/p/tasks/T1/events.jsonl'\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(r.stdout.trim(), 'lib/node/old.ts:2: record-events: names events.jsonl (only lib/record/files.ts and lib/node/tasks.ts name the task record file, I4)')
+})
+
+test('A1 rule layer-direction: lib/record importing lib/view or lib/draw is caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      'lib/view/pane.ts': 'export const V = 1\n',
+      'lib/draw/term.ts': 'export const T = 1\n',
+      'lib/record/fold.ts': `${imp('{ A }', '../types.ts')}\n${imp('{ V }', '../view/pane.ts')}\n${imp('type { T }', '../draw/term.ts')}\nexport const B = [A, V]\n`,
+      'lib/node/io.ts': `${imp('fs', 'node:fs')}\n${imp('{ B }', '../record/fold.ts')}\n${imp('{ V }', '../view/pane.ts')}\nexport const C = [fs, B, V]\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'lib/record/fold.ts:2: layer-direction: imports ../view/pane.ts (lib/record imports nothing from lib/view or lib/draw, I5)',
+    'lib/record/fold.ts:3: layer-direction: imports ../draw/term.ts (lib/record imports nothing from lib/view or lib/draw, I5)',
+  ])
+})
+
 test('A1: this checkout passes bake check-arch', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'bake.ts'), 'check-arch'], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stdout + r.stderr)

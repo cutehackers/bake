@@ -1,0 +1,5 @@
+{
+  "statusFile": { "status": "waiting", "launched_at": 1779000110000, "launch_attempts": 1, "reason": "answer", "answer_id": "gate-multi-1" },
+  "answers": ["gate-multi-1", "gate-multi-2"],
+  "request": { "title": "Multiple started request" }
+}

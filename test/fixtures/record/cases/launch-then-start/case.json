@@ -1,0 +1,6 @@
+{
+  "statusFile": { "status": "launching", "launched_at": 1779000100000, "launch_attempts": 1, "reason": "new" },
+  "lockHeld": true,
+  "queued": true,
+  "worktree": { "branch": "bake/launch-then-start" }
+}
