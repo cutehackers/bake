@@ -1,42 +1,147 @@
-// spec 2026-11-24-arch-restructure D2, I8: the mod Reader over `$.fs`, and the floor's cache. The mtime rule itself is
-// lib/io.ts MtimeCache; this file only adapts `$.fs` to Reader.
+// spec 2026-11-24-arch-restructure D2, D11, I8: every `$.fs` and `$.process` call of mod is here. The mod Reader over
+// `$.fs` and the floor's cache; the mtime rule itself is lib/io.ts MtimeCache, this file only adapts `$.fs` to Reader.
 // spec 2026-11-24-arch-restructure I2, D3, D4: mod's probe, the twin of lib/node/probe.ts. It gathers the facts
 // lib/context.ts resolves (git answers, env values, adapters, project.json) and interprets nothing.
+// No module-level state: a session's reader is a ModIo value that mod/effects.ts makes per register() call. `$` is
+// passed to plain functions only (the mod loader refuses `$` as a method argument).
 
 import { adapterNames, MtimeCache, parseAdapter } from '../lib/io.ts'
 import type { LoadedAdapter, Parse, Reader } from '../lib/io.ts'
 import { joinPath, projectJsonPath } from '../lib/context.ts'
 import type { EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
+import type { ProcessResult } from './state.ts'
 
-// `$.fs` as a Reader for the caches. A handler calls useFs($) before the caches read, so the latest `$` reads.
-// stat: the mtime as the pane compared it before (a missing or non-numeric mtimeMs is 0), null when stat throws.
-let statFs: (path: string) => Promise<number | null> = () => Promise.resolve(null)
-let readFs: (path: string) => Promise<string> = () => Promise.reject(new Error('no fs yet'))
-// The file names in a folder, or null when it cannot be listed (Reader has no list; the adapter loader needs one).
-let listFs: (dir: string) => Promise<string[] | null> = () => Promise.resolve(null)
-
-export const modReader: Reader = {
-  stat: (path) => statFs(path),
-  read: (path) => readFs(path),
+// What `$.fs` answers, as the caches use it. stat: the mtime as the pane compared it before (a missing or non-numeric
+// mtimeMs is 0), null when stat throws. list: the file names in a folder, or null when it cannot be listed.
+interface FsCalls {
+  stat: (path: string) => Promise<number | null>
+  read: (path: string) => Promise<string>
+  list: (dir: string) => Promise<string[] | null>
 }
 
-export function useFs($: any): void {
-  statFs = async (path) => {
-    try {
-      return Number((await $.fs.stat(path)).mtimeMs) || 0
-    } catch {
-      return null
-    }
+// A session's reader. `reader` always calls the `$` handed to useFs last, so a cache made once reads through the
+// handler that runs now.
+export interface ModIo {
+  reader: Reader
+  calls: FsCalls
+}
+
+const NO_FS: FsCalls = {
+  stat: () => Promise.resolve(null),
+  read: () => Promise.reject(new Error('no fs yet')),
+  list: () => Promise.resolve(null),
+}
+
+export function createIo(): ModIo {
+  const io: ModIo = {
+    calls: NO_FS,
+    reader: {
+      stat: (path) => io.calls.stat(path),
+      read: (path) => io.calls.read(path),
+    },
   }
-  readFs = async (path) => String(await $.fs.read(path))
-  listFs = async (dir) => {
-    try {
-      const entries = await $.fs.list(dir)
-      return entries.filter((x: { kind: string }) => x.kind === 'file').map((x: { name: string }) => x.name)
-    } catch {
-      return null
-    }
+  return io
+}
+
+// Points the session's reader at this handler's `$`. Call it before an effect reads.
+export function useFs(io: ModIo, $: any): void {
+  io.calls = {
+    stat: async (path) => {
+      try {
+        return Number((await $.fs.stat(path)).mtimeMs) || 0
+      } catch {
+        return null
+      }
+    },
+    read: async (path) => String(await $.fs.read(path)),
+    list: async (dir) => {
+      try {
+        const entries = await $.fs.list(dir)
+        return entries.filter((x: { kind: string }) => x.kind === 'file').map((x: { name: string }) => x.name)
+      } catch {
+        return null
+      }
+    },
   }
+}
+
+// --- plain fs and process calls the effects run ---
+
+// The names of one kind in a folder, sorted; none when it cannot be listed.
+export async function listNames($: any, dir: string, kind: 'file' | 'dir'): Promise<string[]> {
+  try {
+    const entries = await $.fs.list(dir)
+    return entries.filter((x: { kind: string }) => x.kind === kind).map((x: { name: string }) => x.name).sort()
+  } catch {
+    return []
+  }
+}
+
+// The folders under $BAKE_HOME, by name (projects and the adapters folder alike; lib/context.ts projectNames picks).
+export async function listDirs($: any, dir: string): Promise<string[]> {
+  return listNames($, dir, 'dir')
+}
+
+// A path's mtime for the floor's redraw check: 0 when it cannot be stat'd.
+export async function mtimeOf($: any, path: string): Promise<number> {
+  try {
+    return (await $.fs.stat(path)).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+// Whether a path is there; `fallback` when the check throws.
+export async function exists($: any, path: string, fallback: boolean): Promise<boolean> {
+  try {
+    return Boolean(await $.fs.exists(path))
+  } catch {
+    return fallback
+  }
+}
+
+// spec 2026-11-24-pane-workflow-docs D7, F6: whether a listed path is there. Only a missing path (ENOENT) is absent;
+// any other stat error counts as there, so the item is drawn as before.
+export async function present($: any, path: string): Promise<boolean> {
+  try {
+    await $.fs.stat(path)
+    return true
+  } catch (err) {
+    return !/ENOENT|no such file/i.test(firstLine(err))
+  }
+}
+
+// The render log is written whole; a failed write is dropped.
+export async function writeText($: any, path: string, text: string): Promise<void> {
+  try {
+    await $.fs.write(path, text)
+  } catch {
+    // the next line writes again
+  }
+}
+
+// spec 2026-11-24-pane-workflow-docs D6: `open` (or `open -R` to reveal) on the Mac. A throw is an error result.
+export async function openPath($: any, target: string, reveal: boolean): Promise<ProcessResult> {
+  try {
+    const r = await $.process.run(reveal ? ['open', '-R', target] : ['open', target])
+    return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr }
+  } catch (err) {
+    return { error: firstLine(err) }
+  }
+}
+
+// D109: one bake command through node and the plugin's own bin/bake.ts (120 s timeout). A throw is an error result.
+export async function runBake($: any, args: string[]): Promise<ProcessResult> {
+  try {
+    const r = await $.process.run(['node', $.plugin.root + '/bin/bake.ts', ...args], { timeoutMs: 120_000 })
+    return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr }
+  } catch (err) {
+    return { error: firstLine(err) }
+  }
+}
+
+export function firstLine(err: unknown): string {
+  return String(err instanceof Error ? err.message : err).split('\n')[0]
 }
 
 // --- probe: the facts lib/context.ts resolveContext reads ---
@@ -57,6 +162,16 @@ export async function probeEnv($: any): Promise<EnvFacts> {
     HOME: await text(() => $.env.get('HOME')),
     BAKE_ADAPTERS_DIR: await text(() => $.env.get('BAKE_ADAPTERS_DIR')),
     BAKE_PROJECT: await text(() => $.env.get('BAKE_PROJECT')),
+  }
+}
+
+// An unattended session (BAKE_TASK_ID set and not blank) stays bound through a new /bake, as in the hook.
+export async function probeUnattended($: any): Promise<boolean> {
+  try {
+    const v = await $.env.get('BAKE_TASK_ID')
+    return typeof v === 'string' && v.trim() !== ''
+  } catch {
+    return false
   }
 }
 
@@ -95,8 +210,8 @@ export async function probeRepoGit($: any, repo: string): Promise<GitFacts> {
 }
 
 // `<home>/<key>/project.json` as `json` reads it (parsed; null or a throw when absent or unreadable), and whether its
-// `repo` is on disk (a modReader stat that is not null). The floor passes its mtime cache as `json`.
-export async function probeProject(json: (path: string) => Promise<unknown>, key: string, home: string): Promise<{ meta: ProjectMeta | null; repoPresent: boolean }> {
+// `repo` is on disk (a `reader` stat that is not null). The floor passes its mtime cache as `json`.
+export async function probeProject(reader: Reader, json: (path: string) => Promise<unknown>, key: string, home: string): Promise<{ meta: ProjectMeta | null; repoPresent: boolean }> {
   let meta: ProjectMeta | null = null
   try {
     const v = await json(projectJsonPath(key, home))
@@ -104,41 +219,33 @@ export async function probeProject(json: (path: string) => Promise<unknown>, key
   } catch {
     meta = null
   }
-  const present = meta?.repo ? (await modReader.stat(meta.repo)) !== null : false
+  const present = meta?.repo ? (await reader.stat(meta.repo)) !== null : false
   return { meta, repoPresent: present }
-}
-
-// The folders under $BAKE_HOME, by name (projects and the adapters folder alike; lib/context.ts projectNames picks).
-export async function listDirs($: any, dir: string): Promise<string[]> {
-  try {
-    const entries = await $.fs.list(dir)
-    return entries.filter((x: { kind: string }) => x.kind === 'dir').map((x: { name: string }) => x.name).sort()
-  } catch {
-    return []
-  }
 }
 
 // spec 2026-11-24-arch-restructure D4 (5): the adapter list, read again when it moved. The folder is listed when its
 // mtime moved (a file added, removed or renamed in), and each file is read when its own mtime moved (MtimeCache).
 // The list rule is lib/io.ts adapterNames and parseAdapter, as node's loader: a file that fails to read or parse is
-// left out (FloorCache drops it and reads it again next time). Call useFs($) first.
+// left out (FloorCache drops it and reads it again next time). Call useFs first.
 export class AdapterFiles {
-  private dir: string | null = null
-  private dirMtime: number | null = null
-  private names: string[] | null = null
-  private files = new FloorCache<ReturnType<typeof parseAdapter>>(modReader, parseAdapter)
+  private io: ModIo
+  // The folder listing goes through MtimeCache too (I8): it lists again only when the folder's mtime moved.
+  private listing: MtimeCache<string[] | null>
+  private files: FloorCache<ReturnType<typeof parseAdapter>>
   private last: LoadedAdapter[] = []
+
+  constructor(io: ModIo) {
+    this.io = io
+    const lister: Reader = { stat: (path) => io.reader.stat(path), read: async (path) => JSON.stringify(await io.calls.list(path)) }
+    this.listing = new MtimeCache<string[] | null>(lister, (text) => JSON.parse(text) as string[] | null)
+    this.files = new FloorCache<ReturnType<typeof parseAdapter>>(io.reader, parseAdapter)
+  }
 
   // The adapters in `dir` and whether they differ from the last call.
   async load(dir: string): Promise<{ adapters: LoadedAdapter[]; changed: boolean }> {
-    const m = await modReader.stat(dir)
-    if (dir !== this.dir || m !== this.dirMtime) {
-      this.dir = dir
-      this.dirMtime = m
-      this.names = m === null ? null : await listFs(dir)
-    }
+    const names = (await this.listing.get(dir)).value
     const out: LoadedAdapter[] = []
-    for (const name of adapterNames(this.names ?? [])) {
+    for (const name of adapterNames(names ?? [])) {
       const file = joinPath(dir, name)
       const a = await this.files.get(file)
       if (a) out.push({ file, adapter: a })

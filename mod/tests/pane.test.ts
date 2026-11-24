@@ -3,7 +3,9 @@ import { expect, mock, test } from 'claude-code/testing'
 const PANE = { component: 'Pane', requestId: 'bake', props: { title: 'bake', isFocused: false, bodyColumns: 48, placement: 'dock', scroll: { bodyRows: 30 }, view: undefined } } as const
 
 test('the pane follows /bake stage announcements and marks the gate', async ($: any, on: any) => {
-  on('tool.call', () => ({ result: 'ok' }))
+  // The question stays open until the test answers it: the pane marks the gate while the person is asked.
+  let answer: () => void = () => {}
+  on('tool.call', (_$: any, e: any) => (e.tool === 'AskUserQuestion' ? new Promise((r) => (answer = () => r({ result: 'ok' }))) : { result: 'ok' }))
   await $.tool.call({ tool: 'Skill', skill: 'bake' })
   await $.tool.call({ tool: 'Bash', command: 'bake route design-first' })
   await $.tool.call({ tool: 'Bash', command: 'bake stage spec' })
@@ -11,12 +13,19 @@ test('the pane follows /bake stage announcements and marks the gate', async ($: 
   expect(await term.find({ type: 'Text', text: /● Now · Spec/ })).toBeDefined()
   expect(await term.find({ type: 'Text', text: /Design-first · step 4 of 12/ })).toBeDefined()
   await term.unmount()
-  await $.tool.call({ tool: 'AskUserQuestion', questions: [] })
+  const asking = $.tool.call({ tool: 'AskUserQuestion', questions: [] })
+  await new Promise((r) => setTimeout(r, 20))
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
   const svg = await desk.find({ type: 'Svg' })
   expect(svg).toBeDefined()
   expect(String(svg?.props?.alt ?? '')).toMatch(/YOUR TURN · Spec/)
   await desk.unmount()
+  // Answered: the post call ends the wait.
+  answer()
+  await asking
+  const after = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  expect(String((await after.find({ type: 'Svg' }))?.props?.alt ?? '')).not.toMatch(/YOUR TURN/)
+  await after.unmount()
 })
 
 test('calls inside a subagent do not move the stage', async ($: any, on: any) => {

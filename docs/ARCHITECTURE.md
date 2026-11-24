@@ -11,7 +11,7 @@
 skills/, agents/          모델이 읽는 지시문
 hooks/*.ts                Claude Code 이벤트 진입점 (stage-detect, headless-guard 등 10개)
 bin/bake.ts               CLI 진입점
-mod/register.ts           workflow pane과 floor (Claude Code mod)
+mod/*.ts                  workflow pane과 floor (Claude Code mod). 상태(state), 읽기(io), 효과(effects), 화면(view), 연결(register)
 lib/*.ts                  순수 함수. node 내장 모듈 없음. mod도 import한다
 lib/record/*.ts           작업 기록(events.jsonl) 해석과 투영. 순수 함수
 lib/view/*.ts             화면 모델(pane, floor, 진행 요약, 문서 목록). 순수 함수. lib/draw를 import하지 않는다
@@ -42,7 +42,11 @@ bin/
   bake.ts                CLI 진입점
   flock.pl               잠금 보조
 mod/
-  register.ts            pane과 floor
+  state.ts               State 값 하나와 순수 reduce(state, msg) → { state, effects }. `$`를 부르지 않는다
+  io.ts                  $.fs, $.process 호출과 mod probe. Reader를 $.fs에 맞춘다
+  effects.ts             effect 실행, $.ui 호출, 캐시와 floor 타이머를 가진 Runtime
+  view.ts                State → UI 요소. `$`를 부르지 않는다
+  register.ts            Claude Code 이벤트를 Msg로 바꿔 effects.ts에 넘긴다
   tests/*.test.ts        claude plugin test가 읽는 mod 테스트
 lib/
   *.ts                   순수 함수. node 내장 모듈 금지. mod도 import한다
@@ -77,7 +81,7 @@ docs/
 lib/context.ts, lib/record/*.ts                                 개선1, 개선2
 lib/view/*.ts, lib/draw/*.ts                                    개선5
 lib/node/commands/<group>.ts                                    개선4 (f0.ts–f4.ts 대신)
-mod/state.ts, mod/io.ts, mod/view.ts                            개선3
+mod/state.ts, mod/io.ts, mod/effects.ts, mod/view.ts            개선3
 ```
 
 ## 3. 문제
@@ -95,7 +99,7 @@ D86이 spec 위치를 한 곳으로 모은 것처럼, 실행 문맥 전체가 �
 이 값을 쓰지 않고 `specId`만 본다. 그래서 프로젝트 스킬 작업은 pane에 문서가 보이지 않는다.
 pane, floor, CLI가 같은 투영(projection)을 공유하지 않아 생긴 어긋남이다.
 
-### 문제3. `mod/register.ts`(937줄)에 상태, I/O, 화면이 섞여 있다
+### 문제3. `mod/register.ts`(937줄@9464cde)에 상태, I/O, 화면이 섞여 있다
 
 모듈 전역 가변 변수가 20개쯤 있다(`task`, `taskMtime`, `specPath`, `specMtime`, `specText`, `picked`, `awaitTask`,
 `floor`, `floorSig` …). 어떤 이벤트가 어떤 변수를 바꾸는지 함수마다 흩어져 있어, 순서 버그를 node 테스트로 잡기 어렵다.
@@ -151,13 +155,14 @@ CLI(`lib/node/project.ts`), hook, mod가 모두 이 함수를 거친다. `bake s
 ### 개선3. mod를 상태, I/O, 화면 세 층으로 (문제3)
 
 ```
-mod/state.ts     PaneState 하나와 순수 reduce(state, event) → { state, reads[] }
-mod/io.ts        $.fs, $.process, $.ui 호출. 각 함수는 throw하지 않는다 (§8, A4)
-mod/view.ts      투영 결과와 PaneState → UI 요소. I/O 없음
-mod/register.ts  이벤트를 reduce에 넘기고, 필요한 읽기를 하고, view로 그린다
+mod/state.ts     State 하나와 순수 reduce(state, msg) → { state, effects[] }
+mod/io.ts        $.fs, $.process 호출. 각 함수는 throw하지 않는다 (§8, A4)
+mod/effects.ts   effect를 실행하고 결과를 Msg로 reduce에 돌려준다. $.ui 호출은 여기만
+mod/view.ts      State → UI 요소. I/O 없음
+mod/register.ts  Claude Code 이벤트를 Msg로 바꿔 넘긴다
 ```
 
-`reduce`는 무엇을 읽어야 하는지(`reads`)만 돌려주고 직접 읽지 않는다. 그러면 이벤트 순서 경우를
+`reduce`는 무엇을 읽어야 하는지(`effects`)만 돌려주고 직접 읽지 않는다. 그러면 이벤트 순서 경우를
 node:test(`test/*.spec.ts`)로 확인할 수 있다. D16(타이머 없음, 자기 세션 이벤트에만 읽기)은 `reduce`가 지킨다.
 
 ### 개선4. 명령을 기능별 파일로 (문제4)
@@ -194,4 +199,4 @@ mtime 캐시(`readIfChanged`)를 `lib/`에 한 번 두고, node 쪽은 `fs`로, 
 ## 6. 확인하지 않은 것
 
 - `lib/specblocks.ts`(734줄), `lib/headless.ts`(415줄), `lib/node/commands/f1.ts` 내부는 읽지 않았다. 나눌 경계는 착수할 때 다시 본다.
-- mod 전역 변수 수는 `mod/register.ts` 상단(30–80줄)을 읽고 센 대략값이다.
+- mod 전역 변수 수는 `mod/register.ts` 상단(30–80줄@9464cde)을 읽고 센 대략값이다.

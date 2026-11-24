@@ -1147,3 +1147,41 @@ test('spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Fin
   expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe('file://' + SPEC_MD)
   await term.unmount()
 })
+
+// spec 2026-11-24-arch-restructure F3, A8: an effect that throws becomes a failed msg. The tool call, the prompt and
+// the turn go on, and the pane draws the last screen.
+test('F3 a thrown ui.open or record read does not block the tool call, and the pane keeps the last screen', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  // Opening the pane throws on every redraw; the start goes on and the pane is drawn where it is mounted.
+  w.open = () => ({ deny: 'boom' })
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  expect(await paneText($)).toMatch(/● Now · Spec review/)
+  // The record moves but cannot be read.
+  w.append(record('repo', 'T1'), stageLine(A, 'implement'))
+  w.unreadable.add(record('repo', 'T1'))
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls' }))?.result).toBe('ok')
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  expect(await paneText($)).toMatch(/● Now · Spec review/)
+  // Readable again: the next own event reads it.
+  w.unreadable.delete(record('repo', 'T1'))
+  w.open = () => ({ value: { isPlaced: true } })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
+  expect(await paneText($)).toMatch(/● Now · Implementation/)
+})
+
+test('I6 the floor timer runs while the floor is shown; /bake-pane stops it and a later round reads nothing', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w, 'repo', B)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  expect(await paneText($)).toMatch(/Fix login/)
+  expect(w.everies).toBe(1)
+  // /bake-pane leaves the floor: the timer stops and a later round reads nothing.
+  await $.command.run({ command: 'bake-pane', args: '' })
+  const lists = w.log.filter((l) => l === 'list /h').length
+  w.tick()
+  await new Promise((r) => setTimeout(r, 20))
+  expect(w.log.filter((l) => l === 'list /h').length).toBe(lists)
+})

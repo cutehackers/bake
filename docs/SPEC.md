@@ -121,7 +121,9 @@ private software factory 층 bake를 만든다. 위 세 문제에 하나씩 답�
                                      pushgate, mask, correction, retro, gates, metrics, headless,
                                      candidate
     lib/node/                        file, git, lock, inbox and task helpers (node only, never the mod)
-    mod/                             workflow pane (Claude Code mod module) and its tests
+    mod/                             workflow pane (Claude Code mod module) and its tests: state.ts (State,
+                                     reduce), io.ts ($.fs, $.process), effects.ts (effects, $.ui),
+                                     view.ts (drawing), register.ts (events to Msgs)
     bin/bake, bin/bake.ts            every command (help: bake help); on the session Bash PATH
     bin/flock.pl                     flock(2) helper: macOS has no flock(1), node has no flock (D37)
     evals/                           regression cases (claude plugin eval)
@@ -914,7 +916,7 @@ observer가 이 교정과 그 승격 결과를 다시 검토하는 근거다(§8
 - D99의 (2)는 처음에 브랜치와 종류만 봐서, 한 브랜치에 생긴 서로 다른 `failed`(리뷰 판정 없음 뒤의 PR 생성 실패)가 앞의 실패를 닫을 수 있었다. 2026-11-20 prune 미리보기에서 vault-graph `rework-feat-jh-embedding-model-config`가 다른 실패에 밀려 닫힐 대상에 들었다 [확인 `bake inbox prune`]. D103이 원인을 키에 넣어 고쳤다.
 - `bake remove --purge`는 `$BAKE_HOME`을 통째로 지운다(A20). 사람이 쓴 `docs/`, `holdout/`, spec도 함께 지워진다. 그래서 지우기 전에 사람의 결정으로 분류된 경로와 파일 수를 먼저 보여 준다 [결정 2026-10-23: spec gate]. 저장소 안의 `specs_dir`은 지우지 않는다.
 - 회사 문서를 옮겨 적지 않는다는 규칙(D44)은 D32처럼 모델이 원문과 요약을 구분해 적는 데 기댄다. spec gate에서 사람이 본다.
-- mod가 adapter를 `$.plugin.root + '/adapters'`에서 읽었다 [확인 `mod/register.ts:79`]. D43으로 adapter가 `$BAKE_HOME/adapters`로
+- mod가 adapter를 `$.plugin.root + '/adapters'`에서 읽었다 [확인 `mod/register.ts:79@0a5d089`]. D43으로 adapter가 `$BAKE_HOME/adapters`로
   옮겨 간 뒤 pane은 모든 프로젝트에서 내장 그래프를 썼고, adapter `project`가 저장소 이름과 다르면 mod와 hook의 프로젝트 키가
   달랐다. D45 구현에서 `$BAKE_HOME/adapters`(또는 `BAKE_ADAPTERS_DIR`)로 고친다.
 - 넘겨진 세션의 pane은 그 세션에 이벤트가 올 때까지 이전 단계를 보인다(D16에 타이머가 없음). 바로 보려면 `/bake-floor`를 연다.

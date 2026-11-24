@@ -204,6 +204,61 @@ export const RECORD_ALLOW: { file: string; text?: string; reason: string }[] = [
   { file: 'lib/node/commands/f1.ts', text: 'events.jsonl of ${id} ends in a broken line', reason: 'the broken-log block message names the file for the person; it does not read it' },
 ]
 
+// (5) The mod split (I6, I8). Tests (mod/tests/) are out.
+const isModSource = (file: string) => file.startsWith('mod/') && !file.startsWith('mod/tests/')
+const MOD_CAPS: { cap: string; file: string; reason: string }[] = [
+  { cap: 'fs', file: 'mod/io.ts', reason: 'only mod/io.ts calls $.fs and $.process, I8' },
+  { cap: 'process', file: 'mod/io.ts', reason: 'only mod/io.ts calls $.fs and $.process, I8' },
+  { cap: 'ui', file: 'mod/effects.ts', reason: 'only mod/effects.ts calls $.ui, I6' },
+]
+const capUse = (cap: string) => new RegExp(`(?<![\\w$])\\$\\s*(?:\\??\\.\\s*${cap}(?![\\w$])|\\[\\s*(['"\`])${cap}\\1\\s*\\])`)
+const MODULE_LET = /^\s*(?:export\s+)?(let|var)\s/
+// A comparison with an mtime operand: `m.mtime`, `taskMtime`, `known.mtime` (not `MtimeCache`, not a call such as
+// `mtimeOf(…)`). Null and undefined checks are presence checks and are taken out first. `=>` is not an operator here.
+const MTIME_OPERAND = String.raw`[\w$.]*(?:(?<![\w$])mtime|(?<=[a-z])Mtime)[\w$]*`
+const CMP_OP = String.raw`(?:[!=]==?|(?<![=<>-])[<>]=?)`
+const MTIME_CMP = new RegExp(`${MTIME_OPERAND}\\s*${CMP_OP}(?![=>])|(?<![=<>!])${CMP_OP}\\s*${MTIME_OPERAND}`)
+const NULL_CHECK = /[!=]==?\s*(?:null|undefined)(?![\w$])|(?<![\w$])(?:null|undefined)\s*[!=]==?/g
+
+// Lines rule (5) lets through, in the shape of PROBE_ALLOW.
+export const MOD_ALLOW: { file: string; text?: string; reason: string }[] = [
+  {
+    file: 'mod/state.ts',
+    text: 'm.mtime < s.taskMtime',
+    reason: 'drops a record result that comes back after a newer one (result order, not a read decision); the read itself went through MtimeCache',
+  },
+]
+
+// The brace depth at the start of each line of comment-free code. Braces inside strings do not count; a template's
+// `${…}` is code. A regex literal holding a brace would throw the count off (mod has none).
+export function lineDepths(code: string): number[] {
+  const depths = [0]
+  const holes: number[] = []
+  let depth = 0
+  let mode: 'code' | "'" | '"' | '`' = 'code'
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i]
+    if (mode === 'code') {
+      if (c === "'" || c === '"' || c === '`') mode = c
+      else if (c === '{') depth++
+      else if (c === '}') {
+        if (holes.length && holes[holes.length - 1] === depth) {
+          holes.pop()
+          mode = '`'
+        } else depth = Math.max(0, depth - 1)
+      }
+    } else if (c === '\\') {
+      if (code[i + 1] !== '\n') i++
+    } else if (mode === '`' && c === '$' && code[i + 1] === '{') {
+      holes.push(depth)
+      mode = 'code'
+      i++
+    } else if (c === mode || (c === '\n' && mode !== '`')) mode = 'code'
+    if (c === '\n') depths.push(depth)
+  }
+  return depths
+}
+
 export const RULES: ArchRule[] = [
   {
     // (1) The pure layer (lib/ outside lib/node/) imports no node built-in and nothing from lib/node/ (I3).
@@ -309,6 +364,37 @@ export const RULES: ArchRule[] = [
             for (const n of RESOLVERS) if (new RegExp(`(?<![\\w$.]|function\\s)${n}\\s*\\(`).test(l)) hit(i, reason('calls', n))
           })
         }
+      }
+      return hits
+    },
+  },
+  {
+    // (5) The mod split (I6, I8): `$.fs` and `$.process` only in mod/io.ts, `$.ui` only in mod/effects.ts, no
+    // module-level `let` or `var` (mod state is one State value), no mtime comparison and no `mtimeMs` outside
+    // mod/io.ts (lib/io.ts MtimeCache decides what to read by mtime). mod/tests/ is out.
+    id: 'mod-split',
+    n: 5,
+    check(files) {
+      const hits: ArchHit[] = []
+      for (const f of files) {
+        if (!isModSource(f.file)) continue
+        const allow = MOD_ALLOW.filter((a) => a.file === f.file)
+        if (allow.some((a) => a.text === undefined)) continue
+        const code = codeOnly(f.text)
+        const lines = code.split('\n')
+        const depths = lineDepths(code)
+        const hit = (i: number, reason: string) => {
+          if (!allow.some((a) => a.text !== undefined && lines[i].includes(a.text))) hits.push({ file: f.file, line: i + 1, rule: 'mod-split', reason })
+        }
+        lines.forEach((l, i) => {
+          for (const c of MOD_CAPS) if (f.file !== c.file && capUse(c.cap).test(l)) hit(i, `uses $.${c.cap} (${c.reason})`)
+          const decl = depths[i] === 0 ? MODULE_LET.exec(l) : null
+          if (decl) hit(i, `declares module-level ${decl[1]} (mod state is one State value, I6)`)
+          if (f.file !== 'mod/io.ts') {
+            if (MTIME_CMP.test(l.replace(NULL_CHECK, ' '))) hit(i, 'compares an mtime (only lib/io.ts MtimeCache decides a read by mtime, I8)')
+            if (word('mtimeMs').test(l)) hit(i, 'reads mtimeMs (only mod/io.ts stats files, I8)')
+          }
+        })
       }
       return hits
     },
