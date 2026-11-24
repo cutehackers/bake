@@ -321,6 +321,28 @@ export function builtinAdapter(project: string): Adapter {
   }
 }
 
+// D115: register or rename the project skill. Entry rules (a reset on a prompt or a Skill call) are replaced by
+// the two for `name`; a verify rule comes from verify.command when no rule maps to verify; an empty graph
+// becomes the /bake graph. Everything else stays. Pure: `bake adapter approve --skill` writes the result.
+const SKILL_NAME = /^(?:[\w-]+:)?[\w-]+$/
+const reLiteral = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+const isEntryRule = (r: StageRule) => r.reset === true && (r.on === 'prompt' || r.tool === 'Skill')
+
+export function withSkill(a: Adapter, name: string): Adapter {
+  if (!SKILL_NAME.test(name) || /^(?:bake:)?bake$/.test(name)) {
+    throw new Error(`skill must be a skill name ([\\w-]+ or <plugin>:[\\w-]+) other than bake: ${JSON.stringify(name)}`)
+  }
+  const bare = reLiteral(name.split(':').at(-1)!)
+  const entry: StageRule[] = [
+    { on: 'prompt', match: `^/(?:[\\w-]+:)?${bare}(?:\\s|$)`, stage: 'intake', reset: true },
+    { on: 'pre', tool: 'Skill', field: 'skill', match: `^(?:[\\w-]+:)?${bare}$`, stage: 'intake', reset: true },
+  ]
+  const rest = a.stage_map.filter((r) => !isEntryRule(r))
+  const command = a.verify?.command?.trim()
+  const verify: StageRule[] = command && !rest.some((r) => r.stage === 'verify') ? [{ on: 'pre', tool: 'Bash', field: 'command', match: reLiteral(command), stage: 'verify' }] : []
+  return { ...a, skill: name, stage_map: [...entry, ...rest, ...verify], graph: a.graph?.nodes?.length ? a.graph : BAKE_GRAPH }
+}
+
 // The adapter used for stage detection: the selected adapter when it names a skill,
 // otherwise the built-in /bake adapter merged with whatever F1 fields the selected adapter carries.
 export function effectiveAdapter(selected: Adapter | null, project: string): Adapter {

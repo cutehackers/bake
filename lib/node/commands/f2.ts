@@ -10,7 +10,7 @@ import { ensureDir, readJson, writeJsonAtomic } from '../fsx.ts'
 import { loadCorrections, updateCorrection, writeCorrection } from '../corrections.ts'
 import { changedFiles, defaultBranch, git, headSha, run } from '../git.ts'
 import { createWorktree } from '../worktree.ts'
-import { validateAdapter, normalizeRemote, BAKE_GRAPH } from '../../adapter.ts'
+import { validateAdapter, normalizeRemote, BAKE_GRAPH, withSkill } from '../../adapter.ts'
 import type { Adapter, Correction, SpecLayout } from '../../types.ts'
 import { effectiveLayout, ignoredLocationFields, matchLayout, validateLayout } from '../../speclayout.ts'
 import { DEFAULT_ALLOWED_TOOLS } from '../../headless.ts'
@@ -20,7 +20,7 @@ import { matchesAny, parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { sanitize } from '../../mask.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
-import { forbiddenNames, scanCore } from './f0.ts'
+import { forbiddenNames, projectSkillFile, scanCore } from './f0.ts'
 import { installAgent } from './launchd.ts'
 import { createItem } from '../inbox.ts'
 import { appendTriage, readCandidates, readTriage } from '../candidates.ts'
@@ -216,6 +216,14 @@ function approvedAdapter(cur: Adapter, a: Args, p: Project): { next: Adapter; re
     if (!cur.verify?.command) throw new CliError('bake adapter approve: no verify command was detected; pass --verify-command <cmd>')
     next.verify = { ...cur.verify, approved: true }
   }
+  const skill = flag(a, 'skill')
+  if (has(a, 'skill')) {
+    try {
+      Object.assign(next, withSkill(next, skill ?? ''))
+    } catch (e) {
+      throw new CliError(`bake adapter approve: --skill: ${(e as Error).message}`)
+    }
+  }
   const scope = flag(a, 'specs')
   const dir = flag(a, 'specs-dir')
   if (scope !== undefined && scope !== 'user' && scope !== 'project') throw new CliError('bake adapter approve: --specs user|project')
@@ -301,6 +309,10 @@ export function adapterCmd(a: Args): number {
     out(`verify: ${next.verify?.command || 'none'}${next.verify?.approved ? ' (approved)' : ' (not approved: unattended runs stop at the commit)'}`)
     if (next.layout) out(`specs: project (${next.layout.spec}, in the repository and its pull requests)`)
     else out(next.specs_dir ? `specs: project (${next.specs_dir}, in the repository and its pull requests)` : `specs: user (${p.dirs.specs})`)
+    if (has(a, 'skill') && next.skill) {
+      const skillFile = projectSkillFile(p.repoRoot, next.skill)
+      out(`skill: ${next.skill} (${skillFile ?? `no .claude/skills/${next.skill}/SKILL.md: /bake calls Skill(${next.skill})`})`)
+    }
     if (removed.length) out(removed.join('\n'))
     if (has(a, 'unattended')) {
       if (process.platform !== 'darwin' && process.env.BAKE_NO_LAUNCHCTL !== '1') out('unattended runs: launchd is macOS only; not installed')
@@ -311,7 +323,7 @@ export function adapterCmd(a: Args): number {
     }
     return 0
   }
-  throw new CliError('bake adapter show|infer|validate|approve [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--named <alias>=<path>]... [--unattended]')
+  throw new CliError('bake adapter show|infer|validate|approve [--verify | --verify-command <cmd>] [--specs user|project] [--specs-dir <path>] [--named <alias>=<path>]... [--skill <name>] [--unattended]')
 }
 
 // ---------- retro ----------

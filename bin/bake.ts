@@ -28,7 +28,7 @@ const HELP = `bake: private software factory
   bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list
   bake adapter infer|show|validate
   bake adapter approve [--verify | --verify-command c] [--specs user|project] [--specs-dir d]
-                      [--named alias=path]... [--unattended]
+                      [--named alias=path]... [--skill name] [--unattended]
 
   bake add <title> [--prompt]   queue a task          bake tasks | inbox [--long] [--all] [--proposals]
   bake inbox prune [--apply]    close status items whose PR ended or that a newer item replaced

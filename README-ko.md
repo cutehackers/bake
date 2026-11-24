@@ -100,8 +100,9 @@ bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)
 
 adapter는 플러그인 밖에 있으므로 업데이트해도 남는다. adapter가 없어도 교정 기록과 pane은 동작한다. 나머지 필드는
 [SPEC §4.9](docs/SPEC.md)에 있고, 파일을 직접 고쳤다면 `bake adapter validate`로 형식을 확인한다.
-고급: 프로젝트에 이미 자기 workflow 스킬이 있다면 adapter의 `skill`, `stage_map`, `graph`를 직접 써서 pane이 그 스킬의 단계를
-따라가게 한다. bake는 다른 스킬의 흐름을 스스로 알아내지 않는다.
+고급: 프로젝트에 이미 자기 workflow 스킬이 있다면 `bake adapter approve --skill <name>`으로 등록한다. 이름을 바꿀 때도 같다.
+이 명령은 시작 규칙과 검증 단계 규칙, 기본 graph만 쓴다. 그 스킬의 다른 단계는 adapter의 `stage_map`, `graph`에 직접 써서
+pane이 따라가게 한다. bake는 다른 스킬의 흐름을 스스로 알아내지 않는다.
 
 ## 사용 시나리오
 

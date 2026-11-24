@@ -101,8 +101,9 @@ the paths the push gate blocks, the tools allowed in unattended runs, and where 
 
 The adapter lives outside the plugin, so it survives updates. Without one, corrections and the pane still work. Other fields are in
 [SPEC §4.9](docs/SPEC.md) (Korean); after editing the file by hand, run `bake adapter validate`.
-Advanced: if a project already has its own workflow skill, write the adapter's `skill`, `stage_map` and `graph` by hand so the pane follows
-that skill's stages. bake does not work out another skill's flow on its own.
+Advanced: if a project already has its own workflow skill, register it with `bake adapter approve --skill <name>` (also to rename it).
+The command writes only the entry rules, a verify rule and the default graph. Write the skill's other stages into the adapter's
+`stage_map` and `graph` by hand so the pane follows them. bake does not work out another skill's flow on its own.
 
 ## Scenarios
 
