@@ -2,6 +2,14 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.9 (2026-11-24)
+
+- 수정: 프로젝트 스킬 이름이 Claude Code 내장 스킬과 겹치면(`ship` 등) `/bake`의 위임이 내장 스킬로 가서 사용법만 찍고 멈추던 문제. 저장소에 `.claude/skills/<skill>/SKILL.md`가 있으면 `bake doctor`가 그 파일을 알려 주고, `/bake`는 `Skill` 대신 그 파일을 읽어 따른다.
+- 추가: `bake adapter approve --skill <name>`으로 adapter에 프로젝트 스킬을 등록하거나 이름을 바꾼다. 시작 규칙 두 개와 검증 단계 규칙, 기본 graph를 써 준다. 나머지 단계 규칙은 그대로 둔다.
+- 추가: pane의 Files가 작업 문서를 `Task`, `Spec`, `Project`, `Delivery` 묶음으로 모아 보인다. 파일은 Open·Reveal, 폴더는 Show in Finder로 연다. 같은 목록을 `bake task docs <task-id>`로도 본다.
+- 추가: `bake adapter approve --layout`, 그리고 skill adapter에 `layout`과 `artifacts`가 없으면 `bake doctor`가 pane에 spec 문서가 나오지 않는다고 알린다.
+- 수정: 프로젝트 스킬 작업의 Spec과 Tasks가 pane에서 열리지 않던 문제(artifact 줄의 상대 경로를 저장소 루트 아래로 읽는다). 어두운 테마에서 원격 pane 글자가 사라지던 문제.
+
 ## 0.7.8 (2026-11-23)
 
 - 수정: gh가 볼 수 없는 저장소의 상태 알림이 "브랜치가 없어졌다"(branch-gone)로 닫힐 수 있던 문제. 저장소가 보일 때만 브랜치가 없어졌는지 판단한다.
