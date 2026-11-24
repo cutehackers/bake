@@ -218,6 +218,91 @@ test('A1 rule layer-direction: lib/draw importing outside lib/view and lib/draw 
   ])
 })
 
+// The mod split: io.ts calls $.fs and $.process, effects.ts calls $.ui, state.ts holds no module-level let and
+// compares no mtime (null checks are not comparisons), tests may do as they like.
+const MOD: Record<string, string> = {
+  'mod/io.ts': `export const f = async ($: any) => [(await $.fs.stat('/x')).mtimeMs, await $.process.run(['git', 'remote', 'get-url', 'origin'])]\n`,
+  'mod/effects.ts': `export const perform = ($: any) => $.ui.invalidate('ui.render')\n`,
+  'mod/state.ts': [
+    'export function reduce(s: { n: number }, m: { mtime: number | null }) {',
+    '  let n = s.n',
+    '  if (m.mtime === null) return s',
+    '  for (let i = 0; i < 2; i++) n += i',
+    '  const t = `${(() => { let k = 1; return k })()}`',
+    '  return { n, t, cache: null as unknown as Map<string, MtimeCache<number>> }',
+    '}',
+    'type MtimeCache<T> = T',
+    'export const g = (x: number) => x',
+    '',
+  ].join('\n'),
+  'mod/tests/x.test.ts': `let calls = 0\nexport const t = ($: any) => [$.fs.read('/x'), $.ui.toast('t'), calls, (s: any) => s.mtime < 3]\n`,
+}
+
+test('A1 rule mod-split: a mod tree that keeps the split passes', () => {
+  const r = runCheck(tree({ ...GOOD, ...MOD }))
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+})
+
+test('A1 rule mod-split: $.fs and $.process outside mod/io.ts and $.ui outside mod/effects.ts are caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      ...MOD,
+      'mod/view.ts': `export const v = async ($: any) => [\n  await $.fs.read('/x'),\n  $.process.run(['open', '/x']),\n  $?.ui.toast('t'),\n  $['fs'],\n]\n// $.fs named in a comment\n`,
+      'mod/io.ts': `export const f = ($: any) => [$.fs, $.process, $.ui.copy({ text: '' })]\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'mod/io.ts:1: mod-split: uses $.ui (only mod/effects.ts calls $.ui, I6)',
+    'mod/view.ts:2: mod-split: uses $.fs (only mod/io.ts calls $.fs and $.process, I8)',
+    'mod/view.ts:3: mod-split: uses $.process (only mod/io.ts calls $.fs and $.process, I8)',
+    'mod/view.ts:4: mod-split: uses $.ui (only mod/effects.ts calls $.ui, I6)',
+    'mod/view.ts:5: mod-split: uses $.fs (only mod/io.ts calls $.fs and $.process, I8)',
+  ])
+})
+
+test('A1 rule mod-split: module-level let and var in mod are caught, nested ones pass', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      ...MOD,
+      'mod/register.ts': `const a = '{'\nlet pane: string | null = null\nexport let count = 0\nfunction f() {\n  let inner = 1\n  return inner\n}\nvar old = f()\nexport const x = [a, pane, count, old]\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'mod/register.ts:2: mod-split: declares module-level let (mod state is one State value, I6)',
+    'mod/register.ts:3: mod-split: declares module-level let (mod state is one State value, I6)',
+    'mod/register.ts:8: mod-split: declares module-level var (mod state is one State value, I6)',
+  ])
+})
+
+test('A1 rule mod-split: mtime comparisons and mtimeMs outside mod/io.ts are caught', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      ...MOD,
+      'mod/state.ts': [
+        'export function step(s: { taskMtime: number }, m: { mtime: number | null }, st: any) {',
+        '  if (m.mtime === null) return s',
+        '  if (m.mtime !== s.taskMtime) return s',
+        '  if (s.taskMtime < m.mtime) return s',
+        '  const ok = (x: number) => x',
+        '  return [ok(m.mtime), st.mtimeMs]',
+        '}',
+        '',
+      ].join('\n'),
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'mod/state.ts:3: mod-split: compares an mtime (only lib/io.ts MtimeCache decides a read by mtime, I8)',
+    'mod/state.ts:4: mod-split: compares an mtime (only lib/io.ts MtimeCache decides a read by mtime, I8)',
+    'mod/state.ts:6: mod-split: reads mtimeMs (only mod/io.ts stats files, I8)',
+  ])
+})
+
 test('A1: this checkout passes bake check-arch', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'bake.ts'), 'check-arch'], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stdout + r.stderr)
