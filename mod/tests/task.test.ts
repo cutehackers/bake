@@ -14,6 +14,7 @@ interface World {
   log: string[]
   // Paths whose read fails although the file is there.
   unreadable: Set<string>
+  hang: Set<string>
   invalidations: number
   everies: number
   out: Map<string, string>
@@ -35,6 +36,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     mtimes: new Map(),
     log: [],
     unreadable: new Set(),
+    hang: new Set(),
     invalidations: 0,
     everies: 0,
     out: new Map(),
@@ -96,6 +98,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
   })
   on('fs.list', (_$: any, e: any) => {
     w.log.push('list ' + e.path)
+    if (w.hang.has(e.path)) return new Promise(() => {})
     if (!isDir(e.path)) return { deny: 'ENOENT' }
     const names = new Map<string, 'file' | 'dir'>()
     for (const k of w.files.keys()) {
@@ -1169,6 +1172,20 @@ test('F3 a thrown ui.open or record read does not block the tool call, and the p
   w.open = () => ({ value: { isPlaced: true } })
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
   expect(await paneText($)).toMatch(/● Now · Implementation/)
+})
+
+test('review finding 1: a floor round that never ends does not hold up the tool call or the prompt', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w, 'repo', B)
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.command.run({ command: 'bake-floor', args: '' })
+  // The next floor round hangs on its listing of $BAKE_HOME.
+  w.hang.add('/h')
+  w.tick()
+  await new Promise((r) => setTimeout(r, 20))
+  const done = $.tool.call({ tool: 'Bash', command: 'ls' }).then(() => 'done')
+  const late = new Promise((r) => setTimeout(() => r('late'), 500))
+  expect(await Promise.race([done, late])).toBe('done')
 })
 
 test('I6 the floor timer runs while the floor is shown; /bake-pane stops it and a later round reads nothing', async ($: any, on: any) => {

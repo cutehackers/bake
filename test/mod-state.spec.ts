@@ -228,6 +228,18 @@ test('F3: a failed floor round keeps the last floor and does not open the pane',
   assert.ok(!r3.effects.some((e) => e.kind === 'open-pane' || e.kind === 'invalidate'))
 })
 
+test('review finding 1: a floor tick while a pass runs is dropped, so floor rounds never pile up in the queue', () => {
+  const w = world()
+  let s = started(w)
+  s = send(w, s, { kind: 'floor-command', now: 30 })
+  const r = reduce(s, { kind: 'floor-tick', now: 40 })
+  assert.equal(r.state.busy, true)
+  const again = reduce(r.state, { kind: 'floor-tick', now: 50 })
+  assert.deepEqual(again.effects, [])
+  assert.deepEqual(again.state.queue, r.state.queue)
+  assert.equal(again.state.seq, r.state.seq)
+})
+
 test('F3: a failed adapter reload goes on with the event as before', () => {
   const w = world()
   write(w, RECORD('t-1'), taskRecord('Fix login'), 6)
