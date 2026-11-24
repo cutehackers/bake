@@ -8,7 +8,7 @@
 // - needsCleanup at the fixed `now` and one hour after the last line
 // - taskListRow with the case's status file and request, and with neither
 // - progressSummary with and without a spec title and a request title (the title order)
-// - branchOf (f1.ts) from a temp $BAKE_HOME, with and without the request (O3: the ended line's branch counts), and
+// - branchOf (task.ts) from a temp $BAKE_HOME, with and without the request (O3: the ended line's branch counts), and
 //   from the case's record projection (lib/record/record.ts projectRecord)
 // - the stop check of hooks/headless-guard.ts (lib/record/progress.ts sinceLastStart) through the hook: a Read call is
 //   denied only when the task stopped after its last `started`
@@ -33,7 +33,7 @@ import { needsCleanup } from '../lib/record/delivery.ts'
 import { progressSummary } from '../lib/view/summary.ts'
 import { BAKE_GRAPH } from '../lib/adapter.ts'
 import type { TaskRequest } from '../lib/node/tasks.ts'
-import { branchOf } from '../lib/node/commands/f1.ts'
+import { branchOf } from '../lib/node/commands/task.ts'
 import type { Project } from '../lib/node/project.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')

@@ -303,6 +303,58 @@ test('A1 rule mod-split: mtime comparisons and mtimeMs outside mod/io.ts are cau
   ])
 })
 
+// The command registry: command files export their commands, index.ts collects them, bin/bake.ts only asks it.
+const COMMANDS: Record<string, string> = {
+  'lib/node/commands/types.ts': 'export interface Command { name: string }\n',
+  'lib/node/commands/task.ts': `${imp('type { Command }', './types.ts')}\nexport const commands: Command[] = [{ name: 'task' }, { name: "tasks" }]\n`,
+  'lib/node/commands/index.ts': `${imp('* as task', './task.ts')}\nexport const registry = [...task.commands]\n`,
+  'bin/bake.ts': `${imp('{ registry }', '../lib/node/commands/index.ts')}\nconst cmd = process.argv[2]\nif (cmd === '--help') console.log(registry.find((c) => c.name === cmd), { command: 1, task_id: 2 })\n`,
+}
+
+test('A1 rule commands: a registry that bin/bake.ts only asks passes', () => {
+  const r = runCheck(tree({ ...GOOD, ...COMMANDS }))
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+})
+
+test('A1 rule commands: a command table in bin/bake.ts is caught with its lines', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      ...COMMANDS,
+      'bin/bake.ts': `${imp('{ registry }', '../lib/node/commands/index.ts')}\n${imp('* as task', '../lib/node/commands/task.ts')}\n// task: named in a comment\nconst COMMANDS = {\n  task: task.commands,\n  'tasks': registry, help: 0,\n}\nconsole.log(COMMANDS)\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'bin/bake.ts:2: commands: imports ../lib/node/commands/task.ts (bin/bake.ts takes commands from the registry in lib/node/commands/index.ts, I7)',
+    'bin/bake.ts:5: commands: names command task (bin/bake.ts takes commands from the registry in lib/node/commands/index.ts, I7)',
+    'bin/bake.ts:6: commands: names command tasks (bin/bake.ts takes commands from the registry in lib/node/commands/index.ts, I7)',
+  ])
+})
+
+test('A1 rule commands: an import cycle between two command files is caught at both imports', () => {
+  const r = runCheck(
+    tree({
+      ...GOOD,
+      ...COMMANDS,
+      'lib/node/commands/a.ts': `${imp('{ B }', './b.ts')}\nexport const A = () => B\n`,
+      'lib/node/commands/b.ts': `${imp('type { Command }', './types.ts')}\n${imp('{ A }', './a.ts')}\nexport const B = () => A\n`,
+      'lib/node/commands/c.ts': `${imp('{ A }', './a.ts')}\nexport const C = A\n`,
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'lib/node/commands/a.ts:1: commands: imports ./b.ts in an import cycle a.ts -> b.ts -> a.ts (command files import no cycle, I7)',
+    'lib/node/commands/b.ts:2: commands: imports ./a.ts in an import cycle b.ts -> a.ts -> b.ts (command files import no cycle, I7)',
+  ])
+})
+
+test('A1 rule commands: a stage-numbered command file f0.ts-f4.ts is caught', () => {
+  const r = runCheck(tree({ ...GOOD, ...COMMANDS, 'lib/node/commands/f2.ts': 'export const x = 1\n', 'lib/node/commands/f5.ts': 'export const y = 1\n' }))
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(r.stdout.trim(), 'lib/node/commands/f2.ts:1: commands: f2.ts is a stage-numbered command file (command files are named by what they do, I7)')
+})
+
 test('A1: this checkout passes bake check-arch', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'bake.ts'), 'check-arch'], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stdout + r.stderr)

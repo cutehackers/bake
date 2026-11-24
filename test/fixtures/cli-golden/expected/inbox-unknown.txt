@@ -4,4 +4,6 @@ exit: 1
 --- stdout
 
 --- stderr
-bake inbox [--long] [--all] [--proposals] | prune [--apply] | plan <item-id>
+bake inbox [--long] [--all] [--proposals]
+bake inbox prune [--apply]    close status items whose PR ended or that a newer item replaced
+bake inbox plan <item>        how to answer one item: questions, actions, the recommended one (JSON)

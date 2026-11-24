@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { doctorText, layoutMissingNote } from '../lib/node/commands/f0.ts'
+import { doctorText, layoutMissingNote } from '../lib/node/commands/diag.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 

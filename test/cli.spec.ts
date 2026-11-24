@@ -579,7 +579,7 @@ test('D41 settings: sandbox on, no unsandboxed retry, edits scoped, git metadata
 
 // Review 2026-11-12 (blocking): the unattended Edit scope comes from the adapter layout (layoutRoots), so a moved
 // adapter and a flat layout both open exactly their spec folders and nothing else.
-import { sandboxSettings } from '../lib/node/commands/f1.ts'
+import { sandboxSettings } from '../lib/node/commands/task.ts'
 import { migrateLocation } from '../lib/speclayout.ts'
 test('D41 settings: Edit is scoped to the worktree and the folders the layout names', () => {
   const dirs = { specs: '/h/p/specs' } as unknown as Parameters<typeof sandboxSettings>[0]['dirs']

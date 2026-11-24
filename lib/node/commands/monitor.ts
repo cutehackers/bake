@@ -1,4 +1,5 @@
-// F4: operating signals (monitor collector). Sources are listed in the adapter's `monitor.sources`:
+// Monitoring command (spec 2026-11-24-arch-restructure D13): operating signals (monitor collector). Sources
+// are listed in the adapter's `monitor.sources`:
 //   { kind: "ci", branch? }                 failures of CI on the base branch (gh run list)
 //   { kind: "command", name, command }      any command that prints a JSON array of issues,
 //                                            [{ "id", "title", "signature"?, "url"?, "count"? }]
@@ -6,18 +7,18 @@
 // A new issue becomes a task (bake add). An issue that comes back after its task's PR merged becomes a
 // correction with source "monitor" (release recurrence).
 
-import fs from 'node:fs'
 import path from 'node:path'
-import { resolveProject, resolveProjectByKey, rememberProject } from '../project.ts'
 import type { Project } from '../project.ts'
 import { listDirs, readJson, writeJsonAtomic } from '../fsx.ts'
 import { addTask, readRequest, readStatus } from '../tasks.ts'
 import { writeCorrection } from '../corrections.ts'
 import { defaultBranch, run } from '../git.ts'
-import { CliError, flag, out } from '../cli.ts'
+import { out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 import type { MonitorSource } from '../../types.ts'
 import { sanitize } from '../../mask.ts'
+import { projectFor } from '../projectfor.ts'
+import type { Command } from './types.ts'
 
 export interface Issue {
   id: string
@@ -31,14 +32,6 @@ interface MonitorState {
   // signature -> the task opened for it
   tasks: Record<string, { task_id: string; opened_at: number }>
   recurrences: string[]
-}
-
-function projectFor(a: Args): Project {
-  const key = flag(a, 'project')
-  const p = key ? resolveProjectByKey(key) : resolveProject(process.cwd())
-  if (!p) throw new CliError(`unknown project ${key}`)
-  if (p.mainWorktree) rememberProject(p)
-  return p
 }
 
 export function fetchIssues(p: Project, src: MonitorSource): Issue[] {
@@ -128,4 +121,13 @@ export function monitor(a: Args): number {
   return 0
 }
 
-export { fs }
+// ---------- commands ----------
+
+export const monitorCommand: Command = {
+  name: 'monitor',
+  usage: 'bake monitor                  operating signals (CI on the base branch, monitor commands)',
+  booleans: [],
+  run: monitor,
+}
+
+export const commands: Command[] = [monitorCommand]

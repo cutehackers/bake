@@ -41,7 +41,14 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
   타입 표기만 지워지는 문법만 쓴다(TS `enum`, `namespace`, parameter property 금지). import는 `.ts` 확장자까지 쓴다.
   런타임 의존성은 두지 않고, 개발 의존성은 `typescript` 하나다. adapter는 JSON.
 - `lib/*.ts`는 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다. 파일·git·잠금은
-  `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/f0.ts`–`f4.ts`와 `task.ts`(D45).
+  `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/`의 기능별 파일(`task.ts`, `spec.ts`,
+  `inbox.ts`, `measure.ts` 등)이 `commands`로 내보내고, `index.ts`(registry)가 모은다. dispatch, HELP, boolean 플래그,
+  사용법 오류는 모두 registry의 `usage`와 `booleans`에서 나오고, `bin/bake.ts`에는 명령 이름을 쓰지 않는다(D115).
+- 실행 맥락은 `lib/context.ts`의 `resolveContext` 하나가 정하고, git과 env는 `lib/node/probe.ts`와 `mod/io.ts`만 읽는다.
+  작업 기록 해석은 `lib/record/`, 화면 모델(무엇을 보일지)은 `lib/view/`, 그리기(터미널 줄, SVG)는 `lib/draw/`에 두고,
+  mod는 `io.ts`(`$.fs`, `$.process`), `state.ts`(`State` 값 하나와 순수 `reduce`), `effects.ts`(effect 실행과 `$.ui`),
+  `view.ts`(State만 보고 그리기)로 나누고 `register.ts`는 연결만 한다. "mtime이 바뀐 때만 읽기"는 `lib/io.ts`의
+  `MtimeCache`만 한다. 경계는 `bin/bake check-arch`가 지킨다(D115).
 - 이벤트 → 단계 규칙은 `lib/stage.ts` 하나에만 둔다. hook과 mod가 같은 모듈을 쓴다(D18).
 - hook은 실패해도 작업을 막지 않는다. `$BAKE_HOME`을 못 쓰거나 예외가 나면 조용히 exit 0(§8, A4).
   예외: `headless.guard`는 막는 것이 목적이다(오류가 나면 막는다).

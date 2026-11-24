@@ -197,7 +197,7 @@ export const HEADLESS_BAKE = ['stage', 'route', 'ask', 'verify', 'handoff', 'doc
 // only appends a line to the task's record, and the `spec` subcommands that read a spec or write only its
 // index and evidence lines. Other `task` subcommands stay the person's (D38), and `spec new`, `mark` and
 // `list` stay blocked as before.
-const HEADLESS_BAKE_SUB: Record<string, string[]> = { gates: ['check'], task: ['files'], spec: ['show', 'check', 'impact', 'index', 'evidence'] }
+export const HEADLESS_BAKE_SUB: Record<string, string[]> = { gates: ['check'], task: ['files'], spec: ['show', 'check', 'impact', 'index', 'evidence'] }
 
 // Whether an unattended run may call `bake <sub> <next> ...`. Used by headless.guard and bin/bake.
 export function headlessBakeAllowed(sub: string, next: string | undefined): boolean {

@@ -4,4 +4,6 @@ exit: 1
 --- stdout
 
 --- stderr
-bake task new <title> | bind <task-id> | unbind | end <task-id> pr|abandoned [--branch b] [--pr url] | list | files <task-id> [--spec <spec-id>] [--done <file>] | docs <task-id> [--json]
+bake task new <title> | bind <task-id> | unbind   task record of this /bake session (prints task: <id>)
+bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list
+bake task files <task-id> [--done <file>] [--spec <spec-id>] | docs <task-id> [--json]   task files, workflow documents
