@@ -26,7 +26,7 @@
 ## checks
 - 수동: 차례 commit마다 `npm run check`와 docs/acceptance.md의 완료 조건 1–20 절차를 돌리고 hook 실패 시험이 exit 0임을 본다 (A2)
 - 수동: scratch 저장소에서 `bin/bake dev`로 대화형 세션과 worktree 세션의 pane, floor를 보고 무인 작업 하나를 tick으로 PR까지 돌린다 (A11)
-- 수동: SPEC §5의 결정 115번을 읽고 세 문서에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다 (A12)
+- 수동: SPEC §5의 결정 117번을 읽고 세 문서에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다 (A12)
 - 수동: `git branch`, `git worktree list`, `git status -sb`를 본다 (A13)
 
 ## done-when

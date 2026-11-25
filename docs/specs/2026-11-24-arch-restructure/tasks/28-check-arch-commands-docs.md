@@ -26,7 +26,7 @@ check-arch에 명령 규칙을 더하고 문서를 고친다
 
 ## checks
 - test/check-arch.spec.ts
-- 수동: SPEC §5에서 결정 115번을 읽고, SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다
+- 수동: SPEC §5에서 결정 117번을 읽고, SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다
 
 ## done-when
 - [ ] 규칙 (6)이 `bin/bake.ts`의 명령 표, 명령 파일 순환 import, `f0.ts`–`f4.ts`를 위반으로 찍는다.

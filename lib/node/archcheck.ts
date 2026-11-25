@@ -1,4 +1,4 @@
-// check-arch (D115, spec 2026-11-24-arch-restructure D18): code boundaries, read statically from the import graph.
+// check-arch (D117, spec 2026-11-24-arch-restructure D18): code boundaries, read statically from the import graph.
 // Each rule is one entry in RULES. A rule sees every scanned file with its imports and returns its violations.
 
 import fs from 'node:fs'
