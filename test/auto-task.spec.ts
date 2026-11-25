@@ -12,7 +12,7 @@ const KEY = 'my-tool'
 const TASK = '20261023-add-a-flag-ab12'
 const PR = 'https://github.com/me/my-tool/pull/7'
 
-// skill: true writes the team-app fixture (skill "ship") as this repo's adapter; false keeps the built-in /bake.
+// skill: true writes the team-app fixture (skill "team-flow") as this repo's adapter; false keeps the built-in /bake.
 function sandbox(skill = true) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-autotask-'))
   const home = path.join(dir, 'home')
@@ -77,7 +77,7 @@ const types = (ls: Record<string, unknown>[]) => ls.map((l) => (l.type === 'stag
 test('A95: a project skill run waits in intake and triage, then makes and binds a task on its first work stage', () => {
   const s = sandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship fix login\nmore')
+  a.prompt('/team-flow fix login\nmore')
   assert.equal(s.state('SA').pending_task, 'fix login')
   a.pre('AskUserQuestion', { questions: [{ question: '케이스를 고르세요: 직행 또는 설계 먼저', options: [{ label: '직행' }] }] })
   a.post('AskUserQuestion', { questions: [], answers: {} })
@@ -103,20 +103,20 @@ test('A95: a project skill run waits in intake and triage, then makes and binds 
 test('A95: a question (interview) or a read-only research agent makes no task; a retried hook binds the same one', () => {
   const s = sandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship fix login')
+  a.prompt('/team-flow fix login')
   a.pre('AskUserQuestion', { questions: [{ question: 'Which screen?', options: [{ label: 'Login' }] }] })
   a.post('AskUserQuestion', { questions: [], answers: {} })
   assert.equal(s.state('SA').stage, 'interview')
   assert.deepEqual(s.ids(), [])
   const r = session(s, 'SR')
-  r.prompt('/ship look around')
+  r.prompt('/team-flow look around')
   r.pre('Agent', { subagent_type: 'Explore', prompt: 'find x' })
   assert.equal(s.state('SR').stage, 'research')
   assert.deepEqual(s.ids(), [])
 
   // A hook that made the task but died before the state file was written: the next hook binds that task.
   const c = session(s, 'SC')
-  c.prompt('/ship fix login')
+  c.prompt('/team-flow fix login')
   const before = s.state('SC')
   c.pre('Agent', { subagent_type: 'specifier', prompt: 'spec' })
   const [id] = s.ids()
@@ -131,20 +131,20 @@ test('A95: a question (interview) or a read-only research agent makes no task; a
 test('A95: a Skill call with no args takes the adapter skill name as the title', () => {
   const s = sandbox()
   const a = session(s, 'SA')
-  a.pre('Skill', { skill: 'ship' })
-  assert.equal(s.state('SA').pending_task, 'ship')
+  a.pre('Skill', { skill: 'team-flow' })
+  assert.equal(s.state('SA').pending_task, 'team-flow')
   a.pre('Edit', { file_path: 'x.ts' })
   const [id] = s.ids()
-  assert.equal(s.lines(id)[0].title, 'ship')
+  assert.equal(s.lines(id)[0].title, 'team-flow')
 })
 
 test('A-5: bake doctor changes no state and no task; a delegated Skill call then makes one task titled by its args', () => {
   const s = sandbox()
   const a = session(s, 'SA')
-  a.pre('Skill', { skill: 'ship', args: 'fix login\nmore detail' })
+  a.pre('Skill', { skill: 'team-flow', args: 'fix login\nmore detail' })
   const stateFile = path.join(s.home, KEY, 'state', 'SA.json')
   const before = fs.readFileSync(stateFile, 'utf8')
-  const doctor = 'skill: ship\n→ 이 저장소는 /ship 흐름으로 진행한다. bake 절차를 쓰지 않는다.\n'
+  const doctor = 'skill: team-flow\n→ 이 저장소는 /team-flow 흐름으로 진행한다. bake 절차를 쓰지 않는다.\n'
   assert.equal(a.bash('bake doctor', doctor).code, 0)
   assert.equal(fs.readFileSync(stateFile, 'utf8'), before)
   assert.deepEqual(s.ids(), [])
@@ -168,13 +168,13 @@ test('A96: no task for the built-in /bake, an unattended run, a bound session, o
   const unattended = sandbox()
   const u = session(unattended, 'SU', { BAKE_TASK_ID: TASK })
   unattended.created()
-  u.prompt('/ship fix login')
+  u.prompt('/team-flow fix login')
   u.pre('Edit', { file_path: 'x.ts' })
   assert.deepEqual(unattended.ids(), [TASK])
 
   const bound = sandbox()
   const c = session(bound, 'SC')
-  c.prompt('/ship fix login')
+  c.prompt('/team-flow fix login')
   bound.created()
   c.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   assert.equal(bound.state('SC').task_id, TASK)
@@ -191,10 +191,10 @@ test('A96: no task for the built-in /bake, an unattended run, a bound session, o
 test('A97: a new run abandons an auto task with no PR; with a PR, or a bake task new task, it only unbinds', () => {
   const s = sandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship fix login')
+  a.prompt('/team-flow fix login')
   a.pre('Edit', { file_path: 'x.ts' })
   const [first] = s.ids()
-  a.prompt('/ship something else')
+  a.prompt('/team-flow something else')
   const tail = s.lines(first).slice(3)
   assert.deepEqual(types(tail), ['unbound:SA', 'ended'])
   assert.equal(tail[0].reason, 'reset')
@@ -205,13 +205,13 @@ test('A97: a new run abandons an auto task with no PR; with a PR, or a bake task
   const second = s.ids().find((id) => id !== first)!
   a.bash('gh pr create --fill', `${PR}\n`)
   const n = s.lines(second).length
-  a.prompt('/ship third')
+  a.prompt('/team-flow third')
   assert.deepEqual(types(s.lines(second).slice(n)), ['unbound:SA'])
 
-  // /bake after /ship: binding another task closes the auto task too.
+  // /bake after /team-flow: binding another task closes the auto task too.
   const o = sandbox()
   const d = session(o, 'SD')
-  d.prompt('/ship fix login')
+  d.prompt('/team-flow fix login')
   d.pre('Edit', { file_path: 'x.ts' })
   const [auto] = o.ids()
   o.created()
@@ -220,19 +220,19 @@ test('A97: a new run abandons an auto task with no PR; with a PR, or a bake task
 
   const m = sandbox()
   const b = session(m, 'SB')
-  b.prompt('/ship fix login')
+  b.prompt('/team-flow fix login')
   m.created()
   b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   b.pre('Edit', { file_path: 'x.ts' })
   const k = m.lines(TASK).length
-  b.prompt('/ship again')
+  b.prompt('/team-flow again')
   assert.deepEqual(types(m.lines(TASK).slice(k)), ['unbound:SB'])
 })
 
 test('A98: gh pr create in the holding session adds pushed and pr once; bake handoff and other sessions add none', () => {
   const s = sandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship fix login')
+  a.prompt('/team-flow fix login')
   a.pre('Edit', { file_path: 'x.ts' })
   const [id] = s.ids()
   a.bash('gh pr create --fill', `${PR}\n`)
@@ -244,7 +244,7 @@ test('A98: gh pr create in the holding session adds pushed and pr once; bake han
   // A subagent's gh pr create counts.
   const g = sandbox()
   const ga = session(g, 'SG')
-  ga.prompt('/ship fix login')
+  ga.prompt('/team-flow fix login')
   ga.pre('Edit', { file_path: 'x.ts' })
   const [gid] = g.ids()
   const base = { session_id: 'SG', cwd: g.repo, agent_id: 'agent-1', tool_name: 'Bash', tool_input: { command: 'gh pr create --fill' } }
@@ -254,7 +254,7 @@ test('A98: gh pr create in the holding session adds pushed and pr once; bake han
   // A bake task new task gets its PR lines from bake handoff, not from the hook.
   const n = sandbox()
   const nb = session(n, 'SN')
-  nb.prompt('/ship fix login')
+  nb.prompt('/team-flow fix login')
   n.created()
   nb.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   nb.bash('gh pr create --fill', `${PR}\n`)
@@ -262,7 +262,7 @@ test('A98: gh pr create in the holding session adds pushed and pr once; bake han
 
   const h = sandbox()
   const b = session(h, 'SB')
-  b.prompt('/ship fix login')
+  b.prompt('/team-flow fix login')
   b.pre('Edit', { file_path: 'x.ts' })
   const [hid] = h.ids()
   b.bash('bake handoff', `${PR}\n`)

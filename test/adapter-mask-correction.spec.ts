@@ -40,10 +40,10 @@ test('validateAdapter reports bad fields', () => {
 })
 
 test('effectiveAdapter keeps a skill adapter and adds the /bake map otherwise', () => {
-  const withSkill = { ...builtinAdapter('p'), skill: 'ship', stage_map: [] }
+  const withSkill = { ...builtinAdapter('p'), skill: 'team-flow', stage_map: [] }
   // A skill adapter keeps its own map, plus the shared waits: unattended questions (D26) and the merge,
   // the /bake entry rules (D114), and the four bake Agent rules (D69).
-  assert.equal(effectiveAdapter(withSkill, 'p').skill, 'ship')
+  assert.equal(effectiveAdapter(withSkill, 'p').skill, 'team-flow')
   assert.equal(effectiveAdapter(withSkill, 'p').stage_map.length, ASK_RULES.length + BAKE_ENTRY_RULES.length + BAKE_AGENT_RULES.length)
   const noSkill = { ...builtinAdapter('p'), stage_map: [] }
   assert.ok(effectiveAdapter(noSkill, 'p').stage_map.length > 0)

@@ -14,12 +14,12 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
 
 ## 지켜야 할 경계
 
-- **팀 저장소는 읽기만 한다.** 팀 저장소의 파일(특히 `.claude/skills/ship`)을 고치지 않는다(D2).
+- **팀 저장소는 읽기만 한다.** 팀 저장소의 파일(특히 프로젝트 스킬 `.claude/skills/<skill>/`)을 고치지 않는다(D2).
   팀 층 변경은 `$BAKE_HOME/<project>/proposals/`에 제안서로만 쓴다(D3).
 - **데이터는 저장소 밖.** 교정, 실행 기록, 상태는 `$BAKE_HOME`(기본 `~/.bake`)에만 쓴다(D5).
   이 저장소에 교정 기록, 회사 코드 조각, holdout 사례를 커밋하지 않는다(D24).
-- **core는 프로젝트를 모른다.** `skills/`, `agents/`, `hooks/`, `lib/`, `mod/`, `bin/`에 프로젝트 이름, 팀 스킬 이름
-  (`ship` 포함), 프로젝트 경로를 쓰지 않는다. 프로젝트별 값은 `$BAKE_HOME/adapters/<project>.json`에만 둔다(D14, D43, A7). 이 저장소에는 특정 프로젝트의 adapter를 두지 않는다.
+- **core는 프로젝트를 모른다.** `skills/`, `agents/`, `hooks/`, `lib/`, `mod/`, `bin/`에 프로젝트 이름, 프로젝트 스킬
+  이름, 프로젝트 경로를 쓰지 않는다. 프로젝트별 값은 `$BAKE_HOME/adapters/<project>.json`에만 둔다(D14, D43, A7). 스킬 이름이 바뀌면 `bake adapter approve --skill <새 이름>`으로 adapter만 고친다(D115). 이 저장소에는 특정 프로젝트의 adapter를 두지 않는다.
 - **회사 코드를 두지 않는다.** 이 저장소와 `$BAKE_HOME` 어디에도 프로젝트 소스 코드를 복사하지 않는다.
   코드는 참조(`path:line-range@sha`)로만 가리킨다(D32).
 - **프로젝트 규칙은 프로젝트에.** 프로젝트에 매인 규칙은 bake에 두지 않고, 승인 뒤 그 프로젝트에 draft PR로 낸다(D3, D33).

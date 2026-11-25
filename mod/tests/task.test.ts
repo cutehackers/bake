@@ -273,31 +273,31 @@ test('A24(3) an unbound session draws as before and never reads or lists tasks/'
   expect(w.everies).toBe(0)
 })
 
-const SHIP = {
+const FLOW_TEAM = {
   project: 'team-app',
   match: { remote: 'github.com/acme/repo' },
   status: 'approved',
   skill: 'flow',
   stage_map: [{ on: 'pre', tool: 'Skill', field: 'skill', match: '^flow$', stage: 'intake', reset: true }],
-  graph: { nodes: [{ id: 'intake', label: 'Ship intake' }, { id: 'implement', label: 'Build' }], routes: [] },
+  graph: { nodes: [{ id: 'intake', label: 'Team intake' }, { id: 'implement', label: 'Build' }], routes: [] },
 }
 
 test('A24(4) an unbound project-skill session draws as before', async ($: any, on: any) => {
   const w = world(on)
-  w.write('/h/adapters/team-app.json', JSON.stringify(SHIP))
+  w.write('/h/adapters/team-app.json', JSON.stringify(FLOW_TEAM))
   seedTask(w, 'team-app', B)
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'flow' })
   const t = await paneText($)
   expect(t).toMatch(/bake · team-app · flow/)
-  expect(t).toMatch(/Now · Ship intake/)
+  expect(t).toMatch(/Now · Team intake/)
   expect(t).not.toMatch(/Task:/)
   expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
 })
 
 test('A99 a project-skill session finds the task the hook made from its own state file, never listing tasks/', async ($: any, on: any) => {
   const w = world(on)
-  w.write('/h/adapters/team-app.json', JSON.stringify({ ...SHIP, stage_map: [...SHIP.stage_map, { on: 'pre', tool: 'Edit', stage: 'implement' }] }))
+  w.write('/h/adapters/team-app.json', JSON.stringify({ ...FLOW_TEAM, stage_map: [...FLOW_TEAM.stage_map, { on: 'pre', tool: 'Edit', stage: 'implement' }] }))
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: null }))
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'flow' })
@@ -322,7 +322,7 @@ test('A99 a project-skill session finds the task the hook made from its own stat
 
 test('A99 a resumed project-skill run that waits for its task finds it on the next own event', async ($: any, on: any) => {
   const w = world(on)
-  w.write('/h/adapters/team-app.json', JSON.stringify(SHIP))
+  w.write('/h/adapters/team-app.json', JSON.stringify(FLOW_TEAM))
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: null, pending_task: 'Fix login' }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const p = record('team-app', 'T9')
@@ -336,7 +336,7 @@ test('A99 a resumed project-skill run that waits for its task finds it on the ne
 
 test('D96 a forked session with no state file takes the task its first hook event wrote and starts from its last stage', async ($: any, on: any) => {
   const w = world(on)
-  w.write('/h/adapters/team-app.json', JSON.stringify(SHIP))
+  w.write('/h/adapters/team-app.json', JSON.stringify(FLOW_TEAM))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const p = record('team-app', 'T9')
   w.append(p, { type: 'created', mode: 'interactive', title: 'Fix login', project: 'team-app', auto: true })
@@ -352,7 +352,7 @@ test('D96 a forked session with no state file takes the task its first hook even
 
 test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the repo name finds the same tasks/', async ($: any, on: any) => {
   const w = world(on)
-  w.write('/h/adapters/team-app.json', JSON.stringify({ ...SHIP, skill: undefined, stage_map: [], graph: { nodes: [], routes: [] } }))
+  w.write('/h/adapters/team-app.json', JSON.stringify({ ...FLOW_TEAM, skill: undefined, stage_map: [], graph: { nodes: [], routes: [] } }))
   seedTask(w, 'team-app')
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T1' }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
@@ -365,7 +365,7 @@ test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the 
 
 test('A29 BAKE_ADAPTERS_DIR overrides where adapters are read', async ($: any, on: any) => {
   const w = world(on, { env: { BAKE_HOME: '/h', HOME: '/u', BAKE_ADAPTERS_DIR: '/ad' } })
-  w.write('/ad/team-app.json', JSON.stringify(SHIP))
+  w.write('/ad/team-app.json', JSON.stringify(FLOW_TEAM))
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'flow' })
   expect(await paneText($)).toMatch(/bake · team-app · flow/)
