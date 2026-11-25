@@ -4,11 +4,11 @@
     "remote": "github.com/acme/team-app"
   },
   "status": "approved",
-  "skill": "ship",
+  "skill": "team-flow",
   "stage_map": [
     {
       "on": "prompt",
-      "match": "^/(?:[\\w-]+:)?ship(?:\\s|$)",
+      "match": "^/(?:[\\w-]+:)?team-flow(?:\\s|$)",
       "stage": "intake",
       "reset": true
     },
@@ -16,7 +16,7 @@
       "on": "pre",
       "tool": "Skill",
       "field": "skill",
-      "match": "^(?:[\\w-]+:)?ship$",
+      "match": "^(?:[\\w-]+:)?team-flow$",
       "stage": "intake",
       "reset": true
     },

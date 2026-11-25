@@ -72,13 +72,13 @@ function sandbox() {
 function newRunAfter(extra: Record<string, unknown> | null): string[] {
   const s = sandbox()
   try {
-    s.prompt('/ship fix login')
+    s.prompt('/team-flow fix login')
     s.edit()
     const [id] = s.ids()
     assert.ok(id)
     if (extra) s.append(id, { at: Date.now(), ...extra })
     const n = s.lines(id).length
-    s.prompt('/ship something else')
+    s.prompt('/team-flow something else')
     return s.lines(id).slice(n).map((l) => (l.type === 'ended' ? `ended:${l.reason}` : String(l.type)))
   } finally {
     fs.rmSync(s.dir, { recursive: true, force: true })

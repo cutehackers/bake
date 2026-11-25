@@ -92,7 +92,7 @@ function session(s: ReturnType<typeof sandbox>, sid: string) {
 test('A16: a layout adapter links the spec file and the task folder', () => {
   const s = sandbox({ layout: FLAT })
   const a = session(s, 'SA')
-  a.prompt('/ship add a flag')
+  a.prompt('/team-flow add a flag')
   s.created()
   a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   a.pre('Write', { file_path: path.join(s.repo, 'plans/specs/2026-11-12-flag.md'), content: 'x' })
@@ -110,7 +110,7 @@ test('A16: a layout adapter links the spec file and the task folder', () => {
 test('A16: past slice, a main-session write to the layout spec counts as an approved spec edit', () => {
   const s = sandbox({ layout: FLAT })
   const a = session(s, 'SA')
-  a.prompt('/ship add a flag')
+  a.prompt('/team-flow add a flag')
   s.created()
   a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   a.pre('Agent', { subagent_type: 'tasker' })
@@ -125,7 +125,7 @@ test('A17: with layout beside old fields, only layout paths link; the hook stays
   for (const extra of [{ specs_dir: 'old/specs' }, { artifacts: { spec: OLD.spec } }, { artifacts: { tasks: OLD.tasks } }]) {
     const s = sandbox({ layout: FLAT, ...extra })
     const a = session(s, 'SA')
-    a.prompt('/ship add a flag')
+    a.prompt('/team-flow add a flag')
     s.created()
     a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
     for (const f of ['old/specs/2026-11-12-flag.md', 'old/specs/2026-11-12-flag/spec.md', 'old/tasks/1-a.md']) {
@@ -139,7 +139,7 @@ test('A17: with layout beside old fields, only layout paths link; the hook stays
     a.pre('Agent', { subagent_type: 'tasker' })
     const st = JSON.parse(fs.readFileSync(path.join(s.home, KEY, 'state', 'SA.json'), 'utf8'))
     assert.equal(st.stage, 'slice')
-    assert.equal(st.skill, 'ship')
+    assert.equal(st.skill, 'team-flow')
     a.pre('Write', { file_path: path.join(s.repo, 'plans/specs/2026-11-12-flag.md') })
     assert.deepEqual(s.artifacts(), [['spec', 'plans/specs/2026-11-12-flag.md']], JSON.stringify(extra))
   }

@@ -39,7 +39,7 @@ test('stage.prompt + stage.detect write state for the adapter project, and gates
   const s = sandbox()
   const env = { BAKE_HOME: s.home }
   const base = { session_id: 'S1', cwd: s.repo }
-  assert.equal(hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/ship 결제' }, env).code, 0)
+  assert.equal(hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/team-flow 결제' }, env).code, 0)
   const stateFile = path.join(s.home, 'team-app', 'state', 'S1.json')
   assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).stage, 'intake')
   hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'specifier' }, tool_use_id: 't1' }, env)
@@ -60,7 +60,7 @@ test('stage.prompt + stage.detect write state for the adapter project, and gates
   // A feature worktree resolves to the same project key (D30).
   const wt = path.join(s.dir, 'wt')
   s.git('worktree', 'add', '-q', wt, '-b', 'feat')
-  hook('stage-prompt', { session_id: 'S2', cwd: wt, hook_event_name: 'UserPromptSubmit', prompt: '/ship' }, env)
+  hook('stage-prompt', { session_id: 'S2', cwd: wt, hook_event_name: 'UserPromptSubmit', prompt: '/team-flow' }, env)
   assert.ok(fs.existsSync(path.join(s.home, 'team-app', 'state', 'S2.json')))
 })
 
@@ -83,7 +83,7 @@ test('run.record: one line with agent_type; empty agent_type skipped (A2)', () =
 
 test('A4: unwritable BAKE_HOME or garbage input never blocks', () => {
   const s = sandbox()
-  const r = hook('stage-prompt', { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit', prompt: '/ship' }, { BAKE_HOME: '/dev/null/nope' })
+  const r = hook('stage-prompt', { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit', prompt: '/team-flow' }, { BAKE_HOME: '/dev/null/nope' })
   assert.equal(r.code, 0)
   assert.equal(r.out, '')
   const g = spawnSync('node', [path.join(ROOT, 'hooks', 'stage-detect.ts')], { input: 'not json', encoding: 'utf8' })
@@ -98,7 +98,7 @@ test('A-14: stage.detect exits 0 when the inbox or the state file cannot be writ
   const run = (s: ReturnType<typeof sandbox>) => {
     const env = { BAKE_HOME: s.home }
     const base = { session_id: 'S1', cwd: s.repo }
-    const codes = [hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/ship 결제' }, env).code]
+    const codes = [hook('stage-prompt', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '/team-flow 결제' }, env).code]
     for (const agent of ['specifier', 'implementer', 'implementer']) {
       const r = hook('stage-detect', { ...base, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: agent } }, env)
       codes.push(r.code)

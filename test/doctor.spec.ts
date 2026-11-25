@@ -118,7 +118,7 @@ test('doctor text: enabled line says where bake is turned on or off', () => {
 })
 
 test('doctor text: worktrees line only when the local file is not copied, and the delegate line stays last', () => {
-  const t = doctorText({ ...baseInfo, skill: 'ship', enable: { enabled: true, layer: 'local' }, worktreeIncludeMissing: true }, '/Users/me').split('\n')
+  const t = doctorText({ ...baseInfo, skill: 'team-flow', enable: { enabled: true, layer: 'local' }, worktreeIncludeMissing: true }, '/Users/me').split('\n')
   assert.match(t.join('\n'), /^ {2}worktrees {2}\.worktreeinclude does not list \.claude\/settings\.local\.json/m)
   assert.match(t[t.length - 1], /^→ /)
   const none = doctorText({ ...baseInfo, enable: { enabled: true, layer: 'local' }, worktreeIncludeMissing: false }, '/Users/me')

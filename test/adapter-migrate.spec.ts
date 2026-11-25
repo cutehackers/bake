@@ -33,7 +33,7 @@ test('D13 migrateLocation leaves adapters it cannot move without loss', () => {
   assert.equal(migrateLocation({ ...base, specs_dir: '/abs/specs' }), null) // a layout template cannot be absolute
   assert.equal(migrateLocation({ ...base, specs_dir: '../out' }), null)
   assert.equal(migrateLocation({ ...base, specs_dir: 'docs\\specs' }), null) // a backslash is a file name character here
-  assert.equal(migrateLocation({ ...base, specs_dir: 'docs/specs', skill: 'ship' }), null) // a project skill's files are elsewhere
+  assert.equal(migrateLocation({ ...base, specs_dir: 'docs/specs', skill: 'team-flow' }), null) // a project skill's files are elsewhere
   // D93: no fixed folder: the template would make the whole repository the edit scope.
   for (const d of ['.', './', './.', './/', '././']) assert.equal(migrateLocation({ ...base, specs_dir: d }), null, d)
 })
@@ -96,7 +96,7 @@ test('D13 a moved adapter locates specs, tasks, research, edit roots and artifac
 })
 
 test('specLocation and layoutRoots follow a flat layout and the home default', () => {
-  const flat = { ...base, skill: 'ship', layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' } } as Adapter
+  const flat = { ...base, skill: 'team-flow', layout: { spec: 'docs/design/specs/{id}.md', tasks: '.tasks/{id}/vs-{n}-{slug}.md' } } as Adapter
   assert.deepEqual(specLocation(flat, '2026-11-12-x', where), { spec: '/repo/docs/design/specs/2026-11-12-x.md', tasks: '/repo/.tasks/2026-11-12-x', research: null })
   assert.deepEqual(layoutRoots(flat, where).sort(), ['/repo/.tasks', '/repo/docs/design/specs'])
   assert.deepEqual(specLocation(base, '2026-11-12-x', where)!.spec, '/home/p/specs/2026-11-12-x/spec.md')
@@ -130,7 +130,7 @@ test('D13 adapters that do not move stay byte for byte on disk', () => {
     'artifacts.json': JSON.stringify({ ...base, project: 'r', specs_dir: 'docs/specs', artifacts: { spec: '^x$' } }, null, 2),
     'abs.json': JSON.stringify({ ...base, project: 'b', specs_dir: '/abs/specs' }, null, 2),
     'up.json': JSON.stringify({ ...base, project: 'u', specs_dir: '../out' }, null, 2),
-    'ship.json': JSON.stringify({ ...base, project: 's', skill: 'ship', specs_dir: 'docs/specs' }, null, 2),
+    'team-flow.json': JSON.stringify({ ...base, project: 's', skill: 'team-flow', specs_dir: 'docs/specs' }, null, 2),
   }
   for (const [n, t] of Object.entries(keep)) fs.writeFileSync(path.join(dir, n), t)
   assert.deepEqual(migrateAdapterFiles(dir), [])

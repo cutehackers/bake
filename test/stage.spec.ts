@@ -5,14 +5,14 @@ import { builtinAdapter, BAKE_STAGE_MAP, effectiveAdapter } from '../lib/adapter
 import { emptyState } from '../lib/types.ts'
 import type { Adapter, BakeEvent, StageState } from '../lib/types.ts'
 
-const ship: Adapter = {
+const team: Adapter = {
   project: 'demo',
   status: 'approved',
-  skill: 'ship',
+  skill: 'team-flow',
   graph: builtinAdapter('demo').graph,
   stage_map: [
-    { on: 'prompt', match: '^/(?:[\\w-]+:)?ship(?:\\s|$)', stage: 'intake', reset: true },
-    { on: 'pre', tool: 'Skill', field: 'skill', match: '^(?:[\\w-]+:)?ship$', stage: 'intake', reset: true },
+    { on: 'prompt', match: '^/(?:[\\w-]+:)?team-flow(?:\\s|$)', stage: 'intake', reset: true },
+    { on: 'pre', tool: 'Skill', field: 'skill', match: '^(?:[\\w-]+:)?team-flow$', stage: 'intake', reset: true },
     { on: 'pre', tool: 'Bash', field: 'command', match: 'tools/adr context', when: ['intake'], stage: 'triage' },
     { on: 'pre', tool: 'Agent', field: 'subagent_type', match: '^specifier$', stage: 'spec', route: 'design-first', actor: 'specifier' },
     { on: 'pre', tool: 'AskUserQuestion', when: ['spec', 'spec-review'], stage: 'spec-review', wait: 'start' },
@@ -38,24 +38,24 @@ function run(adapter: Adapter, events: BakeEvent[], start = 1000): StageState {
 }
 
 test('typed slash command enters intake', () => {
-  const s = run(ship, [{ kind: 'prompt', text: '/ship add a login screen' }])
+  const s = run(team, [{ kind: 'prompt', text: '/team-flow add a login screen' }])
   assert.equal(s.stage, 'intake')
   assert.deepEqual(s.done, [])
 })
 
 test('plugin-prefixed slash command also matches', () => {
-  const s = run(ship, [{ kind: 'prompt', text: '/team:ship' }])
+  const s = run(team, [{ kind: 'prompt', text: '/team:team-flow' }])
   assert.equal(s.stage, 'intake')
 })
 
-test('a prompt that only mentions ship does not enter', () => {
-  const s = run(ship, [{ kind: 'prompt', text: 'please ship it' }])
+test('a prompt that only mentions the skill does not enter', () => {
+  const s = run(team, [{ kind: 'prompt', text: 'please run team-flow now' }])
   assert.equal(s.stage, null)
 })
 
 test('stages advance, done accumulates, route is set once', () => {
-  const s = run(ship, [
-    { kind: 'prompt', text: '/ship' },
+  const s = run(team, [
+    { kind: 'prompt', text: '/team-flow' },
     pre('Bash', { command: 'tools/adr context --path x' }),
     pre('Agent', { subagent_type: 'specifier' }),
   ])
@@ -66,55 +66,55 @@ test('stages advance, done accumulates, route is set once', () => {
 })
 
 test('gate question waits on spec-review and the answer clears it', () => {
-  let s = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'specifier' }), pre('AskUserQuestion', { questions: [] })])
+  let s = run(team, [{ kind: 'prompt', text: '/team-flow' }, pre('Agent', { subagent_type: 'specifier' }), pre('AskUserQuestion', { questions: [] })])
   assert.equal(s.stage, 'spec-review')
   assert.equal(s.waiting, true)
   assert.ok(s.done.includes('spec'))
-  s = detect(ship, s, post('AskUserQuestion', { questions: [] }), 9e9).state
+  s = detect(team, s, post('AskUserQuestion', { questions: [] }), 9e9).state
   assert.equal(s.waiting, false)
   assert.equal(s.stage, 'spec-review')
 })
 
 test('subagent-internal calls never move the stage (spike S3)', () => {
-  const s0 = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'implementer' })])
-  const r = detect(ship, s0, pre('Bash', { command: 'tools/verify.sh' }, 'a123'), 5e6)
+  const s0 = run(team, [{ kind: 'prompt', text: '/team-flow' }, pre('Agent', { subagent_type: 'implementer' })])
+  const r = detect(team, s0, pre('Bash', { command: 'tools/verify.sh' }, 'a123'), 5e6)
   assert.equal(r.changed, false)
   assert.equal(r.state.stage, 'implement')
   assert.equal(isSubagentCall(pre('Bash', {}, 'x')), true)
 })
 
 test('main-session verify moves to verify', () => {
-  const s = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'implementer' }), pre('Bash', { command: 'tools/verify.sh > log' })])
+  const s = run(team, [{ kind: 'prompt', text: '/team-flow' }, pre('Agent', { subagent_type: 'implementer' }), pre('Bash', { command: 'tools/verify.sh > log' })])
   assert.equal(s.stage, 'verify')
 })
 
 test('slash then model Skill call within a minute counts once', () => {
   let s = emptyState('s', 'demo', 0)
-  s = detect(ship, s, { kind: 'prompt', text: '/ship' }, 1000).state
-  s = detect(ship, s, pre('Bash', { command: 'tools/adr context' }), 2000).state
+  s = detect(team, s, { kind: 'prompt', text: '/team-flow' }, 1000).state
+  s = detect(team, s, pre('Bash', { command: 'tools/adr context' }), 2000).state
   assert.equal(s.stage, 'triage')
   // A Skill call after triage started is a new entry (stage is not intake), so it resets.
-  const again = detect(ship, s, pre('Skill', { skill: 'ship' }), 3000)
+  const again = detect(team, s, pre('Skill', { skill: 'team-flow' }), 3000)
   assert.equal(again.state.stage, 'intake')
   // But a Skill call right after the typed command is merged.
   let t = emptyState('s', 'demo', 0)
-  t = detect(ship, t, { kind: 'prompt', text: '/ship' }, 1000).state
-  const merged = detect(ship, t, pre('Skill', { skill: 'ship' }), 5000)
+  t = detect(team, t, { kind: 'prompt', text: '/team-flow' }, 1000).state
+  const merged = detect(team, t, pre('Skill', { skill: 'team-flow' }), 5000)
   assert.equal(merged.changed, false)
 })
 
 test('uncertain flag is set and cleared by the next definite stage', () => {
-  let s = run(ship, [{ kind: 'prompt', text: '/ship' }, pre('Agent', { subagent_type: 'specifier' }), pre('AskUserQuestion', {})])
-  s = detect(ship, s, pre('Edit', { file_path: 'a' }), 1e9).state
+  let s = run(team, [{ kind: 'prompt', text: '/team-flow' }, pre('Agent', { subagent_type: 'specifier' }), pre('AskUserQuestion', {})])
+  s = detect(team, s, pre('Edit', { file_path: 'a' }), 1e9).state
   assert.equal(s.uncertain, true)
-  s = detect(ship, s, pre('Agent', { subagent_type: 'implementer' }), 2e9).state
+  s = detect(team, s, pre('Agent', { subagent_type: 'implementer' }), 2e9).state
   assert.equal(s.uncertain, false)
   assert.equal(s.stage, 'implement')
 })
 
 test('unchanged state reports changed=false and keeps identity', () => {
-  const s = run(ship, [{ kind: 'prompt', text: '/ship' }])
-  const r = detect(ship, s, pre('Read', { file_path: 'x' }), 9e9)
+  const s = run(team, [{ kind: 'prompt', text: '/team-flow' }])
+  const r = detect(team, s, pre('Read', { file_path: 'x' }), 9e9)
   assert.equal(r.changed, false)
   assert.equal(r.state, s)
 })
@@ -190,7 +190,7 @@ test('발견5: when gh pr create or bake handoff prints a pull request URL, hand
   assert.equal(run(a, [...base, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'bake handoff --title t' }, 'push failed') } as BakeEvent]).waiting, false)
   assert.equal(run(a, [...base, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'gh pr view 12' }, 'https://github.com/acme/tool/pull/12') } as BakeEvent]).waiting, false)
   // Team workflows open the PR themselves; the rule applies to every adapter.
-  const t = run(effectiveAdapter(ship, 'team-app'), [{ kind: 'prompt', text: '/ship x' }, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'gh pr create --fill' }, 'https://github.com/acme/team-app/pull/9') } as BakeEvent])
+  const t = run(effectiveAdapter(team, 'team-app'), [{ kind: 'prompt', text: '/team-flow x' }, { kind: 'tool', phase: 'post', tool: 'Bash', input: postInput({ command: 'gh pr create --fill' }, 'https://github.com/acme/team-app/pull/9') } as BakeEvent])
   assert.equal(t.stage, 'handoff')
   assert.equal(t.waiting, true)
 })

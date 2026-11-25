@@ -19,12 +19,12 @@ import type { DocRoots } from '../lib/record/docs.ts'
 import { effectiveLayout } from '../lib/speclayout.ts'
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
-const text = (s: StageState, skill = 'ship') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
+const text = (s: StageState, skill = 'team-flow') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
 
 test('SPEC §4.6 example: a YOUR TURN card, step count on the route, phases, you marks, off-route summary', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
   const t = text(s)
-  assert.match(t, /bake · team-app · ship/)
+  assert.match(t, /bake · team-app · team-flow/)
   assert.match(t, /Design-first · step 5 of 12/)
   assert.match(t, /⏸ YOUR TURN · Spec review/)
   assert.match(t, /Read the spec, then answer the question in the chat\./)
@@ -90,9 +90,9 @@ test('a stage reached without a route announcement is still drawn', () => {
 })
 
 test('not started: says how to start', () => {
-  const t = text(state({}), 'ship')
+  const t = text(state({}), 'team-flow')
   assert.equal(t.split('Not started').length - 1, 1, 'said once')
-  assert.match(t, /Run \/ship <task> to start\./)
+  assert.match(t, /Run \/team-flow <task> to start\./)
 })
 
 test('handoff before the pull request opens: the agent opens it, the merge is marked as yours', () => {
@@ -103,7 +103,7 @@ test('handoff before the pull request opens: the agent opens it, the merge is ma
 
 test('svg: same content, escaped labels, a card and one marker per step', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
-  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'ship'), 360)
+  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 360)
   assert.match(svg, /^<svg /)
   assert.match(svg, /YOUR TURN · Spec review/)
   assert.match(svg, /step 5 of 12/)
@@ -112,10 +112,10 @@ test('svg: same content, escaped labels, a card and one marker per step', () => 
   assert.equal((svg.match(/data-step=/g) ?? []).length, 4)
   assert.match(svg, /Plan, Implementation, Acceptance/)
   assert.doesNotMatch(svg, />Research</)
-  const odd = renderSvg(paneModel({ ...BAKE_GRAPH, nodes: [{ id: 'intake', label: '<x&y>' }] }, state({ stage: 'intake' }), 'ship'))
+  const odd = renderSvg(paneModel({ ...BAKE_GRAPH, nodes: [{ id: 'intake', label: '<x&y>' }] }, state({ stage: 'intake' }), 'team-flow'))
   assert.match(odd, /&lt;x&amp;y&gt;/)
   // Narrow panes wrap the card text instead of cutting it.
-  const narrow = renderSvg(paneModel(BAKE_GRAPH, s, 'ship'), 260)
+  const narrow = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 260)
   assert.match(narrow, /Read the spec, then answer/)
   assert.match(narrow, /question in the chat\./)
   const tri = renderSvg(paneModel(BAKE_GRAPH, state({ stage: 'triage', done: ['intake'] }), 'bake'), 260)

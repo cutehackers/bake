@@ -75,7 +75,7 @@ const ctx = (over: Partial<RetroContext> = {}): RetroContext => ({
   corrections: [corr('c1'), corr('c2'), corr('b1', 'blocker'), corr('m1', 'minor'), corr('done', 'major', 'promoted')],
   nominated: new Set(),
   projectProposalPaths: ['docs/CODING_STANDARDS.md', 'tools/arch_lints/**'],
-  forbiddenNames: ['team-app', 'ship'],
+  forbiddenNames: ['team-app', 'team-flow'],
   ...over,
 })
 

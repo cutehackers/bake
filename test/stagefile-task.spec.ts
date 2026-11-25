@@ -41,7 +41,7 @@ function sandbox() {
 
 type Box = ReturnType<typeof sandbox>
 
-// A project skill repo: the team-app fixture (skill "ship") as this repo's adapter, plus `extra` fields.
+// A project skill repo: the team-app fixture (skill "team-flow") as this repo's adapter, plus `extra` fields.
 const ARTIFACTS = { spec: '^docs/specs/[^/]+/spec\\.md$', tasks: '^docs/specs/[^/]+/tasks/[^/]+\\.md$' }
 function skillSandbox(extra: Record<string, unknown> = { artifacts: ARTIFACTS }) {
   const s = sandbox()
@@ -273,7 +273,7 @@ test('D52 R6: a stopped bake handoff exits 2 and arrives as PostToolUseFailure; 
 test('A-6: a write to an artifacts path adds one artifact line to the held task; the same path adds none', () => {
   const s = skillSandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship add a flag')
+  a.prompt('/team-flow add a flag')
   s.created()
   a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   const spec = path.join(s.repo, 'docs/specs/flag/spec.md')
@@ -307,7 +307,7 @@ test('A-6: no artifact line without a task, without artifacts, or for a task thi
   // An adapter with no artifacts field.
   const n = skillSandbox({})
   const b = session(n, 'SB')
-  b.prompt('/ship add a flag')
+  b.prompt('/team-flow add a flag')
   n.created()
   b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   b.pre('Write', { file_path: path.join(n.repo, 'docs/specs/flag/spec.md') })
@@ -317,7 +317,7 @@ test('A-6: no artifact line without a task, without artifacts, or for a task thi
   const t = skillSandbox()
   const c = session(t, 'SC')
   const d = session(t, 'SD')
-  c.prompt('/ship add a flag')
+  c.prompt('/team-flow add a flag')
   t.created()
   c.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   d.bash(`bake task bind ${TASK}`, `task: ${TASK}\n`)
@@ -328,12 +328,12 @@ test('A-6: no artifact line without a task, without artifacts, or for a task thi
 test('D69: flow is kept in the state file, cleared by a reset, and a bind past slice starts at slice 1', () => {
   const s = skillSandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship add a flag')
+  a.prompt('/team-flow add a flag')
   s.created()
   a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   a.pre('Agent', { subagent_type: 'implementer' })
   assert.deepEqual(s.state('SA').flow, { slice: 0, implement: 1, spec_edited: false, warned: [] })
-  a.prompt('/ship something else')
+  a.prompt('/team-flow something else')
   assert.deepEqual(s.state('SA').flow, { slice: 0, implement: 0, spec_edited: false, warned: [] })
 
   const T2 = '20261023-second-cd34'
@@ -352,7 +352,7 @@ test('D69: flow is kept in the state file, cleared by a reset, and a bind past s
 test('A-8: bake task new, a spec edit past slice, then an implement call -> one non-blocking mixed-flow item', () => {
   const s = skillSandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship add a flag')
+  a.prompt('/team-flow add a flag')
   s.created()
   a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   a.pre('Agent', { subagent_type: 'tasker' })
@@ -364,14 +364,14 @@ test('A-8: bake task new, a spec edit past slice, then an implement call -> one 
   assert.equal(items[0].kind, 'mixed-flow')
   assert.equal(items[0].blocking, false)
   assert.equal(items[0].task_id, TASK)
-  assert.match(String(items[0].body), /ship/)
+  assert.match(String(items[0].body), /team-flow/)
   a.pre('Agent', { subagent_type: 'bake-implementer' })
   assert.equal(s.inbox().length, 1)
 
   // The bake spec of the task's spec line counts too, with no artifacts field.
   const n = skillSandbox({})
   const b = session(n, 'SB')
-  b.prompt('/ship add a flag')
+  b.prompt('/team-flow add a flag')
   n.created()
   b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   fs.appendFileSync(n.events(), JSON.stringify({ type: 'spec', at: Date.now(), spec_id: 'flag' }) + '\n')
@@ -383,7 +383,7 @@ test('A-8: bake task new, a spec edit past slice, then an implement call -> one 
   // A subagent's spec edit is linked but not counted.
   const m = skillSandbox()
   const c = session(m, 'SC')
-  c.prompt('/ship add a flag')
+  c.prompt('/team-flow add a flag')
   m.created()
   c.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   c.pre('Agent', { subagent_type: 'tasker' })
@@ -396,7 +396,7 @@ test('A-8: bake task new, a spec edit past slice, then an implement call -> one 
 test('A-9: two implement calls with no slice call -> one item; a slice call between, or no task -> none', () => {
   const s = skillSandbox()
   const a = session(s, 'SA')
-  a.prompt('/ship add a flag')
+  a.prompt('/team-flow add a flag')
   s.created()
   a.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   a.pre('Agent', { subagent_type: 'bake-implementer' })
@@ -408,7 +408,7 @@ test('A-9: two implement calls with no slice call -> one item; a slice call betw
 
   const t = skillSandbox()
   const b = session(t, 'SB')
-  b.prompt('/ship add a flag')
+  b.prompt('/team-flow add a flag')
   t.created()
   b.bash('bake task new "add a flag"', `task: ${TASK}\n`)
   b.pre('Agent', { subagent_type: 'implementer' })
@@ -429,7 +429,7 @@ test('A-11: an unattended session (BAKE_TASK_ID) writes no artifact line and no 
   const s = skillSandbox()
   s.created()
   const u = session(s, 'SU', { BAKE_TASK_ID: TASK })
-  u.prompt('/ship add a flag')
+  u.prompt('/team-flow add a flag')
   u.pre('Agent', { subagent_type: 'tasker' })
   u.pre('Write', { file_path: path.join(s.repo, 'docs/specs/flag/spec.md') })
   u.pre('Agent', { subagent_type: 'bake-implementer' })

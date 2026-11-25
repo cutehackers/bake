@@ -47,7 +47,7 @@ test('PROMPT_SIGNALS: every pattern has a distinct name', () => {
 test('skipPrompt drops bake commands, question answers and headless prompts', () => {
   for (const t of ['/bake', '/bake-note 아니야', '  /bake-retro', 'Answer to your question: no']) assert.equal(skipPrompt(t, false), true, t)
   assert.equal(skipPrompt('아니 다시 해', true), true)
-  assert.equal(skipPrompt('/ship 아니', false), false)
+  assert.equal(skipPrompt('/team-flow 아니', false), false)
   assert.equal(skipPrompt('아니 다시 해', false), false)
 })
 

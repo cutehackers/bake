@@ -62,7 +62,7 @@ test('A17: layout with each old field is valid, loaded, and validate warns with 
     w.write(a)
     const loaded = loadAdapters(path.dirname(w.file))
     assert.equal(loaded.length, 1, field)
-    assert.equal(loaded[0].adapter.skill, 'ship')
+    assert.equal(loaded[0].adapter.skill, 'team-flow')
     assert.ok(loaded[0].adapter.verify?.command)
     assert.ok(loaded[0].adapter.stage_map.length > 0)
     const r = w.bake(['adapter', 'validate'])
@@ -276,7 +276,7 @@ test('A10/D9: approve --layout adds only layout; skill, stage_map and every othe
   assert.deepEqual(a.layout, FLAT)
   const { layout: _l, ...rest } = a
   assert.deepEqual(rest, JSON.parse(JSON.stringify(cur)))
-  assert.equal(a.skill, 'ship')
+  assert.equal(a.skill, 'team-flow')
   assert.match(r.stdout, /layout\.spec: plans\/specs\/\{id\}\.md/)
 })
 

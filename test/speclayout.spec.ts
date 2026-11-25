@@ -78,10 +78,10 @@ test('A18: without layout, specs_dir gives the folder layout and nothing gives $
 })
 
 test('D9: layout wins over specs_dir and artifacts', () => {
-  const a = adapter({ skill: 'ship', layout: { spec: FLAT.spec }, specs_dir: 'docs/specs', artifacts: { spec: '^old/.*\\.md$', tasks: '^old-tasks/' } })
+  const a = adapter({ skill: 'team-flow', layout: { spec: FLAT.spec }, specs_dir: 'docs/specs', artifacts: { spec: '^old/.*\\.md$', tasks: '^old-tasks/' } })
   assert.equal(effectiveLayout(a, HOME_SPECS).spec, FLAT.spec)
   assert.deepEqual(artifactPatterns(a), { spec: templateRegex(FLAT.spec) })
-  const withTasks = adapter({ skill: 'ship', layout: FLAT, artifacts: { spec: '^old/' } })
+  const withTasks = adapter({ skill: 'team-flow', layout: FLAT, artifacts: { spec: '^old/' } })
   assert.deepEqual(artifactPatterns(withTasks), { spec: templateRegex(FLAT.spec), tasks: templateRegex(FLAT.tasks) })
 })
 

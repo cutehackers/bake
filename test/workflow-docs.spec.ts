@@ -264,7 +264,7 @@ test('A4: with a layout adapter, the stage record counts an edit of the layout s
     const d = path.join(home, KEY, 'inbox')
     return fs.existsSync(d) ? fs.readdirSync(d).map((f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')) as Record<string, unknown>) : []
   }
-  run('stage-prompt.ts', { hook_event_name: 'UserPromptSubmit', prompt: '/ship add a flag' })
+  run('stage-prompt.ts', { hook_event_name: 'UserPromptSubmit', prompt: '/team-flow add a flag' })
   fs.mkdirSync(path.dirname(events), { recursive: true })
   fs.appendFileSync(events, JSON.stringify({ type: 'created', at: Date.now(), mode: 'interactive', title: 'flag', project: KEY }) + '\n')
   fs.appendFileSync(events, JSON.stringify({ type: 'spec', at: Date.now(), spec_id: SPEC, repo: main }) + '\n')

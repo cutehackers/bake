@@ -17,25 +17,25 @@ const pre = (tool: string, input: Record<string, unknown>): BakeEvent => ({ kind
 const stageAfter = (a: Adapter, ev: BakeEvent) => detect(effectiveAdapter(a, 'p'), emptyState('s', 'p', 0), ev, 1000).state.stage
 
 test('withSkill: sets skill, entry rules first, a verify rule, and the built-in graph when there is none', () => {
-  const a = withSkill(plain, 'builder')
-  assert.equal(a.skill, 'builder')
+  const a = withSkill(plain, 'relay')
+  assert.equal(a.skill, 'relay')
   assert.deepEqual(validateAdapter(a), [])
   assert.deepEqual(a.graph, BAKE_GRAPH)
-  assert.equal(stageAfter(a, { kind: 'prompt', text: '/builder fix login' }), 'intake')
-  assert.equal(stageAfter(a, { kind: 'prompt', text: '/team:builder fix' }), 'intake')
-  assert.equal(stageAfter(a, pre('Skill', { skill: 'builder' })), 'intake')
-  assert.equal(stageAfter(a, { kind: 'prompt', text: '/builders x' }), null)
+  assert.equal(stageAfter(a, { kind: 'prompt', text: '/relay fix login' }), 'intake')
+  assert.equal(stageAfter(a, { kind: 'prompt', text: '/team:relay fix' }), 'intake')
+  assert.equal(stageAfter(a, pre('Skill', { skill: 'relay' })), 'intake')
+  assert.equal(stageAfter(a, { kind: 'prompt', text: '/relays x' }), null)
   assert.equal(stageAfter(a, pre('Bash', { command: 'cd app && npm run check' })), 'verify')
   assert.deepEqual(a.stage_map.slice(0, 2).map((r) => [r.on, r.tool ?? null, r.reset]), [['prompt', null, true], ['pre', 'Skill', true]])
 })
 
 test('withSkill: renaming replaces only the entry rules and keeps the rest', () => {
   const team: Adapter = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/team-app.json'), 'utf8'))
-  const a = withSkill(team, 'builder')
-  assert.equal(a.skill, 'builder')
+  const a = withSkill(team, 'relay')
+  assert.equal(a.skill, 'relay')
   const entries = a.stage_map.filter((r) => r.reset && (r.on === 'prompt' || r.tool === 'Skill'))
   assert.equal(entries.length, 2)
-  assert.ok(entries.every((r) => r.match?.includes('builder') && !r.match.includes('ship')))
+  assert.ok(entries.every((r) => r.match?.includes('relay') && !r.match.includes('team-flow')))
   // The other rules stay as they were, in order, and the graph is kept.
   const rest = (x: Adapter) => x.stage_map.filter((r) => !(r.reset && (r.on === 'prompt' || r.tool === 'Skill')))
   const added = rest(a).length - rest(team).length
@@ -43,25 +43,25 @@ test('withSkill: renaming replaces only the entry rules and keeps the rest', () 
   assert.ok(added <= 1)
   assert.deepEqual(a.graph, team.graph)
   // Running it again changes nothing.
-  assert.deepEqual(withSkill(a, 'builder'), a)
+  assert.deepEqual(withSkill(a, 'relay'), a)
 })
 
 test('withSkill: no verify rule when there is no verify command or one already maps to verify', () => {
-  const noVerify = withSkill({ ...plain, verify: undefined }, 'builder')
+  const noVerify = withSkill({ ...plain, verify: undefined }, 'relay')
   assert.ok(!noVerify.stage_map.some((r) => r.stage === 'verify'))
-  const own = withSkill({ ...plain, stage_map: [{ on: 'pre', tool: 'Bash', field: 'command', match: 'tools/verify\\.sh', stage: 'verify' }] }, 'builder')
+  const own = withSkill({ ...plain, stage_map: [{ on: 'pre', tool: 'Bash', field: 'command', match: 'tools/verify\\.sh', stage: 'verify' }] }, 'relay')
   assert.equal(own.stage_map.filter((r) => r.stage === 'verify').length, 1)
 })
 
 test('withSkill: the verify rule matches the command literally', () => {
-  const a = withSkill({ ...plain, verify: { command: 'make test* (all)', approved: true } }, 'builder')
+  const a = withSkill({ ...plain, verify: { command: 'make test* (all)', approved: true } }, 'relay')
   assert.equal(stageAfter(a, pre('Bash', { command: 'make test* (all)' })), 'verify')
   assert.equal(stageAfter(a, pre('Bash', { command: 'make testtt all' })), null)
 })
 
 test('withSkill: rejects names that are not a skill name, and bake itself', () => {
-  for (const bad of ['', 'a b', '../x', '/builder', 'bake', 'bake:bake', 'a:b:c']) assert.throws(() => withSkill(plain, bad), /skill/, bad)
-  assert.equal(withSkill(plain, 'team:builder').skill, 'team:builder')
+  for (const bad of ['', 'a b', '../x', '/relay', 'bake', 'bake:bake', 'a:b:c']) assert.throws(() => withSkill(plain, bad), /skill/, bad)
+  assert.equal(withSkill(plain, 'team:relay').skill, 'team:relay')
 })
 
 function world(withFile: boolean) {
@@ -74,8 +74,8 @@ function world(withFile: boolean) {
   spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo })
   spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/me/p.git'], { cwd: repo })
   if (withFile) {
-    fs.mkdirSync(path.join(repo, '.claude/skills/builder'), { recursive: true })
-    fs.writeFileSync(path.join(repo, '.claude/skills/builder/SKILL.md'), '---\nname: builder\n---\n')
+    fs.mkdirSync(path.join(repo, '.claude/skills/relay'), { recursive: true })
+    fs.writeFileSync(path.join(repo, '.claude/skills/relay/SKILL.md'), '---\nname: relay\n---\n')
   }
   const file = path.join(bakeHome, 'adapters', 'p.json')
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -88,20 +88,20 @@ function world(withFile: boolean) {
 
 test('bake adapter approve --skill writes the adapter and says where the skill file is', () => {
   const w = world(true)
-  const r = w.bake(['adapter', 'approve', '--skill', 'builder'])
+  const r = w.bake(['adapter', 'approve', '--skill', 'relay'])
   assert.equal(r.status, 0, r.stderr)
-  assert.equal(w.read().skill, 'builder')
-  assert.ok(r.stdout.split('\n').includes('skill: builder (.claude/skills/builder/SKILL.md)'), r.stdout)
+  assert.equal(w.read().skill, 'relay')
+  assert.ok(r.stdout.split('\n').includes('skill: relay (.claude/skills/relay/SKILL.md)'), r.stdout)
   const d = w.bake(['doctor'])
-  assert.match(d.stdout.trim().split('\n').at(-1) ?? '', /\/builder 흐름.*\.claude\/skills\/builder\/SKILL\.md/)
+  assert.match(d.stdout.trim().split('\n').at(-1) ?? '', /\/relay 흐름.*\.claude\/skills\/relay\/SKILL\.md/)
 })
 
 test('bake adapter approve --skill without a skill file says /bake will call Skill', () => {
   const w = world(false)
-  const r = w.bake(['adapter', 'approve', '--skill', 'builder'])
+  const r = w.bake(['adapter', 'approve', '--skill', 'relay'])
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.split('\n').includes('skill: builder (no .claude/skills/builder/SKILL.md: /bake calls Skill(builder))'), r.stdout)
+  assert.ok(r.stdout.split('\n').includes('skill: relay (no .claude/skills/relay/SKILL.md: /bake calls Skill(relay))'), r.stdout)
   const bad = w.bake(['adapter', 'approve', '--skill', 'a b'])
   assert.notEqual(bad.status, 0)
-  assert.equal(w.read().skill, 'builder')
+  assert.equal(w.read().skill, 'relay')
 })
