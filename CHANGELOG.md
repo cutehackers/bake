@@ -2,6 +2,13 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.7.10 (2026-11-25)
+
+- 수정: factory floor가 열린 동안 10초마다 오는 floor 갱신이 쌓여, 세션의 tool call과 prompt가 그 갱신을 다 기다린 뒤에야 진행되던 문제. 이제 다른 갱신이 도는 중에 온 prompt, tool call, turn은 기다리지 않고 넘어가고, 그사이 floor 갱신은 버린다. 한 단계가 실패해도 pane은 직전 화면을 그린다.
+- 수정: 공백뿐인 `BAKE_PROJECT`는 설정하지 않은 것으로 본다. 모르는 `--project`의 오류 글이 모든 명령에서 같다(`run bake once inside its repository`).
+- 바뀜: 내부 코드 구조를 기능별로 나눴다(D117). 명령 이름, 플래그, 출력, 파일 형식은 그대로다. 구조 경계는 새 명령 `bake check-arch`가 검사한다.
+- 문서: 문서와 시험에서 특정 팀 스킬 이름을 빼고 "프로젝트 스킬"로 쓴다. 스킬 이름이 바뀌면 `bake adapter approve --skill <새 이름>`으로 adapter만 고친다.
+
 ## 0.7.9 (2026-11-24)
 
 - 수정: 프로젝트 스킬 이름이 Claude Code 내장 스킬과 겹치면(`ship` 등) `/bake`의 위임이 내장 스킬로 가서 사용법만 찍고 멈추던 문제. 저장소에 `.claude/skills/<skill>/SKILL.md`가 있으면 `bake doctor`가 그 파일을 알려 주고, `/bake`는 `Skill` 대신 그 파일을 읽어 따른다.
