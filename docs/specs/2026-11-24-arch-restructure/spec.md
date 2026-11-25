@@ -533,14 +533,14 @@ lib/node와 hook은 동기 `fs`를 쓴다. loader를 쓰는 stagefile, tick, 명
 ### A1. check-arch가 규칙마다 위반을 잡는다
 - covers: D18, I2, I3, I5, F4
 - check: test/check-arch.spec.ts
-- evidence: test/check-arch.spec.ts "A1 rule pure-layer…", "A1 rule context-probe…", "A1 rule record-events…", "A1 rule layer-direction…", "A1 rule mod-split…", "A1 rule commands…", "A1 rule import-exists…", "A1: npm run check calls check-arch"; bake-verify.log `ℹ pass 802 ℹ fail 0`, `check-arch: ok (7 rules, 162 files)
+- evidence: test/check-arch.spec.ts "A1 rule pure-layer…", "A1 rule context-probe…", "A1 rule record-events…", "A1 rule layer-direction…", "A1 rule mod-split…", "A1 rule commands…", "A1 rule import-exists…", "A1: npm run check calls check-arch"; bake-verify.log `ℹ pass 815 ℹ fail 0`, `check-arch: ok (7 rules, 164 files)
 
 규칙마다 위반 파일 하나를 둔 임시 트리에서 그 규칙과 줄을 찍고 exit 1, 결과 트리에서 exit 0이다. `npm run check`가 check-arch를 부른다.
 
 ### A2. 차례마다 commit 하나이고 각 commit이 검사를 통과한다
 - covers: D1, I9, I10, F8
 - check: 수동: 차례 commit마다 `npm run check`와 docs/acceptance.md의 완료 조건 1–20 절차를 돌린다
-- evidence: 수동: 차례 commit(020192f, 846d201, e99a72d, edf5cf2, dd89492, 9051e4d)마다 `npm run check`와 docs/acceptance.md 완료 조건 1–20 절차를 돌린다. 순서는 해결6, 1, 2, 5, 3, 4이고, 리뷰 수정 commit 34f6a0f는 bake-verify.log `ℹ fail 0
+- evidence: 수동: rebase된 차례 commit(0ff7c93, da6d6d7, b39935f, 8f8863e, a2482af, f84131f)마다 `npm run check`와 docs/acceptance.md 완료 조건 1–20 절차를 돌린다. 순서는 해결6, 1, 2, 5, 3, 4이고, HEAD bebad24는 bake-verify.log `ℹ fail 0
 
 commit은 해결6, 1, 2, 5, 3, 4 순서로 여섯 개이고, 각 commit에서 hook 실패 시험이 exit 0이다.
 
@@ -575,7 +575,7 @@ cwd로 찾기, key로 찾기, git 밖, 상대 경로 env, 무인 `BAKE_PROJECT`,
 ### A7. 화면 모델과 그리기가 나뉘고 출력은 같다
 - covers: D10, D19
 - check: test/view.spec.ts, test/draw.spec.ts, test/render-golden.spec.ts
-- evidence: test/render-golden.spec.ts 88개 case. 직접 실행: base lib/render.ts로 같은 시험 `ℹ pass 88 ℹ fail 0`. `node docs/images/render-pane.ts`(scratch 사본) exit 0
+- evidence: test/render-golden.spec.ts 88개 case. 앞 리뷰에서 직접 실행: base lib/render.ts로 같은 시험 `ℹ pass 88 ℹ fail 0`, `node docs/images/render-pane.ts` exit 0
 
 render.spec.ts 경우가 나뉘어 통과하고, 고정 입력의 터미널 줄, SVG, floor 줄이 바꾸기 전 출력과 글자 단위로 같다. docs/images/render-pane.ts가 돈다.
 
@@ -596,7 +596,7 @@ HELP와 dispatch 목록이 같고, 무인 허용 표 이름이 registry에 있�
 ### A10. 사람이 보는 CLI 출력이 바꾸기 전과 같다
 - covers: I9
 - check: test/cli-golden.spec.ts
-- evidence: test/cli-golden.spec.ts 28개 case. 직접 실행: base 코드로 같은 시험 `pass 23 fail 5`, 실패 5개는 O4와 O6 줄뿐
+- evidence: test/cli-golden.spec.ts 28개 case. 앞 리뷰에서 직접 실행: base 코드로 같은 시험 `pass 23 fail 5`, 실패 5개는 O4와 O6 줄뿐
 
 고정 `$BAKE_HOME` fixture에서 `bake tasks`, `task list`, `task docs`, `inbox`, `paths`, `doctor`, `spec list`의 출력과 종료 코드가 base commit과 같다. 사람이 바꾸기로 고른 줄만 다르다.
 
@@ -610,14 +610,14 @@ pane 단계, Files, floor가 바꾸기 전과 같고 무인 작업이 PR까지 �
 ### A12. SPEC, CLAUDE.md, ARCHITECTURE.md가 결과 구조를 적는다
 - covers: D20
 - check: 수동: SPEC §5에서 결정 117번을 읽고, SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다
-- evidence: 직접 실행: `grep -nE "f[0-4]\.ts|lib/render\.ts|lib/docs\.ts|lib/taskrecord\.ts" docs/SPEC.md CLAUDE.md docs/ARCHITECTURE.md`, 남은 것은 `@sha` 고정 참조, ARCHITECTURE.md §3 문제 서술, D117 금지 규칙 글뿐이다. SPEC.md에 D117가 있다
+- evidence: 직접 실행: SPEC.md에 D117 행이 있고, 앞 리뷰의 grep에서 세 문서에 남은 옛 경로는 `@sha` 고정 참조, ARCHITECTURE.md §3 문제 서술, 금지 규칙 글뿐이었다. 이번 SPEC diff는 옛 경로를 새 경로로만 바꿨다
 
 결정 117번이 있고 세 문서에 옛 경로가 없다.
 
 ### A13. push하지 않고 branch나 worktree를 새로 만들지 않는다
 - covers: D1
 - check: 수동: 작업 뒤 `git branch`, `git worktree list`, `git status -sb`를 본다
-- evidence: 직접 실행: `git rev-parse --abbrev-ref @{u}`의 결과 `fatal: no upstream configured`, `git branch -r --contains 020192f`는 출력이 없다(push 안 됨)
+- evidence: 직접 실행: `git branch -r --contains bebad24`는 출력이 없고, `git rev-parse --abbrev-ref @{u}`의 결과는 `fatal: no upstream configured`다(push 안 됨)
 
 branch와 worktree 목록이 시작 때와 같고 remote에 새 commit이 없다.
 
