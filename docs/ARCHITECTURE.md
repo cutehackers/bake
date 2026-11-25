@@ -1,7 +1,7 @@
 # bake 코드 구조
 
 이 문서는 코드가 어떻게 나뉘어 있는지와, 그 구조를 정한 이유가 된 문제를 적는다. 동작의 기준은 [SPEC.md](SPEC.md)다.
-§1, §2, §4는 SPEC 결정 115번(D115)으로 개편한 뒤의 구조를 지은 대로 적는다. §3은 개편 전 기준 commit `9464cde`에서 잰
+§1, §2, §4는 SPEC 결정 117번(D117)으로 개편한 뒤의 구조를 지은 대로 적는다. §3은 개편 전 기준 commit `9464cde`에서 잰
 문제이고, 기록으로 남긴다. 줄 수는 `wc -l`로 잰 값이다. 개편의 근거와 수용 조건은 `docs/specs/2026-11-24-arch-restructure/spec.md`다.
 
 ## 1. 구조
@@ -31,7 +31,7 @@ lib/node/commands/*.ts    CLI 명령. 기능별 파일이 commands를 내보내�
 
 ## 2. 폴더 구조
 
-저장소 폴더마다 무엇을 두고 무엇을 두지 않는지 적는다. D115 개편 뒤 `ls`로 확인했다.
+저장소 폴더마다 무엇을 두고 무엇을 두지 않는지 적는다. D117 개편 뒤 `ls`로 확인했다.
 
 ```
 .claude-plugin/          plugin.json, marketplace.json, icon.png. 배포 정보 (PUBLISH.md)
@@ -119,7 +119,7 @@ mod 안(refreshSpec, floorSpecTitle)에 두 번 따로 있다(mod/register.ts:25
 
 ## 4. 개편한 구조
 
-§3의 문제마다 같은 규칙을 한 곳에만 두는 구조로 풀었다(D115). 차례는 개선6, 1, 2, 5, 3, 4 순서였고 차례마다 commit
+§3의 문제마다 같은 규칙을 한 곳에만 두는 구조로 풀었다(D117). 차례는 개선6, 1, 2, 5, 3, 4 순서였고 차례마다 commit
 하나다. 명령 이름, 플래그, 종료 코드, 출력 글, 파일 형식, 화면은 그대로이고, 사람이 고른 예외(spec gate O6, O7)만 바뀌었다.
 
 ### 개선1. 실행 맥락은 `resolveContext` 하나 (문제1)
@@ -201,7 +201,7 @@ Reader(`$.fs`)로 같은 공유 loader(`loadTaskRecord`, `loadSpecTitle`, `loadS
 ### 개선7. 경계 검사 `bin/bake check-arch`
 
 check-core처럼 소스를 정적으로 읽어 import 그래프로 규칙을 본다. 위반은 `<file>:<line>: <rule>: <reason>`으로 찍고 exit 1이다.
-규칙 목록은 SPEC D115 행에 있다: (1) `pure-layer`, (2) `record-events`, (3) `layer-direction`, (4) `context-probe`,
+규칙 목록은 SPEC D117 행에 있다: (1) `pure-layer`, (2) `record-events`, (3) `layer-direction`, (4) `context-probe`,
 (5) `mod-split`, (6) `commands`, (7) `import-exists`. 줄 하나를 빼 주는 예외는 `lib/node/archcheck.ts`의 허용 목록에 이유와
 함께 둔다. 규칙마다 위반 트리를 두는 시험은 `test/check-arch.spec.ts`다.
 

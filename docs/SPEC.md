@@ -1024,7 +1024,7 @@ spec과 task 파일 형식(D51):
   3. 한쪽 목록에서 `Intent`나 `goal`을 지운 fixture 문자열로 비교 함수를 부르면 실패를 돌려준다.
   4. §4.4.2가 없는 SPEC 문자열이면 비교 함수가 "SPEC §4.4.2 not found"로 실패한다.
   5. `skills/bake/SKILL.md`의 design-first implementer dispatch 문단에 `goal`이 있다.
-  6. 이 형식보다 먼저 쓴 spec과 task 파일은 바뀌지 않고, 그때의 `lib/taskrecord.ts`(D115 뒤로는 `lib/record/`)는 바뀌지 않는다(구현 커밋의 `git diff --stat`으로 확인).
+  6. 이 형식보다 먼저 쓴 spec과 task 파일은 바뀌지 않고, 그때의 `lib/taskrecord.ts`(D117 뒤로는 `lib/record/`)는 바뀌지 않는다(구현 커밋의 `git diff --stat`으로 확인).
 
 되돌아가는 흐름과 작업 자료(D52, D53):
 
@@ -1076,7 +1076,7 @@ node 테스트는 `test/view.spec.ts`와 `test/draw.spec.ts`, mod 테스트는 `
 - A63. 문서: 이 SPEC에 D54가 있고, D53의 읽기 제한 문장이 spec.md 예외를 말하며, §4.6에 spec 줄과 복사 알림이 있고, §10에 A51부터
   이 수용 조건이 있다. §12는 "없음"이 아니고 self-improvement 제안 한 항목(단계 1–3, 바꿔야 할 결정 D8·D47·D10과 `lib/headless.ts` 범위,
   D23·D24, 제안 spec 경로)을 담는다.
-- A64. 범위: 구현 커밋들의 `git diff --stat 71c882f`에 `hooks/`, `lib/node/`, `lib/headless.ts`, `lib/metrics.ts`, 그때의 `lib/taskrecord.ts`(D115 뒤로는 `lib/record/`),
+- A64. 범위: 구현 커밋들의 `git diff --stat 71c882f`에 `hooks/`, `lib/node/`, `lib/headless.ts`, `lib/metrics.ts`, 그때의 `lib/taskrecord.ts`(D117 뒤로는 `lib/record/`),
   `skills/bake-note/`, `skills/bake-retro/`가 없다(self-improvement 구현 없음, 작업 기록 형식 그대로).
 - A65. 호환: `npm run check`(타입 검사, node 테스트, mod 테스트, `bake check-core`)가 통과하고, 완료 조건 A1–A20과 기존 A49, A24(3)
   테스트가 고치지 않은 채 통과한다.

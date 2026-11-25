@@ -32,7 +32,7 @@
 | D17 | boolean 플래그 불일치 셋을 registry에서 고친다 | decided | basis X66, D13; depends D13 | A9 | commands | 03c60a23 | 27-command-registry.md |
 | D18 | bin/bake check-arch가 경계를 import 그래프로 지킨다 | decided | basis X29, X58, X59, I2, I3, I4, I5, I6, I7, I8 | A1 | arch | 8c36e8b8 | 2-check-arch-base.md, 9-check-arch-probe-rule.md, 14-check-arch-record-rule.md, 18-check-arch-view-rule.md, 22-check-arch-mod-rule.md, 28-check-arch-commands-docs.md |
 | D19 | 옮긴 파일의 옛 경로에 재수출 파일을 남기지 않는다 | proposed | basis X53, X57, X58, X59, X89 | A7 | arch | eafc61c9 | 11-record-move.md, 16-view-draw-split.md, 17-view-draw-tests.md, 27-command-registry.md |
-| D20 | SPEC, CLAUDE.md, ARCHITECTURE.md를 결과 구조로 고친다 | decided | basis X87, X88, main:D45, main:D114 | A12 | docs | 88a73b2e | 2-check-arch-base.md, 14-check-arch-record-rule.md, 18-check-arch-view-rule.md, 22-check-arch-mod-rule.md, 28-check-arch-commands-docs.md |
+| D20 | SPEC, CLAUDE.md, ARCHITECTURE.md를 결과 구조로 고친다 | decided | basis X87, X88, main:D45, main:D116 | A12 | docs | 21f57bbe | 2-check-arch-base.md, 14-check-arch-record-rule.md, 18-check-arch-view-rule.md, 22-check-arch-mod-rule.md, 28-check-arch-commands-docs.md |
 | F1 | git 밖이거나 git 명령이 실패한다 |  | basis D3, X3 | A3 |  | 1ec04802 | 6-resolve-context.md |
 | F2 | Reader의 stat이나 read가 실패한다 |  | basis D2, X25 | A5 |  | 9b29c7e7 | 3-io-reader-cache.md |
 | F3 | mod effect가 실패한다 |  | basis D11, I6 | A8 |  | eb7abad0 | 19-mod-state.md, 21-mod-effects-register.md |
@@ -60,7 +60,7 @@
 | A9 | registry에서 dispatch, HELP, 플래그가 나온다 |  | covers D13, D14, D16, D17, I7, F6 |  |  | 803a2727 | 27-command-registry.md |
 | A10 | 사람이 보는 CLI 출력이 바꾸기 전과 같다 |  | covers I9 |  |  | 114bcda7 | 1-cli-golden.md |
 | A11 | 실제 세션에서 pane, floor, tick이 그대로 돈다 |  | covers I9, D4, D11 |  |  | 346df807 | 8-mod-context.md, 29-final-acceptance.md |
-| A12 | SPEC, CLAUDE.md, ARCHITECTURE.md가 결과 구조를 적는다 |  | covers D20 |  |  | 615ffbaa | 28-check-arch-commands-docs.md, 29-final-acceptance.md |
+| A12 | SPEC, CLAUDE.md, ARCHITECTURE.md가 결과 구조를 적는다 |  | covers D20 |  |  | 2eb66266 | 28-check-arch-commands-docs.md, 29-final-acceptance.md |
 | A13 | push하지 않고 branch나 worktree를 새로 만들지 않는다 |  | covers D1 |  |  | 04aca5d5 | 29-final-acceptance.md |
 | O1 | pane(mod)이 프로젝트를 찾는 규칙을 CLI 규칙에 맞출까 |  | decides D4 |  |  | 3e105e33 |  |
 | O2 | 저장소 루트를 모든 곳에서 같은 규칙으로 고를까 |  | decides D5 |  |  | 6c927eaa |  |
@@ -440,9 +440,9 @@ check-core처럼 소스를 정적으로 읽는다. 규칙: (1) 순수 층에 `no
 - by: 사람 (brief "제약")
 - status: decided
 - area: docs
-- basis: X87, X88, main:D45, main:D114
+- basis: X87, X88, main:D45, main:D116
 
-SPEC §5에 결정 115번(이 구조와 check-arch)을 첫 차례 commit에 더한다. SPEC의 옛 파일 참조, CLAUDE.md의 명령 파일 이름, ARCHITECTURE.md §1, §2, §4는 그 파일을 옮기는 차례 commit에서 고친다. 문서만 고치는 commit은 없다.
+SPEC §5에 결정 117번(이 구조와 check-arch)을 첫 차례 commit에 더한다. SPEC의 옛 파일 참조, CLAUDE.md의 명령 파일 이름, ARCHITECTURE.md §1, §2, §4는 그 파일을 옮기는 차례 commit에서 고친다. 문서만 고치는 commit은 없다.
 
 ## 6. Failure and boundary behavior
 
@@ -609,10 +609,10 @@ pane 단계, Files, floor가 바꾸기 전과 같고 무인 작업이 PR까지 �
 
 ### A12. SPEC, CLAUDE.md, ARCHITECTURE.md가 결과 구조를 적는다
 - covers: D20
-- check: 수동: SPEC §5에서 결정 115번을 읽고, SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다
-- evidence: 직접 실행: `grep -nE "f[0-4]\.ts|lib/render\.ts|lib/docs\.ts|lib/taskrecord\.ts" docs/SPEC.md CLAUDE.md docs/ARCHITECTURE.md`, 남은 것은 `@sha` 고정 참조, ARCHITECTURE.md §3 문제 서술, D115 금지 규칙 글뿐이다. SPEC.md에 D115가 있다
+- check: 수동: SPEC §5에서 결정 117번을 읽고, SPEC, CLAUDE.md, ARCHITECTURE.md에서 `f0.ts`–`f4.ts`, `lib/render.ts`, `lib/docs.ts`를 grep한다
+- evidence: 직접 실행: `grep -nE "f[0-4]\.ts|lib/render\.ts|lib/docs\.ts|lib/taskrecord\.ts" docs/SPEC.md CLAUDE.md docs/ARCHITECTURE.md`, 남은 것은 `@sha` 고정 참조, ARCHITECTURE.md §3 문제 서술, D117 금지 규칙 글뿐이다. SPEC.md에 D117가 있다
 
-결정 115번이 있고 세 문서에 옛 경로가 없다.
+결정 117번이 있고 세 문서에 옛 경로가 없다.
 
 ### A13. push하지 않고 branch나 worktree를 새로 만들지 않는다
 - covers: D1

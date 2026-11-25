@@ -43,12 +43,12 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
 - `lib/*.ts`는 mod에서도 import하므로 node 내장 모듈을 쓰지 않는 순수 함수로 둔다. 파일·git·잠금은
   `lib/node/`에 두고, hook과 `bin/`만 그것을 쓴다. 명령 구현은 `lib/node/commands/`의 기능별 파일(`task.ts`, `spec.ts`,
   `inbox.ts`, `measure.ts` 등)이 `commands`로 내보내고, `index.ts`(registry)가 모은다. dispatch, HELP, boolean 플래그,
-  사용법 오류는 모두 registry의 `usage`와 `booleans`에서 나오고, `bin/bake.ts`에는 명령 이름을 쓰지 않는다(D115).
+  사용법 오류는 모두 registry의 `usage`와 `booleans`에서 나오고, `bin/bake.ts`에는 명령 이름을 쓰지 않는다(D117).
 - 실행 맥락은 `lib/context.ts`의 `resolveContext` 하나가 정하고, git과 env는 `lib/node/probe.ts`와 `mod/io.ts`만 읽는다.
   작업 기록 해석은 `lib/record/`, 화면 모델(무엇을 보일지)은 `lib/view/`, 그리기(터미널 줄, SVG)는 `lib/draw/`에 두고,
   mod는 `io.ts`(`$.fs`, `$.process`), `state.ts`(`State` 값 하나와 순수 `reduce`), `effects.ts`(effect 실행과 `$.ui`),
   `view.ts`(State만 보고 그리기)로 나누고 `register.ts`는 연결만 한다. "mtime이 바뀐 때만 읽기"는 `lib/io.ts`의
-  `MtimeCache`만 한다. 경계는 `bin/bake check-arch`가 지킨다(D115).
+  `MtimeCache`만 한다. 경계는 `bin/bake check-arch`가 지킨다(D117).
 - 이벤트 → 단계 규칙은 `lib/stage.ts` 하나에만 둔다. hook과 mod가 같은 모듈을 쓴다(D18).
 - hook은 실패해도 작업을 막지 않는다. `$BAKE_HOME`을 못 쓰거나 예외가 나면 조용히 exit 0(§8, A4).
   예외: `headless.guard`는 막는 것이 목적이다(오류가 나면 막는다).
@@ -68,7 +68,7 @@ SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([do
 - 설치·삭제(D42)를 바꿨으면 임시 `HOME`과 `CLAUDE_CONFIG_DIR`로 `claude plugin install bake --marketplace <checkout>`부터
   `bake remove --purge`까지 돌려 본다. 사용자 설정에는 설치하지 않는다.
 - core 변경마다 `bin/bake check-core`(A7)로 프로젝트 이름이 섞이지 않았는지 본다(`npm run check`에 들어 있다).
-- import를 바꾸면 `bin/bake check-arch`(D115)로 층 경계를 본다. 규칙은 일곱이다: 순수 `lib/`는 node 내장과 `lib/node/`를
+- import를 바꾸면 `bin/bake check-arch`(D117)로 층 경계를 본다. 규칙은 일곱이다: 순수 `lib/`는 node 내장과 `lib/node/`를
   import하지 않는다, 원시 기록 이벤트는 `lib/record/`와 `lib/node/tasks.ts`만 다룬다, `lib/view`는 `lib/draw`를 모르고 `lib/record`는 둘 다를
   모른다, 맥락용 git과 env는 probe 두 파일만 읽는다, mod의 `$.fs`·`$.process`는 `mod/io.ts`, `$.ui`는 `mod/effects.ts`만 쓰고 모듈 수준 `let`이
   없다, `bin/bake.ts`는 명령을 적지 않고 명령 파일끼리 순환이 없다, 상대 import는 모두 있는 파일을 가리킨다. 위반은
