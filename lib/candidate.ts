@@ -80,11 +80,54 @@ export function promptSignal(text: string): string | null {
   return PROMPT_SIGNALS.find((p) => p.re.test(text))?.name ?? null
 }
 
-// Prompts that are not the person's own words: bake commands, answers bake passes back, headless runs (결정5, 결정6).
+// D118: text Claude Code puts in the prompt itself: background task results, system notices, other sessions' messages.
+const INJECTED_PREFIXES = ['<task-notification', '<system-reminder', '<cross-session-message', '[SYSTEM NOTIFICATION', 'Another Claude session sent a message:']
+
+function injected(text: string): boolean {
+  return INJECTED_PREFIXES.some((p) => text.startsWith(p))
+}
+
+// Prompts that are not the person's own words: bake commands, answers bake passes back, headless runs (결정5, 결정6),
+// and text Claude Code injects (D118).
 export function skipPrompt(text: string, headless: boolean): boolean {
   if (headless) return true
   const t = text.trimStart()
-  return t.startsWith('/bake') || t.startsWith('Answer to your question')
+  return t.startsWith('/bake') || t.startsWith('Answer to your question') || injected(t)
+}
+
+// D118: a session nobody types into. bake's own unattended runs, and SDK entrypoints such as `claude -p`
+// (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`; an interactive terminal session is `cli`).
+export function unattendedSession(env: Record<string, string | undefined>): boolean {
+  return env.BAKE_HEADLESS === '1' || (env.CLAUDE_CODE_ENTRYPOINT ?? '').startsWith('sdk-')
+}
+
+function promptText(content: unknown): string | null {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return null
+  if (content.some((c) => c?.type === 'tool_result')) return null
+  const parts = content.filter((c) => c?.type === 'text' && typeof c.text === 'string').map((c) => c.text as string)
+  return parts.length ? parts.join('\n') : null
+}
+
+// D118: the newest prompt a person typed in the main session, from transcript JSONL text. Lines with `origin` count
+// only when `origin.kind` is `human`; older lines without it count when they are not meta and not injected text.
+export function lastHumanPrompt(jsonl: string): string | null {
+  const lines = jsonl.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let e: { type?: string; isMeta?: boolean; isSidechain?: boolean; origin?: { kind?: string }; message?: { content?: unknown } }
+    try {
+      e = JSON.parse(lines[i])
+    } catch {
+      continue
+    }
+    if (e?.type !== 'user' || e.isSidechain || e.isMeta) continue
+    if (e.origin && e.origin.kind !== 'human') continue
+    const text = promptText(e.message?.content)
+    if (text === null || !text.trim()) continue
+    if (!e.origin && injected(text.trimStart())) continue
+    return text
+  }
+  return null
 }
 
 function escapeRe(s: string): string {
@@ -104,7 +147,7 @@ export function shortText(text: string, home: string | null, max = TEXT_MAX): st
 // The facts each summary sentence needs (결정16).
 export type CandidateFacts =
   | { source: 'gate'; stage: StageId | null; recommended: string; answer: string }
-  | { source: 'rework'; from: string; to: string; round: number }
+  | { source: 'rework'; from: string; to: string; round: number; prompt?: string | null }
   | { source: 'review'; verdict: string; evidence: string | null }
   | { source: 'interrupt'; stage: StageId | null; tool: string }
   | { source: 'prompt'; stage: StageId | null; signal: string }
@@ -118,7 +161,7 @@ export function describeCandidate(f: CandidateFacts, home: string | null = null)
     const rec = f.recommended.replace(RECOMMENDED_MARK, ' ').trim()
     s = `${f.stage ? `${f.stage} ` : ''}gate에서 추천 "${rec}" 대신 "${f.answer}"을 골랐다`
   } else if (f.source === 'rework') {
-    s = `${f.from}에서 ${f.to}로 되돌아갔다(${f.round}회째)`
+    s = `${f.from}에서 ${f.to}로 되돌아갔다(${f.round}회째)${f.prompt ? `. 직전 요청: "${f.prompt}"` : ''}`
   } else if (f.source === 'review') {
     s = `reviewer가 결과를 받아들이지 않았다(${f.verdict}${f.evidence ? `, 수용 근거 ${f.evidence}` : ''})`
   } else if (f.source === 'interrupt') {
@@ -148,7 +191,8 @@ export function gateCandidates(records: GateRecord[], toolUseId: string): Candid
 }
 
 // 결정4: one candidate per round in `rounds` not written yet (`seen` holds the keys already in the log).
-export function reworkCandidates(state: StageState, sessionId: string, taskId: string | null, seen: Set<string>): CandidateDraft[] {
+// D118: `prompt` is the person's last prompt before the turn ended, so retro can tell a rework from a new request.
+export function reworkCandidates(state: StageState, sessionId: string, taskId: string | null, seen: Set<string>, prompt: string | null = null, home: string | null = null): CandidateDraft[] {
   const out: CandidateDraft[] = []
   for (const [move, count] of Object.entries(state.rounds ?? {})) {
     const [from, to] = move.split('>')
@@ -161,8 +205,8 @@ export function reworkCandidates(state: StageState, sessionId: string, taskId: s
       out.push({
         source: 'rework',
         key,
-        summary: describeCandidate({ source: 'rework', from, to, round: n }),
-        text: shortText(`rework ${from} -> ${to}, round ${n}${max ? ` of ${max}` : ''}`, null),
+        summary: describeCandidate({ source: 'rework', from, to, round: n, prompt }, home),
+        text: shortText(`rework ${from} -> ${to}, round ${n}${max ? ` of ${max}` : ''}${prompt ? ` / prompt: ${prompt}` : ''}`, home),
         refs: [],
         session_id: sessionId,
         task_id: taskId,

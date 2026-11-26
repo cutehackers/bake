@@ -287,7 +287,8 @@ test('guard: the specs folder is the one bake folder an unattended run may edit 
 
 // candidate.record (D55): spec 2026-10-29-self-improve-candidates A-8–A-12, A-14, A-24.
 function candEnv(s: ReturnType<typeof sandbox>, extra: Record<string, string> = {}) {
-  return { BAKE_HOME: s.home, BAKE_HEADLESS: '', BAKE_TASK_ID: '', ...extra }
+  // The tests may themselves run under claude -p, whose entrypoint marks a session nobody types into (D118).
+  return { BAKE_HOME: s.home, BAKE_HEADLESS: '', BAKE_TASK_ID: '', CLAUDE_CODE_ENTRYPOINT: 'cli', ...extra }
 }
 
 function candidates(s: ReturnType<typeof sandbox>): Record<string, unknown>[] {
@@ -337,6 +338,38 @@ test('candidate.record: a correcting prompt -> one masked prompt line; bake comm
   hook('candidate-record', { ...base, prompt: '좋아' }, candEnv(s))
   hook('candidate-record', { ...base, prompt: '아니 다시 해' }, candEnv(s, { BAKE_HEADLESS: '1' }))
   assert.equal(candidates(s).length, 1)
+})
+
+test('candidate.record: task notifications and claude -p sessions give no prompt line (D118)', () => {
+  const s = sandbox()
+  const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit' }
+  hook('candidate-record', { ...base, prompt: '<task-notification>\n<result>wrong file, use the other one instead</result>\n</task-notification>' }, candEnv(s))
+  hook('candidate-record', { ...base, prompt: 'Another Claude session sent a message:\n<cross-session-message>그거 말고</cross-session-message>' }, candEnv(s))
+  hook('candidate-record', { ...base, prompt: 'Extract facts. Do not invent anything.' }, candEnv(s, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }))
+  assert.equal(candidates(s).length, 0)
+  hook('candidate-record', { ...base, prompt: '아니 다시 해' }, candEnv(s))
+  assert.equal(candidates(s).length, 1)
+})
+
+test('candidate.record: a rework line carries the last human prompt from the transcript (D118)', () => {
+  const s = sandbox()
+  const stateDir = path.join(s.home, 'team-app', 'state')
+  fs.mkdirSync(stateDir, { recursive: true })
+  const state = { session_id: 'S', project: 'team-app', stage: 'verify', route: [], done: [], waiting: false, uncertain: false, actor: 'agent', rework: null, rounds: { 'handoff>verify': 1 }, task_id: null }
+  fs.writeFileSync(path.join(stateDir, 'S.json'), JSON.stringify(state))
+  const transcript = path.join(s.home, 'transcript.jsonl')
+  fs.writeFileSync(
+    transcript,
+    [
+      { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: '설정 화면 여백도 틀렸어' } },
+      { type: 'user', isMeta: true, message: { role: 'user', content: '<task-notification>done</task-notification>' } },
+    ].map((l) => JSON.stringify(l)).join('\n') + '\n',
+  )
+  hook('candidate-record', { session_id: 'S', cwd: s.repo, hook_event_name: 'Stop', transcript_path: transcript }, candEnv(s))
+  const [c] = candidates(s)
+  assert.equal(c.source, 'rework')
+  assert.equal(c.summary, 'handoff에서 verify로 되돌아갔다(1회째). 직전 요청: "설정 화면 여백도 틀렸어"')
+  assert.equal(c.text, 'rework handoff -> verify, round 1 / prompt: 설정 화면 여백도 틀렸어')
 })
 
 test('candidate.record: a gate answer that differs from the recommendation -> one gate line, once; subagent questions none (A-9, A-24)', () => {

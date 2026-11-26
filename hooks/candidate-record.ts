@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describeCandidate, gateCandidates, promptSignal, reviewCandidate, reworkCandidates, shortText, skipPrompt } from '../lib/candidate.ts'
+import { describeCandidate, gateCandidates, lastHumanPrompt, promptSignal, reviewCandidate, reworkCandidates, shortText, skipPrompt, unattendedSession } from '../lib/candidate.ts'
 import type { CandidateContext, CandidateDraft } from '../lib/candidate.ts'
 import { gateRecords } from '../lib/gates.ts'
 import { isReviewerAgent, parseVerdict } from '../lib/review.ts'
@@ -36,12 +36,33 @@ function repoRef(p: Project, cwd: string, file: unknown): string[] {
   return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? [rel] : []
 }
 
+// The transcript's last 1 MiB is enough for the prompt that started this turn.
+const TRANSCRIPT_TAIL = 1 << 20
+
+function lastPrompt(transcriptPath: string | undefined): string | null {
+  if (!transcriptPath) return null
+  try {
+    const fd = fs.openSync(transcriptPath, 'r')
+    try {
+      const size = fs.fstatSync(fd).size
+      const len = Math.min(size, TRANSCRIPT_TAIL)
+      const buf = Buffer.alloc(len)
+      fs.readSync(fd, buf, 0, len, size - len)
+      return lastHumanPrompt(buf.toString('utf8'))
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return null
+  }
+}
+
 function drafts(input: HookInput, p: Project, cwd: string, ctx: CandidateContext, state: StateFile | null, now: number, home: string): CandidateDraft[] {
   const ev = input.hook_event_name
   const sid = ctx.session_id
   if (ev === 'UserPromptSubmit') {
     const text = String(input.prompt ?? '')
-    if (skipPrompt(text, process.env.BAKE_HEADLESS === '1')) return []
+    if (skipPrompt(text, unattendedSession(process.env))) return []
     const signal = promptSignal(text)
     if (!signal) return []
     return [{ ...ctx, source: 'prompt', signal, key: `prompt:${sid}:${now}`, summary: describeCandidate({ source: 'prompt', stage: ctx.stage, signal }, home), text: shortText(text, home), refs: [] }]
@@ -69,7 +90,9 @@ function drafts(input: HookInput, p: Project, cwd: string, ctx: CandidateContext
   }
   if (ev === 'Stop') {
     // appendCandidates skips rounds already in the log.
-    return state ? reworkCandidates(state, sid, ctx.task_id, new Set()) : []
+    // D118: the person's last prompt goes with each new round. Read only when a round exists.
+    if (!state || !Object.keys(state.rounds ?? {}).length) return []
+    return reworkCandidates(state, sid, ctx.task_id, new Set(), lastPrompt(input.transcript_path), home)
   }
   return []
 }
@@ -79,7 +102,7 @@ function mayGiveCandidate(input: HookInput): boolean {
   const ev = input.hook_event_name
   if (ev === 'UserPromptSubmit') {
     const text = String(input.prompt ?? '')
-    return !skipPrompt(text, process.env.BAKE_HEADLESS === '1') && promptSignal(text) !== null
+    return !skipPrompt(text, unattendedSession(process.env)) && promptSignal(text) !== null
   }
   if (ev === 'PostToolUseFailure') return input.is_interrupt === true
   if (ev === 'PostToolUse') return input.tool_name === 'AskUserQuestion' && !input.agent_id

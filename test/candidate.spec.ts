@@ -8,12 +8,14 @@ import {
   describeCandidate,
   gateCandidates,
   improvementChain,
+  lastHumanPrompt,
   openCandidates,
   promptSignal,
   reviewCandidate,
   reworkCandidates,
   shortText,
   skipPrompt,
+  unattendedSession,
 } from '../lib/candidate.ts'
 import type { Candidate, CandidateDraft, TriageLine } from '../lib/candidate.ts'
 import type { GateRecord } from '../lib/gates.ts'
@@ -49,6 +51,28 @@ test('skipPrompt drops bake commands, question answers and headless prompts', ()
   assert.equal(skipPrompt('아니 다시 해', true), true)
   assert.equal(skipPrompt('/team-flow 아니', false), false)
   assert.equal(skipPrompt('아니 다시 해', false), false)
+})
+
+// D118 (1): text Claude Code injects as a prompt is not the person's words.
+test('skipPrompt drops task notifications, system notices and peer session messages', () => {
+  for (const t of [
+    '<task-notification>\n<summary>wrong file</summary></task-notification>',
+    '  <system-reminder>do not stop</system-reminder>',
+    '[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>잘못</task-notification>',
+    'Another Claude session sent a message:\n<cross-session-message from="x">아니 그거 말고</cross-session-message>',
+    '<cross-session-message from="x">stop</cross-session-message>',
+  ]) assert.equal(skipPrompt(t, false), true, t)
+  assert.equal(skipPrompt('그 <task-notification> 말고 다른 거', false), false)
+})
+
+// D118 (2): sessions nobody types into.
+test('unattendedSession: bake headless runs and SDK entrypoints such as claude -p', () => {
+  assert.equal(unattendedSession({ BAKE_HEADLESS: '1' }), true)
+  assert.equal(unattendedSession({ CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), true)
+  assert.equal(unattendedSession({ CLAUDE_CODE_ENTRYPOINT: 'sdk-ts' }), true)
+  assert.equal(unattendedSession({ CLAUDE_CODE_ENTRYPOINT: 'cli' }), false)
+  assert.equal(unattendedSession({ CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' }), false)
+  assert.equal(unattendedSession({}), false)
 })
 
 // A-3
@@ -124,6 +148,39 @@ test('reworkCandidates: one candidate per round not written yet', () => {
   assert.equal(reworkCandidates(st, 's1', null, new Set())[0].key, 'rework:s1:-:review>implement:1')
   const capped = reworkCandidates({ ...st, rework: { kind: 'rework', from: 'review', round: 2, max: 3 } }, 's1', 't1', new Set())
   assert.equal(capped[1].text, 'rework review -> implement, round 2 of 3')
+})
+
+// D118 (3): the person's last prompt goes with the move back, so retro can tell rework from a new request.
+test('reworkCandidates: the last human prompt goes into summary and text', () => {
+  const st = reworkState({ 'handoff>verify': 1 })
+  const [d] = reworkCandidates(st, 's1', 't1', new Set(), '로그인 화면 버튼도 깨져 있어')
+  assert.equal(d.summary, 'handoff에서 verify로 되돌아갔다(1회째). 직전 요청: "로그인 화면 버튼도 깨져 있어"')
+  assert.equal(d.text, 'rework handoff -> verify, round 1 / prompt: 로그인 화면 버튼도 깨져 있어')
+  assert.equal(d.key, 'rework:s1:t1:handoff>verify:1')
+  const [masked] = reworkCandidates(st, 's1', 't1', new Set(), TOKEN + ' ' + 'z'.repeat(300))
+  assert.ok(!masked.summary.includes(TOKEN) && !masked.text.includes(TOKEN))
+  assert.ok(masked.summary.length <= 120 && masked.text.length <= 200)
+  assert.equal(reworkCandidates(st, 's1', 't1', new Set(), null)[0].summary, 'handoff에서 verify로 되돌아갔다(1회째)')
+})
+
+test('lastHumanPrompt: the newest prompt a person typed in the main session', () => {
+  const line = (o: object) => JSON.stringify(o)
+  const jsonl = [
+    line({ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: '첫 요청' } }),
+    line({ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: [{ type: 'text', text: '두 번째 요청' }] } }),
+    line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } }),
+    line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x', content: 'out' }] } }),
+    line({ type: 'user', isMeta: true, origin: { kind: 'peer' }, message: { role: 'user', content: 'Another Claude session sent a message: stop' } }),
+    line({ type: 'user', isMeta: true, message: { role: 'user', content: '<task-notification>wrong</task-notification>' } }),
+    line({ type: 'user', isSidechain: true, origin: { kind: 'human' }, message: { role: 'user', content: 'subagent prompt' } }),
+    'not json',
+    '',
+  ].join('\n')
+  assert.equal(lastHumanPrompt(jsonl), '두 번째 요청')
+  // Older transcripts have no origin: a plain prompt that is not meta and not injected text counts.
+  const old = [line({ type: 'user', message: { role: 'user', content: '예전 요청' } }), line({ type: 'user', message: { role: 'user', content: '<task-notification>x</task-notification>' } })].join('\n')
+  assert.equal(lastHumanPrompt(old), '예전 요청')
+  assert.equal(lastHumanPrompt(''), null)
 })
 
 // A-6
@@ -335,4 +392,14 @@ test('appendTriage and readTriage round trip', () => {
     if (prev === undefined) delete process.env.BAKE_HOME
     else process.env.BAKE_HOME = prev
   }
+})
+
+// D118 (4): Drop closes only what the person saw.
+test('bake-retro skill drops only the ids it showed and does not list candidates twice', () => {
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', 'skills', 'bake-retro', 'SKILL.md'), 'utf8')
+  const part = skill.slice(skill.indexOf('## 1. Candidates'), skill.indexOf('## 2. Prepare'))
+  assert.match(part, /Do not run\s+`bake retro candidates` again in this retro/)
+  assert.match(part, /--drop` with the ids from the step 4\s+list that were not picked, and no other id/)
+  assert.doesNotMatch(part, /with all of them/)
+  assert.match(part, /직전 요청/)
 })

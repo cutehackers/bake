@@ -22,7 +22,10 @@ Only the ones the person picks here become corrections.
 3. If `open` is 0, say so in one line and go to Prepare. If `open` is larger than the number shown,
    say how many stay for the next retro.
 4. Show the `shown` candidates as a numbered list, one line each, `summary` first: number, `summary`,
-   `source`, `stage`, time, then `text`.
+   `source`, `stage`, time, then `text`. Keep this list: steps 6 and 7 use only its ids. Do not run
+   `bake retro candidates` again in this retro: candidates written since step 1 were not shown (D118).
+   A `rework` summary ends with the person's last prompt (`직전 요청`). When that prompt asks for something
+   new rather than pointing at a mistake, say it looks like a new request, not a rework.
 5. Ask in plain text which numbers to turn into corrections. Do not use AskUserQuestion here: it allows
    only four options.
 6. For each picked candidate, fill the `/bake-note` draft JSON from it: `stage` (`conversation` if
@@ -33,7 +36,8 @@ Only the ones the person picks here become corrections.
    `bake retro triage <candidate-id> --noted <correction-id>`. If triage fails, report it: the
    correction stays and the candidate stays open.
 7. If any shown candidate was not picked, ask once with AskUserQuestion: `Drop the rest (Recommended)`,
-   `Keep them open`. On Drop, `bake retro triage <candidate-id>... --drop` with all of them.
+   `Keep them open`. On Drop, `bake retro triage <candidate-id>... --drop` with the ids from the step 4
+   list that were not picked, and no other id.
 
 Keep the correction ids written here for Prepare and the report.
 
