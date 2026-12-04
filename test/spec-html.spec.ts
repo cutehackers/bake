@@ -281,3 +281,8 @@ test('D119: a ``` line in an HTML spec does not hide its index', () => {
   assert.equal(h.format, 'blocks')
   assert.notEqual(replaceIndex(t, renderIndex(h)), null)
 })
+
+test('D119 (5): htmlToText keeps a <pre> block as written, in a code fence', () => {
+  const t = htmlToText('<!DOCTYPE html>\n<body>\n<p>코드:</p>\n<pre><code>  if (a &lt; b) {\n    y()\n  }</code></pre>\n<p>끝.</p>\n</body>\n')
+  assert.equal(t, '코드:\n\n```\n  if (a < b) {\n    y()\n  }\n```\n\n끝.\n')
+})

@@ -107,6 +107,12 @@ export function htmlToText(html: string): string {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(style|script|svg|head)\b[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<\/?(?:body|html)\b[^>]*>/gi, '')
+  // A <pre> keeps its lines and indentation: it is set aside here and put back as a code fence at the end.
+  const pres: string[] = []
+  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (_, body: string) => {
+    pres.push(unescapeHtml(body.replace(/<[^>]*>/g, '')).replace(/^\n/, '').trimEnd())
+    return `\n\n\u0000${pres.length - 1}\u0000\n\n`
+  })
   // A block: the heading first, then one line per field (values stay escaped until the last step).
   s = s.replace(/<article\b([^>]*)>\s*(?:<h3\b[^>]*>([\s\S]*?)<\/h3\s*>)?/gi, (_, attrs: string, title: string | undefined) => {
     const fields = [...attrs.matchAll(/\sdata-([a-z][a-z_-]*)="([^"]*)"/g)].map((m) => `- ${m[1]}: ${m[2]}`)
@@ -130,7 +136,9 @@ export function htmlToText(html: string): string {
   const out: string[] = []
   for (const l of lines) {
     if (!l && (!out.length || out[out.length - 1] === '')) continue
-    out.push(l)
+    const pre = /^\u0000(\d+)\u0000$/.exec(l)
+    if (pre) out.push('```', ...pres[Number(pre[1])].split('\n'), '```')
+    else out.push(l)
   }
   while (out.length && out[out.length - 1] === '') out.pop()
   return out.join('\n') + '\n'
