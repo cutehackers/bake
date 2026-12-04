@@ -278,13 +278,13 @@ export type Effect =
   | { kind: 'toast'; text: string }
   // → copied
   | { kind: 'copy'; resource: PaneResource; surface: unknown }
-  // → file-opened: `open` (or `open -R` for reveal) on the resource.
+  // → file-opened: `open` (or `open -R` for reveal, `code` for vscode) on the resource.
   | { kind: 'open-file'; resource: PaneResource; action: OpenAction }
   | { kind: 'write-file'; path: string; text: string }
   // A pass ended: a handler waiting for it (tool.call before next(e), a command's reply) goes on.
   | { kind: 'pass-done'; seq: number }
 
-export type OpenAction = 'open' | 'reveal' | 'finder'
+export type OpenAction = 'open' | 'reveal' | 'finder' | 'vscode'
 
 export type ProcessResult = { exitCode: number; stdout?: string; stderr?: string } | { error: string }
 
@@ -421,6 +421,12 @@ export function drawnBranch(s: State): string | null {
   return s.picked ? (s.picked.view?.branch ?? null) : s.branch
 }
 
+// D122: the folder Show in VS Code opens: a picked task's recorded repo, else this session's git top level or folder.
+export function drawnFolder(s: State): string | null {
+  if (s.picked) return s.picked.view?.repo || null
+  return s.facts?.cwdGit?.topLevel || s.facts?.cwd || null
+}
+
 // What decides a redraw: the drawn stage, task facts, Files and the branch.
 export function drawSig(s: State): string {
   const d = drawn(s)
@@ -483,6 +489,7 @@ const OPEN_DONE: Record<OpenAction, (label: string) => string> = {
   open: (l) => `Opened ${l}`,
   reveal: (l) => `Revealed ${l}`,
   finder: (l) => `Showed ${l} in Finder`,
+  vscode: (l) => `Opened ${l} in VS Code`,
 }
 
 function openText(r: PaneResource, action: OpenAction, res: ProcessResult): string {

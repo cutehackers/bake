@@ -120,10 +120,12 @@ export async function writeText($: any, path: string, text: string): Promise<voi
   }
 }
 
-// spec 2026-11-24-pane-workflow-docs D6: `open` (or `open -R` to reveal) on the Mac. A throw is an error result.
-export async function openPath($: any, target: string, reveal: boolean): Promise<ProcessResult> {
+// spec 2026-11-24-pane-workflow-docs D6: `open` (or `open -R` to reveal) on the Mac; main:D122: `code <folder>`, as
+// `code .` in that folder. A throw is an error result.
+export async function openPath($: any, target: string, action: 'open' | 'reveal' | 'finder' | 'vscode'): Promise<ProcessResult> {
+  const argv = action === 'reveal' ? ['open', '-R', target] : action === 'vscode' ? ['code', target] : ['open', target]
   try {
-    const r = await $.process.run(reveal ? ['open', '-R', target] : ['open', target])
+    const r = await $.process.run(argv)
     return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr }
   } catch (err) {
     return { error: firstLine(err) }

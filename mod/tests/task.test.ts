@@ -71,7 +71,8 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     if (e.argv[0] === 'git') w.log.push('git ' + (e.init?.cwd ?? '-') + ' ' + e.argv.slice(1).join(' '))
     // D109: the floor runs bake through node and the plugin's bin/bake.ts.
     // D112: open and open -R on the Mac.
-    if (e.argv[0] === 'open') {
+    // D122: code on the Mac.
+    if (e.argv[0] === 'open' || e.argv[0] === 'code') {
       w.log.push('run ' + argv)
       return w.openAnswer(e.argv)
     }
@@ -1220,4 +1221,26 @@ test('A158 (D121): the pane shows the current branch under the title and follows
   w.write('/repo/.git/HEAD', 'ref: refs/heads/bake/html-spec\n')
   await $.tool.call({ tool: 'Bash', command: 'git switch -c bake/html-spec' })
   expect((await paneText($)).split('\n')[1]).toBe('bake/html-spec')
+})
+
+// D122 (A159): Show in VS Code under the header runs `code <session folder>` on the Mac; a phone draws none.
+test('A159 (D122): Show in VS Code runs code on the session folder; a phone draws none', async ($: any, on: any) => {
+  const w = world(on)
+  seedTask(w)
+  w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  await desk.press({ key: 'vscode' })
+  expect(w.log.filter((l) => l.startsWith('run code'))).toEqual(['run code /repo'])
+  expect(w.toasts.at(-1)).toBe('Opened repo in VS Code')
+  w.openAnswer = () => ({ deny: 'spawn code ENOENT' })
+  await desk.press({ key: 'vscode' })
+  expect(w.toasts.at(-1)).toMatch(/^Could not open repo/)
+  await desk.unmount()
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect(await term.find({ key: 'vscode' })).toBeDefined()
+  await term.unmount()
+  const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...PANE })
+  expect(await phone.find({ key: 'vscode' })).toBeUndefined()
+  await phone.unmount()
 })

@@ -285,7 +285,7 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
       return { kind: 'copied', resource: e.resource, result }
     }
     case 'open-file':
-      return { kind: 'file-opened', resource: e.resource, action: e.action, result: await openPath($, e.resource.target, e.action === 'reveal') }
+      return { kind: 'file-opened', resource: e.resource, action: e.action, result: await openPath($, e.resource.target, e.action) }
     case 'write-file':
       await writeText($, e.path, e.text)
       return null
