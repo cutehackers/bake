@@ -143,3 +143,19 @@ test('A156 (6): task docs shows the .html spec when it is there, else the .md', 
   fs.writeFileSync(s.spec, '<!DOCTYPE html>\n<html><body><h1>New</h1></body></html>\n')
   assert.equal(specLine(), s.spec)
 })
+
+test('A156 (7): a flat layout spec new claims no folder; skeleton writes <id>.html beside the .md template', () => {
+  const w = world()
+  fs.mkdirSync(path.join(w.home, 'adapters'), { recursive: true })
+  const adapter = { project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, layout: { spec: 'docs/specs/{id}.md' } }
+  fs.writeFileSync(path.join(w.home, 'adapters', 'tool.json'), JSON.stringify(adapter))
+  const r = w.bake('spec', 'new', 'flat one')
+  assert.equal(r.status, 0, r.stderr)
+  const s = JSON.parse(r.stdout)
+  assert.equal(s.spec, path.join(w.repo, 'docs', 'specs', `${s.id}.html`))
+  assert.equal(fs.existsSync(path.join(w.repo, 'docs', 'specs', `${s.id}.md`)), false)
+  const k = w.bake('spec', 'skeleton', s.id)
+  assert.equal(k.status, 0, k.stderr)
+  assert.match(k.stdout, /skeleton written/)
+  assert.ok(fs.statSync(s.spec).isFile())
+})

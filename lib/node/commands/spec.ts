@@ -66,7 +66,8 @@ async function specNew(p: Project, a: Args): Promise<number> {
     const idPath = specIdPath(p, id)
     if ([...sp.specCandidates, sp.tasksDir, sp.researchDir, idPath].some((x) => x !== undefined && fs.existsSync(x))) continue
     const dir = path.dirname(sp.spec)
-    if (idPath !== sp.spec) {
+    // A flat layout's id path is the spec file itself (one of its candidates, main:D119).
+    if (!sp.specCandidates.includes(idPath)) {
       // Folder layout: making the spec's own folder claims the id.
       fs.mkdirSync(path.dirname(idPath), { recursive: true })
       try {
@@ -115,7 +116,7 @@ function specList(p: Project): number {
     }
     rows.push([e.id, specStatus(text)])
   }
-  // Loose .md files beside spec folders are specs from before D44; in a flat layout the files are the specs.
+  // Loose .md (or .html, main:D119) files beside spec folders are specs from before D44; in a flat layout the files are the specs.
   if (isFolderLayout(layoutOf(p))) {
     let names: fs.Dirent[] = []
     try {
@@ -123,7 +124,7 @@ function specList(p: Project): number {
     } catch {
       // no specs yet
     }
-    for (const e of names) if (e.isFile() && e.name.endsWith('.md')) rows.push([e.name, '-'])
+    for (const e of names) if (e.isFile() && /\.(md|html)$/.test(e.name)) rows.push([e.name, '-'])
   }
   for (const [name, status] of rows.sort((x, y) => x[0].localeCompare(y[0]))) out(`${name}  ${status}`)
   return 0
