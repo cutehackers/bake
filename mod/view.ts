@@ -91,13 +91,13 @@ function floorBack(el: El, dispatch: Dispatch, terminal: boolean): unknown {
   return terminal ? el.Button({ key: 'floor-back', onPress, children: ['← Floor'] }) : el.Button({ key: 'floor-back', plain: true, label: '← Floor', onPress })
 }
 
-// main:D122: Show in VS Code under the header runs `code <folder>` on the Mac. A phone draws none (D110).
+// main:D122: the VS Code button under the header runs `code <folder>` on the Mac. A phone draws none (D110).
 function vscodeButton(el: El, dispatch: Dispatch, s: State, f: Frame, terminal: boolean): unknown | null {
   const folder = drawnFolder(s)
   if (!folder || f.surface === 'mobile') return null
   const label = folder.split('/').filter(Boolean).pop() || folder
   const onPress = (press: Press) => dispatch({ kind: 'open-file', target: folder, label, action: 'vscode', mobile: isMobile(press) })
-  return el.Button({ key: 'vscode', plain: true, label: terminal ? '[Show in VS Code]' : 'Show in VS Code', onPress })
+  return el.Button({ key: 'vscode', plain: true, label: terminal ? '[VS Code]' : 'VS Code', onPress })
 }
 
 // spec 2026-11-24-pane-workflow-docs D6, D14: the actions drawn as their own buttons. `finder` runs `open` on the folder.

@@ -1223,8 +1223,8 @@ test('A158 (D121): the pane shows the current branch under the title and follows
   expect((await paneText($)).split('\n')[1]).toBe('bake/html-spec')
 })
 
-// D122 (A159): Show in VS Code under the header runs `code <session folder>` on the Mac; a phone draws none.
-test('A159 (D122): Show in VS Code runs code on the session folder; a phone draws none', async ($: any, on: any) => {
+// D122 (A159): the VS Code button under the header runs `code <session folder>` on the Mac; a phone draws none.
+test('A159 (D122): the VS Code button runs code on the session folder; a phone draws none', async ($: any, on: any) => {
   const w = world(on)
   seedTask(w)
   w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))

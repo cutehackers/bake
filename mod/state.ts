@@ -421,7 +421,7 @@ export function drawnBranch(s: State): string | null {
   return s.picked ? (s.picked.view?.branch ?? null) : s.branch
 }
 
-// D122: the folder Show in VS Code opens: a picked task's recorded repo, else this session's git top level or folder.
+// D122: the folder the VS Code button opens: a picked task's recorded repo, else this session's git top level or folder.
 export function drawnFolder(s: State): string | null {
   if (s.picked) return s.picked.view?.repo || null
   return s.facts?.cwdGit?.topLevel || s.facts?.cwd || null

@@ -16,7 +16,7 @@ export interface TermLine {
   color?: string
   bold?: boolean
   dim?: boolean
-  // main:D122: the branch line, so the mod can put Show in VS Code beside it.
+  // main:D122: the branch line, so the mod can put the VS Code button beside it.
   role?: 'branch'
 }
 
