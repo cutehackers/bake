@@ -42,7 +42,10 @@ export interface SpecEntry {
 }
 
 export interface SpecPaths {
+  // Where a new spec goes: the `.html` candidate (main:D119).
   spec: string
+  // Every file name the spec may have, `.html` first.
+  specCandidates: string[]
   tasksDir?: string
   researchDir?: string
 }
@@ -106,18 +109,22 @@ function glob(template: string, dir: boolean): string[] {
   return walk(segs.slice(0, first).join(path.sep) || path.sep, segs.slice(first))
 }
 
-// main:D119 (1): the spec file on disk among the candidates of a template path (`.html` first), else the `.html`
-// one, where a new spec goes.
+// main:D119 (1): the spec file on disk among the candidates of a template path (`.html` first), or undefined.
+export function presentSpecFile(templatePath: string): string | undefined {
+  return specFileCandidates(templatePath).find((f) => fs.existsSync(f))
+}
+
+// The spec file on disk, else the `.html` candidate, where a new spec goes.
 export function existingSpecFile(templatePath: string): string {
-  const c = specFileCandidates(templatePath)
-  return c.find((f) => fs.existsSync(f)) ?? c[0]
+  return presentSpecFile(templatePath) ?? specFileCandidates(templatePath)[0]
 }
 
 // Where a spec's files go, whether or not they exist (for `bake spec new` and `bake task files`). A new spec is
 // HTML (main:D119).
 export function specPaths(p: SpecProject, id: string): SpecPaths {
   const l = layoutOf(p)
-  const out: SpecPaths = { spec: specFileCandidates(absolute(p, fillId(l.spec, id)))[0] }
+  const specCandidates = specFileCandidates(absolute(p, fillId(l.spec, id)))
+  const out: SpecPaths = { spec: specCandidates[0], specCandidates }
   if (l.tasks) out.tasksDir = path.dirname(absolute(p, fillId(l.tasks, id)))
   if (l.research) out.researchDir = path.dirname(absolute(p, fillId(l.research, id)))
   return out

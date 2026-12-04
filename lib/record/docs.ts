@@ -1,7 +1,7 @@
 // One task's workflow documents (spec 2026-11-24-pane-workflow-docs D1, D2, D4, D5, I1, I4, I5). Pure: no node
 // built-ins and no file reads, so the pane, its remote chips and `bake task docs` draw the same list.
 
-import { specFileCandidates, specLocation } from '../speclayout.ts'
+import { specLocation } from '../speclayout.ts'
 import { htmlTitle, isHtmlSpec } from '../spechtml.ts'
 import type { ResolvedLayout } from '../speclayout.ts'
 import type { TaskView } from './fold.ts'
@@ -81,8 +81,7 @@ export function workflowDocs(view: TaskView, layout: ResolvedLayout, roots: DocR
   const inRepo = (p: string | null): string | null => (!p ? null : p.startsWith('/') ? normalize(p) : roots.repo ? normalize(`${roots.repo}/${p}`) : null)
   const specPath = inRepo(view.specPath)
   const tasksDir = inRepo(view.tasksDir)
-  const candidates = loc ? specFileCandidates(loc.spec) : []
-  const layoutSpec = loc ? normalize(roots.specFile && candidates.includes(roots.specFile) ? roots.specFile : loc.spec) : null
+  const layoutSpec = loc ? normalize(roots.specFile ?? loc.spec) : null
   const layoutTasks = loc?.tasks ? normalize(loc.tasks) : null
 
   path('task', 'record', 'Task record', roots.taskDir, 'dir', 'record')

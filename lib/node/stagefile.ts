@@ -321,8 +321,8 @@ export async function applyEvent(p: Project, sessionId: string, ev: BakeEvent, n
     // repo root repoFor picks from the task's recorded repo.
     const specAt = view?.specId ? specLocation(p.adapter, view.specId, { repo: specRepo(p, view.repo), homeSpecs: p.dirs.specs })?.spec : null
     // main:D119 (1): an edit to the held spec's `.html` or `.md` file.
-    const heldSpecs = specAt ? specFileCandidates(specAt).map(realPath) : []
-    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && heldSpecs.includes(abs))))
+    const heldSpec = () => Boolean(specAt && specFileCandidates(specAt).some((f) => realPath(f) === abs))
+    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && heldSpec())))
     const step = stepFlow(flow, { moved, spec_edited: specEdit, stage: base.stage, has_task: held, subagent: isSubagentCall(ev) })
     flow = step.flow
     warning = step.warning

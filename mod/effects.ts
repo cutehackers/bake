@@ -22,7 +22,7 @@ import type { TaskView } from '../lib/record/fold.ts'
 import { restoredStage } from '../lib/record/progress.ts'
 import { RECORD_FILE, recordPath, taskFolder } from '../lib/record/files.ts'
 import { effectiveLayout, specFileCandidates, specLocation } from '../lib/speclayout.ts'
-import { loadSpecTitle, MtimeCache, parseGitHead, parseSpecTitle, parseState, parseTaskRecord, readOnce } from '../lib/io.ts'
+import { firstSpecValue, loadSpecTitle, MtimeCache, parseGitHead, parseSpecTitle, parseState, parseTaskRecord, readOnce } from '../lib/io.ts'
 import type { LoadedAdapter } from '../lib/io.ts'
 import type { Adapter } from '../lib/types.ts'
 import { FLOOR_MS, initialState, PANE, reduce } from './state.ts'
@@ -238,13 +238,10 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
     case 'read-head':
       return { kind: 'head-read', cont: e.cont, value: (await c.heads.get(e.path)).value }
     case 'read-spec-title': {
-      // main:D119 (1): the `.html` beside the template path first, then the `.md`.
-      let value: string | null = null
-      for (const f of specFileCandidates(e.path)) {
+      const value = await firstSpecValue(e.path, async (f) => {
         if (e.forget) c.specTitles.forget(f)
-        value = (await c.specTitles.get(f)).value
-        if (value !== null) break
-      }
+        return (await c.specTitles.get(f)).value
+      })
       return { kind: 'spec-title-read', cont: e.cont, path: e.path, value }
     }
     case 'read-title':
@@ -285,7 +282,7 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
       return { kind: 'copied', resource: e.resource, result }
     }
     case 'open-file':
-      return { kind: 'file-opened', resource: e.resource, action: e.action, result: await openPath($, e.resource.target, e.action) }
+      return { kind: 'file-opened', label: e.label, action: e.action, result: await openPath($, e.target, e.action) }
     case 'write-file':
       await writeText($, e.path, e.text)
       return null
@@ -344,10 +341,10 @@ async function makeDocs($: any, rt: Runtime, e: EffectOf<'make-docs'>): Promise<
     const repo = await repoForStat(e.roots, e.view.repo, rt.io.reader.stat)
     // main:D119 (1): the spec file on disk, `.html` first; neither there gives the `.html` one.
     const loc = e.view.specId ? specLocation(e.adapter, e.view.specId, { repo, homeSpecs: e.specsHome }) : null
-    let specFile: string | undefined
-    for (const f of loc ? specFileCandidates(loc.spec) : []) if (await present($, f)) { specFile = f; break }
-    const list = paneResources(e.view, effectiveLayout(e.adapter, e.specsHome), { taskDir: e.taskDir, specStatus: e.specsHome, repo, ...(specFile ? { specFile } : {}) })
     const found: Record<string, boolean> = {}
+    let specFile: string | undefined
+    for (const f of loc ? specFileCandidates(loc.spec) : []) if ((found[f] = await present($, f))) { specFile = f; break }
+    const list = paneResources(e.view, effectiveLayout(e.adapter, e.specsHome), { taskDir: e.taskDir, specStatus: e.specsHome, repo, ...(specFile ? { specFile } : {}) })
     for (const r of list) if (r.kind === 'path' && !(r.target in found)) found[r.target] = await present($, r.target)
     return { key: e.key, id: e.id, repo, list, exists: found, taskFiles: e.view.taskFiles }
   } catch {
@@ -438,8 +435,7 @@ async function loadFloor($: any, rt: Runtime, e: EffectOf<'load-floor'>): Promis
       const specPath = view.specId ? await specFileOf(view) : null
       // spec.md is read only when its path is new or its mtime moved; a missing or unreadable file gives null (the
       // spec id is drawn) and is looked at again next round (FloorCache).
-      let title: string | null = null
-      for (const f of specPath ? specFileCandidates(specPath) : []) if ((title = await c.floorTitles.get(f)) !== null) break
+      const title = specPath ? await firstSpecValue(specPath, (f) => c.floorTitles.get(f)) : null
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
       // O4: the row's title is the summary's (titleOf with the spec title read above).
       tasks.push({ id, project, title: summary.title, status: row.status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })

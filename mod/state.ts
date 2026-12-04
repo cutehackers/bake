@@ -278,8 +278,8 @@ export type Effect =
   | { kind: 'toast'; text: string }
   // → copied
   | { kind: 'copy'; resource: PaneResource; surface: unknown }
-  // → file-opened: `open` (or `open -R` for reveal, `code` for vscode) on the resource.
-  | { kind: 'open-file'; resource: PaneResource; action: OpenAction }
+  // → file-opened: `open` (or `open -R` for reveal, `code` for vscode) on `target`; `label` names it in the toast.
+  | { kind: 'open-file'; target: string; label: string; action: OpenAction }
   | { kind: 'write-file'; path: string; text: string }
   // A pass ended: a handler waiting for it (tool.call before next(e), a command's reply) goes on.
   | { kind: 'pass-done'; seq: number }
@@ -310,7 +310,7 @@ export type Msg =
   | { kind: 'floor-confirm'; args: string[] }
   | { kind: 'floor-cancel' }
   | { kind: 'copy'; resource: PaneResource; surface: unknown }
-  | { kind: 'open-file'; resource: PaneResource; action: OpenAction; mobile: boolean }
+  | { kind: 'open-file'; target: string; label: string; action: OpenAction; mobile: boolean }
   | { kind: 'log'; entry: Record<string, unknown>; now: number }
   // effect results
   | {
@@ -352,7 +352,7 @@ export type Msg =
   | { kind: 'pane-opened'; placed: boolean; reason?: string | null; log: boolean; now: number }
   | { kind: 'bake-ran'; result: ProcessResult; now: number }
   | { kind: 'copied'; resource: PaneResource; result: { isCopied: boolean; reason?: string } }
-  | { kind: 'file-opened'; resource: PaneResource; action: OpenAction; result: ProcessResult }
+  | { kind: 'file-opened'; label: string; action: OpenAction; result: ProcessResult }
   // F3: an effect threw. The State stays; a pass goes on from the next step.
   | { kind: 'failed'; effect: Effect; error: string }
 
@@ -492,10 +492,10 @@ const OPEN_DONE: Record<OpenAction, (label: string) => string> = {
   vscode: (l) => `Opened ${l} in VS Code`,
 }
 
-function openText(r: PaneResource, action: OpenAction, res: ProcessResult): string {
-  if ('error' in res) return `Could not open ${r.label} (${firstLine(res.error)})`
-  if (res.exitCode === 0) return OPEN_DONE[action](r.label)
-  return `Could not open ${r.label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
+function openText(label: string, action: OpenAction, res: ProcessResult): string {
+  if ('error' in res) return `Could not open ${label} (${firstLine(res.error)})`
+  if (res.exitCode === 0) return OPEN_DONE[action](label)
+  return `Could not open ${label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
 }
 
 // --- running a pass ---
@@ -808,7 +808,7 @@ export function reduce(s: State, m: Msg): Out {
       return { state: s, effects: [{ kind: 'copy', resource: m.resource, surface: m.surface }] }
     case 'open-file':
       // A press from a phone does nothing: the window would open where no one sees it (D110).
-      return { state: s, effects: m.mobile ? [] : [{ kind: 'open-file', resource: m.resource, action: m.action }] }
+      return { state: s, effects: m.mobile ? [] : [{ kind: 'open-file', target: m.target, label: m.label, action: m.action }] }
     case 'log':
       return logged(s, m.entry, m.now)
     case 'project-loaded':
@@ -858,7 +858,7 @@ export function reduce(s: State, m: Msg): Out {
     case 'copied':
       return { state: s, effects: [{ kind: 'toast', text: copyNotice(m.resource, m.result, s.userHome) }] }
     case 'file-opened':
-      return { state: s, effects: [{ kind: 'toast', text: openText(m.resource, m.action, m.result) }] }
+      return { state: s, effects: [{ kind: 'toast', text: openText(m.label, m.action, m.result) }] }
     case 'failed': {
       const cont = 'cont' in m.effect ? m.effect.cont : null
       if (!cont) return { state: s, effects: [] }

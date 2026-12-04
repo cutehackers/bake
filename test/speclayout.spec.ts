@@ -179,6 +179,7 @@ test('specFiles: the flat layout finds specs and their task files by the templat
   // main:D119: a new spec is the .html beside the template path.
   assert.deepEqual(specPaths(proj(repo, { layout: FLAT }), '2026-11-12-login'), {
     spec: path.join(repo, 'docs/design/specs/2026-11-12-login.html'),
+    specCandidates: [path.join(repo, 'docs/design/specs/2026-11-12-login.html'), path.join(repo, 'docs/design/specs/2026-11-12-login.md')],
     tasksDir: path.join(repo, '.tasks/2026-11-12-login'),
   })
 })
@@ -200,6 +201,7 @@ test('specFiles: the folder layout finds spec folders, tasks and research', () =
   assert.equal(found[1].spec, path.join(repo, 'docs/specs/2026-11-13-empty/spec.html'))
   assert.deepEqual(specPaths(proj(repo, { layout: FOLDER }), '2026-11-12-x'), {
     spec: path.join(repo, 'docs/specs/2026-11-12-x/spec.html'),
+    specCandidates: [path.join(repo, 'docs/specs/2026-11-12-x/spec.html'), path.join(repo, 'docs/specs/2026-11-12-x/spec.md')],
     tasksDir: path.join(repo, 'docs/specs/2026-11-12-x/tasks'),
     researchDir: path.join(repo, 'docs/specs/2026-11-12-x/research'),
   })

@@ -40,7 +40,7 @@ import { isOpen, needsCleanup, titleOf } from '../../record/fold.ts'
 import type { TaskView } from '../../record/fold.ts'
 import { stageFact } from '../../record/progress.ts'
 import { createdLine, endedLine, prLine, pushedLine, specLine, taskFilesLine } from '../../record/lines.ts'
-import { specFileCandidates, specLocation } from '../../speclayout.ts'
+import { specLocation } from '../../speclayout.ts'
 import { loadSpecTitle } from '../../io.ts'
 import { nodeReader } from '../reader.ts'
 import { maskSecrets } from '../../mask.ts'
@@ -48,7 +48,7 @@ import { workflowDocs } from '../../record/docs.ts'
 import { GROUP_TITLE, shortPath } from '../../view/files.ts'
 import type { DocEntry, DocGroup } from '../../record/docs.ts'
 import { isSpecId } from '../../spec.ts'
-import { layoutOf, specFiles, specPaths, specRepo } from '../specs.ts'
+import { layoutOf, presentSpecFile, specFiles, specPaths, specRepo } from '../specs.ts'
 import { CliError, err, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
@@ -215,7 +215,7 @@ async function docs(a: Args): Promise<number> {
   const repo = specRepo(p, v.repo)
   // main:D119 (1): the spec file on disk, `.html` first.
   const loc = v.specId ? specLocation(p.adapter, v.specId, { repo, homeSpecs: p.dirs.specs }) : null
-  const specFile = loc ? specFileCandidates(loc.spec).find((f) => fs.existsSync(f)) : undefined
+  const specFile = loc ? presentSpecFile(loc.spec) : undefined
   const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo, ...(specFile ? { specFile } : {}) }
   const layout = layoutOf(p)
   // The tasks folder is the first `tasks` entry workflowDocs gives (I1: no second path rule here).

@@ -238,5 +238,5 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
     ? (ctx.holder ? `Held by session ${ctx.holder.slice(0, 8)} · view only` : 'No session holds it · view only')
     : ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
   const spec = ctx?.spec ? `Spec: ${ctx.spec}` : null
-  return { title: `Bake · ${state.project} · ${skill}`, branch: branch || null, stage: state.stage === null ? null : label, progress, card, phases, choices, offRoute, task, elsewhere, spec }
+  return { title: `Bake · ${state.project} · ${skill}`, branch, stage: state.stage === null ? null : label, progress, card, phases, choices, offRoute, task, elsewhere, spec }
 }

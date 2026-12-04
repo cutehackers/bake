@@ -52,11 +52,10 @@ export function copyNotice(r: Pick<PaneResource, 'label' | 'kind' | 'target'>, r
 }
 
 // spec 2026-11-24-pane-workflow-docs D6, D14: what a press does. open: the default application; reveal: the file in
-// Finder; finder: a folder in Finder; copy: the path or branch to the clipboard; link: a web page; vscode: the
-// session folder in VS Code (main:D122, the pane header only).
-export type FileAction = 'open' | 'reveal' | 'finder' | 'copy' | 'link' | 'vscode'
+// Finder; finder: a folder in Finder; copy: the path or branch to the clipboard; link: a web page.
+export type FileAction = 'open' | 'reveal' | 'finder' | 'copy' | 'link'
 
-const ACTION_LABEL: Record<FileAction, string> = { open: 'Open', reveal: 'Reveal', finder: 'Show in Finder', copy: 'Copy', link: 'Link', vscode: 'Show in VS Code' }
+const ACTION_LABEL: Record<FileAction, string> = { open: 'Open', reveal: 'Reveal', finder: 'Show in Finder', copy: 'Copy', link: 'Link' }
 
 // D14 (3): every action has a word; the terminal draws it as a text button (`[Open]`).
 export function actionLabel(a: FileAction, terminal = false): string {

@@ -53,7 +53,7 @@ export function bodyLine(lines: string[]): number {
  */
 export function visibleLines(text: string): string[] {
   const lines = text.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l))
-  const body = lines.findIndex((l) => /<body\b/i.test(l))
+  const body = bodyLine(lines)
   const out: string[] = []
   // `raw`: inside <style> or <script> up to its end tag. `tag`: inside a start or end tag, quotes respected.
   let state: 'text' | 'tag' | 'comment' | 'raw' = 'text'
@@ -91,13 +91,6 @@ export function visibleLines(text: string): string[] {
     }
     out.push(body >= 0 && i <= body ? '' : unescapeHtml(vis))
   }
-  return out
-}
-
-/** `data-<name>="<value>"` attributes of one start tag, values unescaped, in order. */
-export function dataAttributes(tag: string): { name: string; value: string }[] {
-  const out: { name: string; value: string }[] = []
-  for (const m of tag.matchAll(/\sdata-([a-z][a-z_-]*)="([^"]*)"/g)) out.push({ name: m[1], value: unescapeHtml(m[2]) })
   return out
 }
 

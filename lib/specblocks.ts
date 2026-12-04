@@ -289,7 +289,7 @@ export function parseSpec(id: string, spec: SourceFile, research: SourceFile[] =
   const index = findIndex(s)
   const format: SpecFormat = index ? 'blocks' : 'sections'
   const html = isHtmlSpec(spec.text)
-  const read = (f: SourceFile, fmt: SpecFormat, r: boolean) => (isHtmlSpec(f.text) ? parseHtmlFile(id, f, r) : parseFile(id, f, fmt, r))
+  const read = (f: SourceFile, fmt: SpecFormat, r: boolean) => ((f === spec ? html : isHtmlSpec(f.text)) ? parseHtmlFile(id, f, r) : parseFile(id, f, fmt, r))
   const blocks = read(spec, format, false)
   for (const r of research) blocks.push(...read(r, 'blocks', true))
   // A Markdown section is its `## ` heading; an HTML one is its `<h2>` text (main:D119).
@@ -316,8 +316,7 @@ function parseHtmlFile(spec: string, file: SourceFile, research: boolean): Block
     const l = lines[i]
     const sec = /<section\b[^>]*\bdata-section="(\d+)"/.exec(l)
     if (sec) section = Number(sec[1])
-    else if (/<section\b/.test(l)) section = null
-    if (/<\/section\s*>/.test(l) && !sec) section = null
+    else if (/<\/?section\b/.test(l)) section = null
     const head = BLOCK_START.exec(l)
     if (!head) continue
     const fields: Field[] = []
@@ -563,11 +562,8 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
   for (const s of all) for (const b of s.blocks) for (const t of targets(all, b, ['replaces'])) replaced.add(keyOf(t))
   const coveredBy = (b: Block) => coveringIn(all, all, new Set([keyOf(b)]))
 
-  const refCache = new Map<string, string[]>()
-  const refsOf = (path: string) => {
-    if (!refCache.has(path)) refCache.set(path, refLines(spec, spec.files.find((f) => f.path === path) ?? { path, text: '' }))
-    return refCache.get(path)!
-  }
+  const refs = new Map(spec.files.map((f) => [f.path, refLines(spec, f)]))
+  const refsOf = (path: string) => refs.get(path) ?? []
   const seen = new Set<string>()
   for (const b of spec.blocks) {
     const self = keyOf(b)
@@ -822,21 +818,27 @@ export function setEvidence(text: string, aId: string, value: string): string | 
     if (f[1] === 'evidence') { at = k; break }
   }
   if (at < 0) return null
-  const offsets: number[] = [0]
-  for (let i = 0; i < text.length; i++) if (text[i] === '\n') offsets.push(i + 1)
-  const from = offsets[at]
-  const to = from + s.lines[at].length
   // One inert line (review 2026-11-12): line breaks become spaces and HTML comment markers are escaped, so the
   // value can neither add lines to the block nor hide the rest of the spec when it is rendered.
-  const v = value.replace(/\s*[\r\n]+\s*/g, ' ').trim().replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;')
-  return text.slice(0, from) + (v ? `- evidence: ${v}` : '- evidence:') + text.slice(to)
+  const v = oneLine(value).replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;')
+  return replaceLine(text, at, s.lines[at].length, v ? `- evidence: ${v}` : '- evidence:')
+}
+
+const oneLine = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+
+/** `text` with line `at` (0-based, `len` characters without its line break) replaced by `line`. */
+function replaceLine(text: string, at: number, len: number, line: string): string {
+  let from = 0
+  for (let i = 0; i < at; i++) from = text.indexOf('\n', from) + 1
+  return text.slice(0, from) + line + text.slice(from + len)
 }
 
 /** HTML spec: only the value of `data-evidence` in block `aId` changes, escaped, on one line (main:D119 (6)). */
 function setHtmlEvidence(text: string, aId: string, value: string): string | null {
   if (aId[0] !== 'A') return null
   const { lines } = scan(text)
-  const head = lines.findIndex((l, i) => i > bodyLine(lines) && BLOCK_START.exec(l)?.slice(1, 3).join('') === aId)
+  const body = bodyLine(lines)
+  const head = lines.findIndex((l, i) => i > body && BLOCK_START.exec(l)?.slice(1, 3).join('') === aId)
   if (head < 0 || BLOCK_START.exec(lines[head])![3]) return null
   let at = -1
   for (let k = head + 1; k < lines.length; k++) {
@@ -846,8 +848,5 @@ function setHtmlEvidence(text: string, aId: string, value: string): string | nul
     if (f[3]) break
   }
   if (at < 0) return null
-  const offsets: number[] = [0]
-  for (let i = 0; i < text.length; i++) if (text[i] === '\n') offsets.push(i + 1)
-  const v = value.replace(/\s*[\r\n]+\s*/g, ' ').trim()
-  return text.slice(0, offsets[at]) + evidenceAttr(lines[at], v) + text.slice(offsets[at] + lines[at].length)
+  return replaceLine(text, at, lines[at].length, evidenceAttr(lines[at], oneLine(value)))
 }

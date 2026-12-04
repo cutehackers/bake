@@ -10,7 +10,7 @@ import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths
 import type { LoadedSpecs } from '../specs.ts'
 import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
-import { isFolderLayout, specFileCandidates } from '../../speclayout.ts'
+import { isFolderLayout } from '../../speclayout.ts'
 import { htmlToText, isHtmlSpec } from '../../spechtml.ts'
 import { BAKE_ROOT } from '../home.ts'
 import { SPEC_STATUSES, isSpecId, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
@@ -64,7 +64,7 @@ async function specNew(p: Project, a: Args): Promise<number> {
     const id = n === 1 ? base : `${base}-${n}`
     const sp = specPaths(p, id)
     const idPath = specIdPath(p, id)
-    if ([...specFileCandidates(sp.spec.replace(/\.html$/, '.md')), sp.tasksDir, sp.researchDir, idPath].some((x) => x !== undefined && fs.existsSync(x))) continue
+    if ([...sp.specCandidates, sp.tasksDir, sp.researchDir, idPath].some((x) => x !== undefined && fs.existsSync(x))) continue
     const dir = path.dirname(sp.spec)
     if (idPath !== sp.spec) {
       // Folder layout: making the spec's own folder claims the id.
@@ -227,8 +227,8 @@ function evidenceFromReview(p: Project, spec: ParsedSpec, file: string, text: st
 }
 
 // main:D119 (2): the plugin's spec template with its stylesheet put in as one <style>.
-export const KIT_DIR = path.join(BAKE_ROOT, 'skills', 'bake', 'kit')
-export function skeletonText(id: string): string {
+const KIT_DIR = path.join(BAKE_ROOT, 'skills', 'bake', 'kit')
+function skeletonText(id: string): string {
   const tpl = fs.readFileSync(path.join(KIT_DIR, 'spec.html'), 'utf8')
   const css = fs.readFileSync(path.join(KIT_DIR, 'spec.css'), 'utf8').trim()
   return tpl.split('{{style}}').join(css).split('{{id}}').join(id)
@@ -239,8 +239,9 @@ export function skeletonText(id: string): string {
 function specSkeleton(p: Project, a: Args): number {
   const id = a._[1] ?? ''
   if (!isSpecId(id)) throw new CliError('bake spec skeleton <spec-id>  (YYYY-MM-DD-<slug>)')
-  const html = specPaths({ ...p, repoRoot: specRepo(p) }, id).spec
-  const there = specFileCandidates(html.replace(/\.html$/, '.md')).find((f) => fs.existsSync(f))
+  const sp = specPaths({ ...p, repoRoot: specRepo(p) }, id)
+  const html = sp.spec
+  const there = sp.specCandidates.find((f) => fs.existsSync(f))
   if (there) {
     out(`${there}: exists`)
     return 0

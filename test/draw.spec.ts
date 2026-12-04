@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { paneModel } from '../lib/view/pane.ts'
 import type { PaneTaskContext } from '../lib/view/pane.ts'
-import { actionLabel, filesModel, paneResources } from '../lib/view/files.ts'
+import { filesModel, paneResources } from '../lib/view/files.ts'
 import type { FileItem } from '../lib/view/files.ts'
 import type { ProgressSummary } from '../lib/view/summary.ts'
 import { renderFilesLines, renderFloorLines, renderLines, summaryLines } from '../lib/draw/term.ts'
@@ -504,7 +504,10 @@ test('A158 (D121): the title is Bake · project · skill and the branch is the s
   assert.equal(parseGitHead(''), null)
 })
 
-test('A159 (D122): the VS Code action has its word', () => {
-  assert.equal(actionLabel('vscode'), 'Show in VS Code')
-  assert.equal(actionLabel('vscode', true), '[Show in VS Code]')
+test('A159 (D122): the branch line is marked, so the button goes beside it even under a wrapped title', () => {
+  const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
+  const lines = renderLines(paneModel(BAKE_GRAPH, { ...s, project: 'a-very-long-project-name-that-wraps' }, 'bake', taskCtx(), 'main'), 24)
+  const at = lines.findIndex((l) => l.role === 'branch')
+  assert.ok(at > 1, lines.map((l) => l.text).join('\n'))
+  assert.equal(lines[at].text, 'main')
 })

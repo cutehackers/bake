@@ -95,14 +95,14 @@ function floorBack(el: El, dispatch: Dispatch, terminal: boolean): unknown {
 function vscodeButton(el: El, dispatch: Dispatch, s: State, f: Frame, terminal: boolean): unknown | null {
   const folder = drawnFolder(s)
   if (!folder || f.surface === 'mobile') return null
-  const resource: PaneResource = { label: folder.split('/').filter(Boolean).pop() || folder, kind: 'path', target: folder, group: 'project', role: 'folder', pathKind: 'dir' }
-  const onPress = (press: Press) => dispatch({ kind: 'open-file', resource, action: 'vscode', mobile: isMobile(press) })
-  return el.Button({ key: 'vscode', plain: true, label: actionLabel('vscode', terminal), onPress })
+  const label = folder.split('/').filter(Boolean).pop() || folder
+  const onPress = (press: Press) => dispatch({ kind: 'open-file', target: folder, label, action: 'vscode', mobile: isMobile(press) })
+  return el.Button({ key: 'vscode', plain: true, label: terminal ? '[Show in VS Code]' : 'Show in VS Code', onPress })
 }
 
 // spec 2026-11-24-pane-workflow-docs D6, D14: the actions drawn as their own buttons. `finder` runs `open` on the folder.
 const OPENS: FileAction[] = ['open', 'reveal', 'finder']
-const opens = (a: FileAction): a is OpenAction => OPENS.includes(a)
+const opens = (a: FileAction): a is Exclude<OpenAction, 'vscode'> => OPENS.includes(a)
 
 // spec 2026-11-24-pane-workflow-docs D4, D7, D11, D14: the Files list from filesModel, in groups with a header and a
 // count. A press on the name runs the item's primary action (D14 (3)): a file opens, a folder shows in Finder, a branch
@@ -113,7 +113,7 @@ function filesTree(el: El, dispatch: Dispatch, terminal: boolean, groups: FileGr
   if (!groups.length) return []
   const copy = (r: PaneResource) => (press: Press) => dispatch({ kind: 'copy', resource: r, surface: press?.surface })
   const run = (item: FileItem, a: FileAction) => (press: Press) =>
-    dispatch(opens(a) ? { kind: 'open-file', resource: item.resource, action: a, mobile: isMobile(press) } : { kind: 'copy', resource: item.resource, surface: press?.surface })
+    dispatch(opens(a) ? { kind: 'open-file', target: item.resource.target, label: item.resource.label, action: a, mobile: isMobile(press) } : { kind: 'copy', resource: item.resource, surface: press?.surface })
   const openers = (item: FileItem, i: number) =>
     item.actions.filter(opens).map((a) => el.Button({ key: `${a}-${i}`, plain: true, label: actionLabel(a, terminal), onPress: run(item, a) }))
   // The name: a Link for a web page, else a Button that runs the primary action.
@@ -302,7 +302,7 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   // D122: on the terminal the button sits beside the branch line, or beside the title when there is no branch.
   const head = textLines(Text, lines)
   if (code) {
-    const at = model.branch ? 1 : 0
+    const at = Math.max(0, lines.findIndex((l) => l.role === 'branch'))
     head[at] = Box({ key: 'head-row', flexDirection: 'row', gap: 1, children: [head[at], code] })
   }
   return Box({ flexDirection: 'column', children: [...top, ...head, ...(files.length ? [Text({ children: [''] })] : []), ...filesTree(el, dispatch, true, groups), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })

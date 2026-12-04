@@ -105,13 +105,17 @@ export function parseGitHead(text: string): string | null {
   return /^[0-9a-f]{7,}$/i.test(t) ? `detached ${t.slice(0, 7)}` : null
 }
 
-// main:D119 (1): the `.html` beside a template `.md` path first, then the `.md`.
-export async function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {
+// main:D119 (1): the first value `get` gives for the spec file candidates of a template path, `.html` first.
+export async function firstSpecValue<T>(path: string, get: (file: string) => Promise<T | null | undefined>): Promise<T | null> {
   for (const f of specFileCandidates(path)) {
-    const t = (await readOnce(reader, f, parseSpecTitle)) ?? null
-    if (t !== null) return t
+    const v = (await get(f)) ?? null
+    if (v !== null) return v
   }
   return null
+}
+
+export function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {
+  return firstSpecValue(path, (f) => readOnce(reader, f, parseSpecTitle))
 }
 
 // state/<session-id>.json: the JSON as written, typed by the caller (lib/node/stagefile.ts StateFile).
