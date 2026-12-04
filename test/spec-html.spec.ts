@@ -274,3 +274,10 @@ test('D119 (1): the spec file is the .html beside the template .md path, then th
   assert.deepEqual(specFileCandidates('docs/specs/x.md'), ['docs/specs/x.html', 'docs/specs/x.md'])
   assert.deepEqual(specFileCandidates('docs/specs/x.html'), ['docs/specs/x.html'])
 })
+
+test('D119: a ``` line in an HTML spec does not hide its index', () => {
+  const t = html.replace('<!-- bake: index -->', '<pre>\n```ts\n</pre>\n<!-- bake: index -->')
+  const h = parse(t, 'html')
+  assert.equal(h.format, 'blocks')
+  assert.notEqual(replaceIndex(t, renderIndex(h)), null)
+})

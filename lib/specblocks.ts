@@ -210,6 +210,8 @@ interface Scan { lines: string[]; fence: boolean[] }
 function scan(text: string): Scan {
   const lines = text.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l))
   const fence: boolean[] = []
+  // An HTML spec has no Markdown code fences (main:D119): a ``` line there is text, not a fence.
+  if (isHtmlSpec(text)) return { lines, fence: lines.map(() => false) }
   let inFence = false
   for (const l of lines) {
     const opener = /^\s*(```|~~~)/.test(l)
