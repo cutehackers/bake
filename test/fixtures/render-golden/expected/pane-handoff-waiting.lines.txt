@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |Task: Fix login redirect
 - - D |Direct · step 8 of 8
 - - - |

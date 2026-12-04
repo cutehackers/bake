@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - D |Direct · step 8 of 8
 - - - |
 yellow B - |⏸ YOUR TURN · Handoff stopped

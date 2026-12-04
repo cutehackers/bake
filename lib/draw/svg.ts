@@ -49,6 +49,11 @@ export function renderSvg(m: PaneModel, width = 360): string {
   let y = 20
   parts.push(text(x, y, 13, fit(m.title, inner, 13), 'font-weight="600"'))
   y += 17
+  // D121: the branch under the title.
+  if (m.branch) {
+    parts.push(text(x, y, 12, fit(m.branch, inner, 12), SOFT))
+    y += 16
+  }
   if (m.spec) {
     parts.push(text(x, y, 12, fit(m.spec, inner, 12)))
     y += 16

@@ -16,7 +16,7 @@ import { renderSvg } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
-import { adapterOf, drawn, drawnDocs } from './state.ts'
+import { adapterOf, drawn, drawnBranch, drawnDocs } from './state.ts'
 import type { Msg, OpenAction, State } from './state.ts'
 
 // One element maker: props in, an element out.
@@ -273,7 +273,7 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   const d = drawn(s)
   // A task picked on the floor may be another project's: draw it with that project's graph.
   const own = s.picked && s.picked.project !== s.stage.project ? adapterOf(s, s.picked.project) : s.ctx.adapter
-  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx)
+  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx, drawnBranch(s))
   const cols = Math.max(24, f.bodyColumns ?? 48)
   const docs = drawnDocs(s)
   // spec 2026-11-24-pane-workflow-docs D11: a remote surface folds task files; the stage marks the current documents.

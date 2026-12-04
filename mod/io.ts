@@ -200,6 +200,8 @@ export async function probeGit($: any, cwd: string): Promise<GitFacts | null> {
     remote: await gitLine($, cwd, ['remote', 'get-url', 'origin']),
     commonDir: await gitLine($, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
     topLevel: await gitLine($, cwd, ['rev-parse', '--show-toplevel']),
+    // D121: where HEAD is, so the pane can show the current branch.
+    gitDir: await gitLine($, cwd, ['rev-parse', '--absolute-git-dir']),
   }
   return f.remote === null && f.commonDir === null && f.topLevel === null ? null : f
 }

@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |Task: T1 · archived
 - - D |Direct · step 6 of 8
 - - - |

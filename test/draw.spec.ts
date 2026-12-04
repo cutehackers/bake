@@ -24,7 +24,7 @@ const text = (s: StageState, skill = 'team-flow') => renderLines(paneModel(BAKE_
 test('SPEC §4.6 example: a YOUR TURN card, step count on the route, phases, you marks, off-route summary', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
   const t = text(s)
-  assert.match(t, /bake · team-app · team-flow/)
+  assert.match(t, /Bake · team-app · team-flow/)
   assert.match(t, /Design-first · step 5 of 12/)
   assert.match(t, /⏸ YOUR TURN · Spec review/)
   assert.match(t, /Read the spec, then answer the question in the chat\./)
@@ -133,7 +133,7 @@ test('D45 bound and holding: the task title line under the title, no other-sessi
   assert.equal(m.task, 'Task: Fix login')
   assert.equal(m.elsewhere, null)
   const t = taskText(s, taskCtx())
-  assert.equal(t[0], 'bake · team-app · bake')
+  assert.equal(t[0], 'Bake · team-app · bake')
   assert.equal(t[1], 'Task: Fix login')
   assert.doesNotMatch(t.join('\n'), /Continued in session/)
   assert.match(t.join('\n'), /● Now · Implementation/)
@@ -310,7 +310,7 @@ test('A-4 resourceChip: the kind picks the badge; the meta is a file or folder n
 test('A-6 spec line: right above the Task line, one line cut with …, above Task in svg, absent without ctx.spec', () => {
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
   const t = taskText(s, taskCtx({ spec: 'pane 복사 알림' }))
-  assert.equal(t[0], 'bake · team-app · bake')
+  assert.equal(t[0], 'Bake · team-app · bake')
   assert.equal(t[1], 'Spec: pane 복사 알림')
   assert.equal(t[2], 'Task: Fix login')
   const long = 'a very long spec title that goes on and on well past the width of a narrow pane'
@@ -324,7 +324,7 @@ test('A-6 spec line: right above the Task line, one line cut with …, above Tas
   const specY = y(/<text x="14" y="([\d.]+)"[^>]*>Spec: Fix &lt;it&gt;</)
   const taskY = y(/<text x="14" y="([\d.]+)"[^>]*>Task: Fix login</)
   assert.ok(specY < taskY, `${specY} < ${taskY}`)
-  const titleY = y(/<text x="14" y="([\d.]+)"[^>]*>bake · team-app · bake</)
+  const titleY = y(/<text x="14" y="([\d.]+)"[^>]*>Bake · team-app · bake</)
   assert.ok(titleY < specY)
   // No spec, or no task: the output is as before.
   assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: null })).spec, null)
@@ -480,4 +480,26 @@ test('SVG drawn as an image keeps its text readable in light and dark: currentCo
     // The style comes first, before any drawn element.
     assert.match(s, /^<svg [^>]*><style>/)
   }
+})
+
+test('A158 (D121): the title is Bake · project · skill and the branch is the second line when known', async () => {
+  const { parseGitHead } = await import('../lib/io.ts')
+  const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
+  const m = paneModel(BAKE_GRAPH, s, 'bake', taskCtx(), 'feat/html-spec')
+  assert.equal(m.title, 'Bake · team-app · bake')
+  assert.equal(m.branch, 'feat/html-spec')
+  const lines = renderLines(m, 80)
+  assert.equal(lines[0].text, 'Bake · team-app · bake')
+  assert.equal(lines[1].text, 'feat/html-spec')
+  assert.equal(lines[1].dim, true)
+  assert.equal(lines[2].text, 'Task: Fix login')
+  const svg = renderSvg(m, 360)
+  const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((x) => x[1])
+  assert.deepEqual(texts.slice(0, 3), ['Bake · team-app · bake', 'feat/html-spec', 'Task: Fix login'])
+  const none = paneModel(BAKE_GRAPH, s, 'bake', taskCtx())
+  assert.equal(none.branch, null)
+  assert.equal(renderLines(none, 80)[1].text, 'Task: Fix login')
+  assert.equal(parseGitHead('ref: refs/heads/feat/x\n'), 'feat/x')
+  assert.equal(parseGitHead('1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b\n'), 'detached 1a2b3c4')
+  assert.equal(parseGitHead(''), null)
 })

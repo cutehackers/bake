@@ -22,7 +22,7 @@ import type { TaskView } from '../lib/record/fold.ts'
 import { restoredStage } from '../lib/record/progress.ts'
 import { RECORD_FILE, recordPath, taskFolder } from '../lib/record/files.ts'
 import { effectiveLayout, specFileCandidates, specLocation } from '../lib/speclayout.ts'
-import { loadSpecTitle, MtimeCache, parseSpecTitle, parseState, parseTaskRecord, readOnce } from '../lib/io.ts'
+import { loadSpecTitle, MtimeCache, parseGitHead, parseSpecTitle, parseState, parseTaskRecord, readOnce } from '../lib/io.ts'
 import type { LoadedAdapter } from '../lib/io.ts'
 import type { Adapter } from '../lib/types.ts'
 import { FLOOR_MS, initialState, PANE, reduce } from './state.ts'
@@ -58,6 +58,8 @@ interface Caches {
   ownRecords: MtimeCache<ReturnType<typeof parseTaskRecord>>
   pickedRecords: MtimeCache<ReturnType<typeof parseTaskRecord>>
   specTitles: MtimeCache<string | null>
+  // D121: the session folder's git HEAD.
+  heads: MtimeCache<string | null>
   // The floor's reads: spec titles, task records and JSON files (queue, status, state, inbox, project.json).
   floorTitles: FloorCache<string | null>
   floorRecords: FloorCache<ReturnType<typeof parseTaskRecord>>
@@ -96,6 +98,7 @@ export function createRuntime(): Runtime {
       ownRecords: new MtimeCache(r, parseTaskRecord),
       pickedRecords: new MtimeCache(r, parseTaskRecord),
       specTitles: new MtimeCache(r, parseSpecTitle),
+      heads: new MtimeCache(r, parseGitHead),
       floorTitles: new FloorCache(r, parseSpecTitle),
       floorRecords: new FloorCache(r, parseTaskRecord),
       floorJson: new FloorCache<any>(r, (t) => JSON.parse(t)),
@@ -232,6 +235,8 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
       return { kind: 'folder-checked', cont: e.cont, which: e.which, id: e.id, project: e.project, exists: await exists($, e.path, true) }
     case 'make-docs':
       return { kind: 'docs-made', cont: e.cont, which: e.which, id: e.id, key: e.key, taskDir: e.taskDir, docs: await makeDocs($, rt, e) }
+    case 'read-head':
+      return { kind: 'head-read', cont: e.cont, value: (await c.heads.get(e.path)).value }
     case 'read-spec-title': {
       // main:D119 (1): the `.html` beside the template path first, then the `.md`.
       let value: string | null = null

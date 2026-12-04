@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - D |Route not announced · step 3
 - - - |
 blue B - |● Now · Research

@@ -24,6 +24,8 @@ interface World {
   // What `open` on the Mac answers; a test swaps it (spec 2026-11-24-pane-workflow-docs F7).
   openAnswer: (argv: string[]) => unknown
   tick: () => void
+  // D121: what `git rev-parse --absolute-git-dir` answers; null fails it.
+  gitDir: string | null
   write: (path: string, text: string) => void
   append: (path: string, ev: Record<string, unknown>) => void
   remove: (prefix: string) => void
@@ -44,6 +46,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     open: () => ({ value: { isPlaced: true } }),
     openAnswer: () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }),
     tick: () => {},
+    gitDir: null,
     write(path, text) {
       w.files.set(path, text)
       w.mtimes.set(path, ++now)
@@ -78,6 +81,7 @@ function world(on: any, opts: { env?: Record<string, string>; sid?: string } = {
     }
     if (argv.includes('remote get-url')) return { value: { exitCode: 0, stdout: REMOTE, stderr: '' } }
     if (argv.includes('--git-common-dir')) return { value: { exitCode: 0, stdout: '/repo/.git', stderr: '' } }
+    if (argv.includes('--absolute-git-dir') && w.gitDir) return { value: { exitCode: 0, stdout: w.gitDir + '\n', stderr: '' } }
     return { value: { exitCode: 1, stdout: '', stderr: '' } }
   })
   on('fs.read', (_$: any, e: any) => {
@@ -289,7 +293,7 @@ test('A24(4) an unbound project-skill session draws as before', async ($: any, o
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'flow' })
   const t = await paneText($)
-  expect(t).toMatch(/bake · team-app · flow/)
+  expect(t).toMatch(/Bake · team-app · flow/)
   expect(t).toMatch(/Now · Team intake/)
   expect(t).not.toMatch(/Task:/)
   expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
@@ -357,7 +361,7 @@ test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the 
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T1' }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const t = await paneText($)
-  expect(t).toMatch(/bake · team-app · bake/)
+  expect(t).toMatch(/Bake · team-app · bake/)
   expect(t).toMatch(/Task: Fix login/)
   expect(w.log).toContain('list /h/adapters')
   expect(w.log.some((l) => l.startsWith('list ') && l.endsWith('/adapters') && l !== 'list /h/adapters')).toBe(false)
@@ -368,7 +372,7 @@ test('A29 BAKE_ADAPTERS_DIR overrides where adapters are read', async ($: any, o
   w.write('/ad/team-app.json', JSON.stringify(FLOW_TEAM))
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'flow' })
-  expect(await paneText($)).toMatch(/bake · team-app · flow/)
+  expect(await paneText($)).toMatch(/Bake · team-app · flow/)
   expect(w.log).toContain('list /ad')
   expect(w.log).not.toContain('list /h/adapters')
 })
@@ -381,7 +385,7 @@ test('D4 every context git call runs in the session cwd (R1)', async ($: any, on
   const w = world(on)
   await $.session.start({ source: 'startup', cwd: '/repo' })
   const git = w.log.filter((l) => l.startsWith('git '))
-  expect(git.length).toBe(3)
+  expect(git.length).toBe(4)
   for (const l of git) expect(l.startsWith('git /repo ')).toBe(true)
 })
 
@@ -392,7 +396,7 @@ test('D4 an unattended pane takes its project from BAKE_PROJECT', async ($: any,
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T1' }))
   await $.session.start({ source: 'startup', cwd: '/repo' })
   const t = await paneText($)
-  expect(t).toMatch(/bake · team-app · bake/)
+  expect(t).toMatch(/Bake · team-app · bake/)
   expect(t).toMatch(/Task: Fix login/)
 })
 
@@ -401,7 +405,7 @@ test('D4 an interactive pane ignores BAKE_PROJECT', async ($: any, on: any) => {
   w.write('/h/adapters/team-app.json', JSON.stringify(TEAM))
   await $.session.start({ source: 'startup', cwd: '/repo' })
   await $.tool.call({ tool: 'Skill', skill: 'bake' })
-  expect(await paneText($)).toMatch(/bake · repo · bake/)
+  expect(await paneText($)).toMatch(/Bake · repo · bake/)
 })
 
 test('D4 a relative BAKE_HOME resolves against the session cwd', async ($: any, on: any) => {
@@ -1202,4 +1206,18 @@ test('I6 the floor timer runs while the floor is shown; /bake-pane stops it and 
   w.tick()
   await new Promise((r) => setTimeout(r, 20))
   expect(w.log.filter((l) => l === 'list /h').length).toBe(lists)
+})
+
+test('A158 (D121): the pane shows the current branch under the title and follows a branch switch', async ($: any, on: any) => {
+  const w = world(on)
+  w.gitDir = '/repo/.git'
+  w.write('/repo/.git/HEAD', 'ref: refs/heads/main\n')
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  await $.tool.call({ tool: 'Skill', skill: 'bake' })
+  const lines = (await paneText($)).split('\n')
+  expect(lines[0]).toBe('Bake · repo · bake')
+  expect(lines[1]).toBe('main')
+  w.write('/repo/.git/HEAD', 'ref: refs/heads/bake/html-spec\n')
+  await $.tool.call({ tool: 'Bash', command: 'git switch -c bake/html-spec' })
+  expect((await paneText($)).split('\n')[1]).toBe('bake/html-spec')
 })

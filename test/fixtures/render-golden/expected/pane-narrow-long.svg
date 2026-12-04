@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="260" height="564" viewBox="0 0 260 564" font-family="-apple-system, system-ui, sans-serif">
 <style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
-<text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">bake · demo · bake</text>
+<text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">Bake · demo · bake</text>
 <text x="14" y="37" font-size="12" fill="currentColor" >Spec: A very long spec title that…</text>
 <text x="14" y="53" font-size="12" fill="currentColor" >Task: Move the login redirect aft…</text>
 <text x="14" y="69" font-size="11.5" fill="currentColor" fill-opacity="0.66">Research-first · step 6 of 13</text>

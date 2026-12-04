@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - D |Design-first · step 10 of 12
 - - - |
 blue B - |● Now · Verification

@@ -1,4 +1,4 @@
-- B - |bake · demo · teamflow
+- B - |Bake · demo · teamflow
 - - D |Route not announced · step 3
 - - - |
 blue B - |● Now · Check ?

@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - D |Route not chosen yet · step 1
 - - - |
 blue B - |● Now · Intake

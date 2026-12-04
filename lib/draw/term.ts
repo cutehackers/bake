@@ -58,6 +58,8 @@ function row(left: string, right: string, cols: number): string[] {
 export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const lines: TermLine[] = []
   push(lines, cols, { text: m.title, bold: true })
+  // D121: the branch under the title, cut to the pane width.
+  if (m.branch) lines.push({ text: clip(m.branch, cols), dim: true })
   // D54: the spec line is never wrapped; a long title is cut to the pane width.
   if (m.spec) lines.push({ text: clip(m.spec, cols) })
   if (m.task) push(lines, cols, { text: m.task })

@@ -95,6 +95,16 @@ export async function loadTaskRecord(reader: Reader, path: string, id: string): 
 // spec.md title: the first heading outside a code fence (lib/record/docs.ts specTitle).
 export const parseSpecTitle: Parse<string | null> = specTitle
 
+// D121: the branch a git HEAD file names: `ref: refs/heads/<name>` gives `<name>`, a sha `detached <7 chars>`.
+export function parseGitHead(text: string): string | null {
+  const t = text.trim()
+  if (!t) return null
+  const ref = /^ref:\s*refs\/heads\/(.+)$/.exec(t)
+  if (ref) return ref[1]
+  if (/^ref:/.test(t)) return t.slice(4).trim() || null
+  return /^[0-9a-f]{7,}$/i.test(t) ? `detached ${t.slice(0, 7)}` : null
+}
+
 // main:D119 (1): the `.html` beside a template `.md` path first, then the `.md`.
 export async function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {
   for (const f of specFileCandidates(path)) {
