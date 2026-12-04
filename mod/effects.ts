@@ -21,7 +21,7 @@ import { isOpen, taskListRow } from '../lib/record/fold.ts'
 import type { TaskView } from '../lib/record/fold.ts'
 import { restoredStage } from '../lib/record/progress.ts'
 import { RECORD_FILE, recordPath, taskFolder } from '../lib/record/files.ts'
-import { effectiveLayout, specLocation } from '../lib/speclayout.ts'
+import { effectiveLayout, specFileCandidates, specLocation } from '../lib/speclayout.ts'
 import { loadSpecTitle, MtimeCache, parseSpecTitle, parseState, parseTaskRecord, readOnce } from '../lib/io.ts'
 import type { LoadedAdapter } from '../lib/io.ts'
 import type { Adapter } from '../lib/types.ts'
@@ -233,8 +233,14 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
     case 'make-docs':
       return { kind: 'docs-made', cont: e.cont, which: e.which, id: e.id, key: e.key, taskDir: e.taskDir, docs: await makeDocs($, rt, e) }
     case 'read-spec-title': {
-      if (e.forget) c.specTitles.forget(e.path)
-      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: (await c.specTitles.get(e.path)).value }
+      // main:D119 (1): the `.html` beside the template path first, then the `.md`.
+      let value: string | null = null
+      for (const f of specFileCandidates(e.path)) {
+        if (e.forget) c.specTitles.forget(f)
+        value = (await c.specTitles.get(f)).value
+        if (value !== null) break
+      }
+      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value }
     }
     case 'read-title':
       return { kind: 'title-read', cont: e.cont, id: e.id, value: await loadSpecTitle(reader, e.path) }
@@ -331,7 +337,11 @@ async function loadProject($: any, rt: Runtime, e: EffectOf<'load-project'>): Pr
 async function makeDocs($: any, rt: Runtime, e: EffectOf<'make-docs'>): Promise<Docs | null> {
   try {
     const repo = await repoForStat(e.roots, e.view.repo, rt.io.reader.stat)
-    const list = paneResources(e.view, effectiveLayout(e.adapter, e.specsHome), { taskDir: e.taskDir, specStatus: e.specsHome, repo })
+    // main:D119 (1): the spec file on disk, `.html` first; neither there gives the `.html` one.
+    const loc = e.view.specId ? specLocation(e.adapter, e.view.specId, { repo, homeSpecs: e.specsHome }) : null
+    let specFile: string | undefined
+    for (const f of loc ? specFileCandidates(loc.spec) : []) if (await present($, f)) { specFile = f; break }
+    const list = paneResources(e.view, effectiveLayout(e.adapter, e.specsHome), { taskDir: e.taskDir, specStatus: e.specsHome, repo, ...(specFile ? { specFile } : {}) })
     const found: Record<string, boolean> = {}
     for (const r of list) if (r.kind === 'path' && !(r.target in found)) found[r.target] = await present($, r.target)
     return { key: e.key, id: e.id, repo, list, exists: found, taskFiles: e.view.taskFiles }
@@ -423,7 +433,8 @@ async function loadFloor($: any, rt: Runtime, e: EffectOf<'load-floor'>): Promis
       const specPath = view.specId ? await specFileOf(view) : null
       // spec.md is read only when its path is new or its mtime moved; a missing or unreadable file gives null (the
       // spec id is drawn) and is looked at again next round (FloorCache).
-      const title = specPath ? await c.floorTitles.get(specPath) : null
+      let title: string | null = null
+      for (const f of specPath ? specFileCandidates(specPath) : []) if ((title = await c.floorTitles.get(f)) !== null) break
       const summary = progressSummary(own.graph, drawnView, { project, skill, specTitle: title, fallbackTitle: typeof req?.title === 'string' ? req.title : null })
       // O4: the row's title is the summary's (titleOf with the spec title read above).
       tasks.push({ id, project, title: summary.title, status: row.status, stage, holder: view.holder ? view.holder.slice(0, 8) : null, mode: view.mode, waiting, summary })

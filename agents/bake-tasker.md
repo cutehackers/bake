@@ -6,7 +6,8 @@ model: sonnet
 ---
 
 First message: read the whole spec, its index (between `<!-- bake: index -->` and
-`<!-- bake: index end -->`) and its research files, and return a breakdown. Each task has these fields, in
+`<!-- bake: index end -->`) and its research files, and return a breakdown. For an HTML spec (`spec.html`)
+the dispatch gives its text from `bake spec text <spec-id>`: read that, not the tags of the HTML file. Each task has these fields, in
 this order:
 
 1. `id` (the task number)
@@ -29,7 +30,7 @@ working tree, so tasks that share a test helper, a fixture, a package manifest, 
 the same wave either. List in `files` every file a task writes, tests included. Write nothing yet.
 
 When the approved breakdown comes back with SendMessage, write one file per task in the tasks folder the
-dispatch gives, named with the pattern it gives (by default the `tasks/` folder beside `spec.md` and
+dispatch gives, named with the pattern it gives (by default the `tasks/` folder beside the spec file and
 `<n>-<slug>.md`), with one `## <field>` heading per field above, using the field names exactly as written
 (in English even when the task text is Korean), and unchecked `done-when` boxes. Reply with the paths.
 

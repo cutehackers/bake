@@ -16,12 +16,13 @@ Check, in this order:
 5. The repository's own rules (CLAUDE.md, AGENTS.md, standards docs).
 
 When you get a spec path, read the whole spec, its index (between `<!-- bake: index -->` and
-`<!-- bake: index end -->`) and its research files. Run `bake spec check <spec-id>`: each error line is a
+`<!-- bake: index end -->`) and its research files. For an HTML spec (`spec.html`), read it as text with
+`bake spec text <spec-id>` instead of its tags: each block prints as `### <ID>. <title>` and its fields. Run `bake spec check <spec-id>`: each error line is a
 `막음` finding. For each block the spec `replaces`, and each block of another spec whose behavior the diff
 changes, run `bake spec impact <spec-id>:<ID>` and check that the blocks it lists still hold; one that no
 longer holds is a `막음` finding.
 
-Then, for every acceptance criterion block (`### A<n>.`), check its evidence and write one line that starts
+Then, for every acceptance criterion block (`A<n>`), check its evidence and write one line that starts
 with the criterion ID under a heading `## 수용 근거` in your report. bake reads evidence only from that
 section, so write no other line there and do not start finding lines elsewhere with a criterion ID. Write evidence only in the report and never write evidence into
 the spec: the main session writes it with `bake spec evidence` after the review. Do not run

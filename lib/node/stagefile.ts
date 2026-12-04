@@ -16,7 +16,7 @@ import { gateRecords } from '../gates.ts'
 import { maskSecrets } from '../mask.ts'
 import { artifactMatches } from '../adapter.ts'
 import { forkParent } from '../fork.ts'
-import { artifactPatterns, specLocation } from '../speclayout.ts'
+import { artifactPatterns, specFileCandidates, specLocation } from '../speclayout.ts'
 import { afterSlice, emptyFlow, stepFlow } from '../mixedflow.ts'
 import type { Flow, FlowWarning } from '../mixedflow.ts'
 import { currentBranch } from './git.ts'
@@ -320,8 +320,9 @@ export async function applyEvent(p: Project, sessionId: string, ev: BakeEvent, n
     // spec 2026-11-24-arch-restructure D5: the held task's spec file is where the adapter layout puts it, under the
     // repo root repoFor picks from the task's recorded repo.
     const specAt = view?.specId ? specLocation(p.adapter, view.specId, { repo: specRepo(p, view.repo), homeSpecs: p.dirs.specs })?.spec : null
-    const heldSpec = specAt ? realPath(specAt) : null
-    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && abs === heldSpec)))
+    // main:D119 (1): an edit to the held spec's `.html` or `.md` file.
+    const heldSpecs = specAt ? specFileCandidates(specAt).map(realPath) : []
+    const specEdit = Boolean(abs && ((rel && artifactMatches(artifactPatterns(p.adapter).spec, rel)) || (held && heldSpecs.includes(abs))))
     const step = stepFlow(flow, { moved, spec_edited: specEdit, stage: base.stage, has_task: held, subagent: isSubagentCall(ev) })
     flow = step.flow
     warning = step.warning

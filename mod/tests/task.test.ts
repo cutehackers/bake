@@ -800,8 +800,9 @@ test('A-9 (D54) an unbound session never stats or reads specs/', async ($: any, 
   expect(w.log.filter((l) => l.includes('/specs/')).length).toBe(0)
   await $.command.run({ command: 'bake-pane', args: '' })
   expect(await paneText($)).not.toMatch(/Spec:/)
-  // D73: /bake-pane's pick list reads only the listed tasks' spec.md for their titles.
-  expect(w.log.filter((l) => l.includes('/specs/'))).toEqual(['read ' + SPEC_MD])
+  // D73: /bake-pane's pick list reads only the listed tasks' spec file for their titles: spec.html first, then
+  // spec.md (main:D119).
+  expect(w.log.filter((l) => l.includes('/specs/'))).toEqual(['read ' + SPEC_MD.replace(/\.md$/, '.html'), 'read ' + SPEC_MD])
 })
 
 test('A-10 (D54) /bake-pane and /bake-floor answer one line: opened, waiting for room, or could not open', async ($: any, on: any) => {

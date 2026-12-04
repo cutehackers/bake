@@ -4,6 +4,7 @@
 
 import { validateAdapter } from './adapter.ts'
 import { specTitle } from './record/docs.ts'
+import { specFileCandidates } from './speclayout.ts'
 import { parseRecord } from './record/record.ts'
 import type { ParsedRecord, TaskRecord } from './record/record.ts'
 import type { Adapter } from './types.ts'
@@ -94,8 +95,13 @@ export async function loadTaskRecord(reader: Reader, path: string, id: string): 
 // spec.md title: the first heading outside a code fence (lib/record/docs.ts specTitle).
 export const parseSpecTitle: Parse<string | null> = specTitle
 
+// main:D119 (1): the `.html` beside a template `.md` path first, then the `.md`.
 export async function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {
-  return (await readOnce(reader, path, parseSpecTitle)) ?? null
+  for (const f of specFileCandidates(path)) {
+    const t = (await readOnce(reader, f, parseSpecTitle)) ?? null
+    if (t !== null) return t
+  }
+  return null
 }
 
 // state/<session-id>.json: the JSON as written, typed by the caller (lib/node/stagefile.ts StateFile).

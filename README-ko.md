@@ -93,7 +93,7 @@ bake는 저장소마다 adapter 파일 하나(`~/.bake/adapters/<project>.json`)
 
    답을 바꾸려면 다른 답으로 `bake adapter approve`를 다시 실행한다.
 
-3. spec 하나는 폴더 하나(`specs/<YYYY-MM-DD>-<slug>/`)이고 `spec.md`, `research/`, `tasks/`가 들어간다. `bake spec list`가 spec마다
+3. spec 하나는 폴더 하나(`specs/<YYYY-MM-DD>-<slug>/`)이고 `spec.html`(브라우저로 여는 HTML 한 장, 예전 spec은 `spec.md`), `research/`, `tasks/`가 들어간다. `bake spec list`가 spec마다
    상태(draft, approved, implemented, abandoned)를 보여 준다. 상태는 project scope에서도 늘 `~/.bake`에 둔다.
 
 4. 설정 상태는 `bake doctor`로, 실제로 쓰는 폴더는 `bake paths`로 확인한다.
