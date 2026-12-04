@@ -3,7 +3,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { effectiveLayout, matchLayout, templateRegex } from '../speclayout.ts'
+import { effectiveLayout, matchLayout, specFileCandidates, templateRegex } from '../speclayout.ts'
 import type { ResolvedLayout } from '../speclayout.ts'
 import { isSpecId } from '../spec.ts'
 import { parseSpec, parseTask } from '../specblocks.ts'
@@ -42,7 +42,10 @@ export interface SpecEntry {
 }
 
 export interface SpecPaths {
+  // Where a new spec goes: the `.html` candidate (main:D119).
   spec: string
+  // Every file name the spec may have, `.html` first.
+  specCandidates: string[]
   tasksDir?: string
   researchDir?: string
 }
@@ -106,10 +109,22 @@ function glob(template: string, dir: boolean): string[] {
   return walk(segs.slice(0, first).join(path.sep) || path.sep, segs.slice(first))
 }
 
-// Where a spec's files go, whether or not they exist (for `bake spec new` and `bake task files`).
+// main:D119 (1): the spec file on disk among the candidates of a template path (`.html` first), or undefined.
+export function presentSpecFile(templatePath: string): string | undefined {
+  return specFileCandidates(templatePath).find((f) => fs.existsSync(f))
+}
+
+// The spec file on disk, else the `.html` candidate, where a new spec goes.
+export function existingSpecFile(templatePath: string): string {
+  return presentSpecFile(templatePath) ?? specFileCandidates(templatePath)[0]
+}
+
+// Where a spec's files go, whether or not they exist (for `bake spec new` and `bake task files`). A new spec is
+// HTML (main:D119).
 export function specPaths(p: SpecProject, id: string): SpecPaths {
   const l = layoutOf(p)
-  const out: SpecPaths = { spec: absolute(p, fillId(l.spec, id)) }
+  const specCandidates = specFileCandidates(absolute(p, fillId(l.spec, id)))
+  const out: SpecPaths = { spec: specCandidates[0], specCandidates }
   if (l.tasks) out.tasksDir = path.dirname(absolute(p, fillId(l.tasks, id)))
   if (l.research) out.researchDir = path.dirname(absolute(p, fillId(l.research, id)))
   return out
@@ -141,16 +156,19 @@ export function specFiles(p: SpecProject, id?: string): SpecEntry[] {
   const prefix = segs.slice(0, at + 1).join(path.sep)
   const isLast = at === segs.length - 1
   const ids: string[] = []
-  for (const found of glob(id === undefined ? prefix : fillId(prefix, id), !isLast)) {
-    const v = matchLayout(prefix, found)
-    if (!v?.id || (id !== undefined && v.id !== id)) continue
-    // One rule for every layout (review 2026-11-12): a spec id is YYYY-MM-DD-<slug>, so a moved adapter finds the same specs.
-    if (!isSpecId(v.id)) continue
-    if (!ids.includes(v.id)) ids.push(v.id)
+  // A flat layout's spec is the file itself: both its `.html` and `.md` name count (main:D119).
+  for (const pre of isLast ? specFileCandidates(prefix) : [prefix]) {
+    for (const found of glob(id === undefined ? pre : fillId(pre, id), !isLast)) {
+      const v = matchLayout(pre, found)
+      if (!v?.id || (id !== undefined && v.id !== id)) continue
+      // One rule for every layout (review 2026-11-12): a spec id is YYYY-MM-DD-<slug>, so a moved adapter finds the same specs.
+      if (!isSpecId(v.id)) continue
+      if (!ids.includes(v.id)) ids.push(v.id)
+    }
   }
   return ids.sort().map((sid) => ({
     id: sid,
-    spec: absolute(p, fillId(l.spec, sid)),
+    spec: existingSpecFile(absolute(p, fillId(l.spec, sid))),
     tasks: l.tasks ? taskFiles(p, l.tasks, sid) : [],
     research: l.research ? researchFiles(p, l.research, sid) : [],
   }))

@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |Spec: Login redirect after SSO
 - - - |Task: Fix login redirect
 - - - |

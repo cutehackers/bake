@@ -1,4 +1,4 @@
-- B - |bake · demo · teamflow
+- B - |Bake · demo · teamflow
 - - - |
 - B - |○ Not started
 - - - |  Run /teamflow <task> to start.

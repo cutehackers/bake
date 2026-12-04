@@ -103,6 +103,8 @@ export interface State {
   // --- D54: the bound task's spec.md and its title ---
   specPath: string
   specText: string | null
+  // --- D121: the session folder's current branch, from its git HEAD file ---
+  branch: string | null
   // --- Files ---
   ownDocs: Docs | null
   pickedDocs: Docs | null
@@ -148,6 +150,7 @@ export function initialState(): State {
     ownAfterEnd: false,
     specPath: '',
     specText: null,
+    branch: null,
     ownDocs: null,
     pickedDocs: null,
     pickList: null,
@@ -189,6 +192,7 @@ export type Step =
   | 'task'
   | 'own-docs'
   | 'spec'
+  | 'branch'
   | 'picked'
   | 'pick-list'
   | 'pick-default'
@@ -205,9 +209,9 @@ export interface Cont {
 export function plan(p: Pass): Step[] {
   switch (p.kind) {
     case 'apply':
-      return ['project', 'need-ctx', 'pointer', 'adapters', 'detect', 'await', 'task', 'own-docs', 'spec', 'picked', 'redraw']
+      return ['project', 'need-ctx', 'pointer', 'adapters', 'detect', 'await', 'task', 'own-docs', 'spec', 'branch', 'picked', 'redraw']
     case 'pane':
-      return ['task', 'own-docs', 'spec', 'pick-list', 'pick-default', 'open']
+      return ['task', 'own-docs', 'spec', 'branch', 'pick-list', 'pick-default', 'open']
     case 'floor':
       return p.end ? ['adapters', 'floor', p.end] : ['adapters', 'floor']
     case 'pick':
@@ -247,6 +251,8 @@ export type Effect =
       adapter: Adapter
       roots: Pick<Context, 'cwdTop' | 'mainRepo'>
     }
+  // → head-read: the branch the git HEAD file names, through its MtimeCache (D121).
+  | { kind: 'read-head'; cont: Cont; path: string }
   // → spec-title-read: the bound task's spec title through its MtimeCache.
   | { kind: 'read-spec-title'; cont: Cont; path: string; forget: boolean }
   // → title-read: one read of a spec title, null when it cannot be read (lib/io.ts loadSpecTitle).
@@ -272,13 +278,13 @@ export type Effect =
   | { kind: 'toast'; text: string }
   // → copied
   | { kind: 'copy'; resource: PaneResource; surface: unknown }
-  // → file-opened: `open` (or `open -R` for reveal) on the resource.
-  | { kind: 'open-file'; resource: PaneResource; action: OpenAction }
+  // → file-opened: `open` (or `open -R` for reveal, `code` for vscode) on `target`; `label` names it in the toast.
+  | { kind: 'open-file'; target: string; label: string; action: OpenAction }
   | { kind: 'write-file'; path: string; text: string }
   // A pass ended: a handler waiting for it (tool.call before next(e), a command's reply) goes on.
   | { kind: 'pass-done'; seq: number }
 
-export type OpenAction = 'open' | 'reveal' | 'finder'
+export type OpenAction = 'open' | 'reveal' | 'finder' | 'vscode'
 
 export type ProcessResult = { exitCode: number; stdout?: string; stderr?: string } | { error: string }
 
@@ -304,7 +310,7 @@ export type Msg =
   | { kind: 'floor-confirm'; args: string[] }
   | { kind: 'floor-cancel' }
   | { kind: 'copy'; resource: PaneResource; surface: unknown }
-  | { kind: 'open-file'; resource: PaneResource; action: OpenAction; mobile: boolean }
+  | { kind: 'open-file'; target: string; label: string; action: OpenAction; mobile: boolean }
   | { kind: 'log'; entry: Record<string, unknown>; now: number }
   // effect results
   | {
@@ -339,13 +345,14 @@ export type Msg =
   | { kind: 'folder-checked'; cont: Cont; which: Which; id: string; project: string; exists: boolean }
   | { kind: 'docs-made'; cont: Cont; which: Which; id: string; key: string; taskDir: string; docs: Docs | null }
   | { kind: 'spec-title-read'; cont: Cont; path: string; value: string | null }
+  | { kind: 'head-read'; cont: Cont; value: string | null }
   | { kind: 'title-read'; cont: Cont; id: string; value: string | null }
   | { kind: 'pick-list-read'; cont: Cont; list: ProgressSummary[]; now: number }
   | { kind: 'floor-loaded'; cont: Cont; model: FloorModel; sig: string }
   | { kind: 'pane-opened'; placed: boolean; reason?: string | null; log: boolean; now: number }
   | { kind: 'bake-ran'; result: ProcessResult; now: number }
   | { kind: 'copied'; resource: PaneResource; result: { isCopied: boolean; reason?: string } }
-  | { kind: 'file-opened'; resource: PaneResource; action: OpenAction; result: ProcessResult }
+  | { kind: 'file-opened'; label: string; action: OpenAction; result: ProcessResult }
   // F3: an effect threw. The State stays; a pass goes on from the next step.
   | { kind: 'failed'; effect: Effect; error: string }
 
@@ -409,12 +416,23 @@ export function drawn(s: State): { state: StageState; ctx?: PaneTaskContext } {
   return { state: task.state ? { ...task.state, project: s.stage.project } : s.stage, ctx }
 }
 
-// What decides a redraw: the drawn stage, task facts and Files.
+// D121: the branch under the title: a picked task's recorded branch, else this session's current one.
+export function drawnBranch(s: State): string | null {
+  return s.picked ? (s.picked.view?.branch ?? null) : s.branch
+}
+
+// D122: the folder the VS Code button opens: a picked task's recorded repo, else this session's git top level or folder.
+export function drawnFolder(s: State): string | null {
+  if (s.picked) return s.picked.view?.repo || null
+  return s.facts?.cwdGit?.topLevel || s.facts?.cwd || null
+}
+
+// What decides a redraw: the drawn stage, task facts, Files and the branch.
 export function drawSig(s: State): string {
   const d = drawn(s)
   const st = d.state
   const docs = drawnDocs(s)
-  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}])
+  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s)])
 }
 
 // --- state changes ---
@@ -471,12 +489,13 @@ const OPEN_DONE: Record<OpenAction, (label: string) => string> = {
   open: (l) => `Opened ${l}`,
   reveal: (l) => `Revealed ${l}`,
   finder: (l) => `Showed ${l} in Finder`,
+  vscode: (l) => `Opened ${l} in VS Code`,
 }
 
-function openText(r: PaneResource, action: OpenAction, res: ProcessResult): string {
-  if ('error' in res) return `Could not open ${r.label} (${firstLine(res.error)})`
-  if (res.exitCode === 0) return OPEN_DONE[action](r.label)
-  return `Could not open ${r.label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
+function openText(label: string, action: OpenAction, res: ProcessResult): string {
+  if ('error' in res) return `Could not open ${label} (${firstLine(res.error)})`
+  if (res.exitCode === 0) return OPEN_DONE[action](label)
+  return `Could not open ${label} (${String(res.stderr || res.stdout || `exit ${res.exitCode}`).trim().split('\n')[0]})`
 }
 
 // --- running a pass ---
@@ -571,6 +590,12 @@ function enter(s: State, pass: Pass, step: Step): StepOut {
       if (path !== s.specPath) n = forgetting({ ...s, specPath: path, specText: null }, path)
       const [m, forget] = takeForget(n, path)
       return { state: m, wait: true, effects: [{ kind: 'read-spec-title', cont, path, forget }] }
+    }
+    case 'branch': {
+      // D121: only a session looked up by folder knows its git folder; HEAD is read when its mtime moves.
+      const dir = s.facts?.cwdGit?.gitDir
+      if (!dir) return { state: s }
+      return { state: s, wait: true, effects: [{ kind: 'read-head', cont, path: dir + '/HEAD' }] }
     }
     case 'picked': {
       const p = s.picked
@@ -783,7 +808,7 @@ export function reduce(s: State, m: Msg): Out {
       return { state: s, effects: [{ kind: 'copy', resource: m.resource, surface: m.surface }] }
     case 'open-file':
       // A press from a phone does nothing: the window would open where no one sees it (D110).
-      return { state: s, effects: m.mobile ? [] : [{ kind: 'open-file', resource: m.resource, action: m.action }] }
+      return { state: s, effects: m.mobile ? [] : [{ kind: 'open-file', target: m.target, label: m.label, action: m.action }] }
     case 'log':
       return logged(s, m.entry, m.now)
     case 'project-loaded':
@@ -807,6 +832,8 @@ export function reduce(s: State, m: Msg): Out {
       return resume(m.cont, onFolder(s, m))
     case 'docs-made':
       return resume(m.cont, onDocs(s, m))
+    case 'head-read':
+      return resume(m.cont, { state: s.branch === m.value ? s : { ...s, branch: m.value } })
     case 'spec-title-read':
       // The cache keeps the last title on a read error and drops it when the file is gone.
       return resume(m.cont, { state: m.path === s.specPath ? { ...s, specText: m.value } : s })
@@ -831,7 +858,7 @@ export function reduce(s: State, m: Msg): Out {
     case 'copied':
       return { state: s, effects: [{ kind: 'toast', text: copyNotice(m.resource, m.result, s.userHome) }] }
     case 'file-opened':
-      return { state: s, effects: [{ kind: 'toast', text: openText(m.resource, m.action, m.result) }] }
+      return { state: s, effects: [{ kind: 'toast', text: openText(m.label, m.action, m.result) }] }
     case 'failed': {
       const cont = 'cont' in m.effect ? m.effect.cont : null
       if (!cont) return { state: s, effects: [] }

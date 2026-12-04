@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - D |Direct · step 2 of 8
 - - - |
 blue B - |● Now · Triage

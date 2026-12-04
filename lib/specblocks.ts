@@ -1,6 +1,9 @@
 // 블록 형식 spec(D1–D7, D10, spec 2026-11-12-spec-format-units)을 읽고, 쓰인 관계를 검사하고, 색인을 만들고,
 // 조각(closure)과 영향 범위(dependents)를 관계로 계산한다. 파일 경로가 아니라 문서 본문과 파싱한 값을 받는 순수 함수다.
-// node 내장 모듈을 쓰지 않는다(해시와 UTF-8 길이도 여기서 직접 센다).
+// node 내장 모듈을 쓰지 않는다(해시와 UTF-8 길이도 여기서 직접 센다). HTML spec(main:D119)은 lib/spechtml.ts의 줄 꼴로 같은
+// 블록과 필드를 읽는다.
+
+import { BLOCK_END, BLOCK_START, FIELD_ATTR, bodyLine, escapeHtml, evidenceAttr, htmlToText, inlineText, isHtmlSpec, unescapeHtml, visibleLines } from './spechtml.ts'
 
 export type BlockKind = 'D' | 'I' | 'A' | 'F' | 'R' | 'X' | 'O'
 export type SpecFormat = 'blocks' | 'sections'
@@ -23,6 +26,8 @@ export interface Block {
   text: string
   /** 블록이 든 `## <n>.` 절 번호. research 파일이나 번호 없는 절이면 null. */
   section: number | null
+  /** HTML 블록이 `</article>` 없이 끝났다(main:D119). */
+  open?: boolean
 }
 
 export interface ParsedSpec {
@@ -205,6 +210,8 @@ interface Scan { lines: string[]; fence: boolean[] }
 function scan(text: string): Scan {
   const lines = text.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l))
   const fence: boolean[] = []
+  // An HTML spec has no Markdown code fences (main:D119): a ``` line there is text, not a fence.
+  if (isHtmlSpec(text)) return { lines, fence: lines.map(() => false) }
   let inFence = false
   for (const l of lines) {
     const opener = /^\s*(```|~~~)/.test(l)
@@ -283,14 +290,90 @@ export function parseSpec(id: string, spec: SourceFile, research: SourceFile[] =
   const s = scan(spec.text)
   const index = findIndex(s)
   const format: SpecFormat = index ? 'blocks' : 'sections'
-  const blocks = parseFile(id, spec, format, false)
-  for (const r of research) blocks.push(...parseFile(id, r, 'blocks', true))
+  const html = isHtmlSpec(spec.text)
+  const read = (f: SourceFile, fmt: SpecFormat, r: boolean) => ((f === spec ? html : isHtmlSpec(f.text)) ? parseHtmlFile(id, f, r) : parseFile(id, f, fmt, r))
+  const blocks = read(spec, format, false)
+  for (const r of research) blocks.push(...read(r, 'blocks', true))
+  // A Markdown section is its `## ` heading; an HTML one is its `<h2>` text (main:D119).
+  const part = (name: string) => {
+    const title = `(?:\\d+\\.\\s*)?${name}\\b`
+    return html ? htmlSectionText(s.lines, new RegExp(`^${title}`, 'i')) : sectionText(s.lines, new RegExp(`^##\\s+${title}`, 'i'))
+  }
   return {
     id, format, file: spec.path, files: [spec, ...research], blocks,
-    intent: sectionText(s.lines, /^##\s+(?:\d+\.\s*)?Intent\b/i),
-    nonGoals: sectionText(s.lines, /^##\s+(?:\d+\.\s*)?Non-goals\b/i),
+    intent: part('Intent'),
+    nonGoals: part('Non-goals'),
     index,
   }
+}
+
+// --- HTML (main:D119) ---
+
+/** HTML 파일의 블록: `<article class="block" id>` 줄, 한 줄에 하나인 `data-` 필드, `<h3>` 제목, `</article>`까지. */
+function parseHtmlFile(spec: string, file: SourceFile, research: boolean): Block[] {
+  const { lines } = scan(file.text)
+  const blocks: Block[] = []
+  let section: number | null = null
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    const sec = /<section\b[^>]*\bdata-section="(\d+)"/.exec(l)
+    if (sec) section = Number(sec[1])
+    else if (/<\/?section\b/.test(l)) section = null
+    const head = BLOCK_START.exec(l)
+    if (!head) continue
+    const fields: Field[] = []
+    let k = i + 1
+    if (!head[3]) {
+      for (; k < lines.length; k++) {
+        const f = FIELD_ATTR.exec(lines[k])
+        if (!f) break
+        fields.push({ name: f[1], value: unescapeHtml(f[2]).trim(), line: k + 1 })
+        if (f[3]) { k++; break }
+      }
+    }
+    let end = -1
+    let open = false
+    for (let j = k; j < lines.length; j++) {
+      if (BLOCK_END.test(lines[j])) { end = j; break }
+      if (BLOCK_START.test(lines[j]) || /<\/?section\b/.test(lines[j]) || /<\/body\b/.test(lines[j])) { end = j - 1; open = true; break }
+    }
+    if (end < 0) { end = lines.length - 1; open = true }
+    while (open && end > i && lines[end].trim() === '') end--
+    const titleLine = lines.slice(i, end + 1).join('\n')
+    const h3 = /<h3\b[^>]*>([\s\S]*?)<\/h3\s*>/i.exec(titleLine)
+    const id = head[1] + head[2]
+    const title = h3 ? inlineText(h3[1]).replace(new RegExp(`^${id}\\.\\s*`), '') : ''
+    blocks.push({
+      spec, id, kind: head[1] as BlockKind, title, file: file.path,
+      line: i + 1, end: end + 1, fields, text: lines.slice(i, end + 1).join('\n'), section: research ? null : section,
+      ...(open ? { open: true } : {}),
+    })
+    i = end
+  }
+  return blocks
+}
+
+/** 이름이 맞는 `<h2>` 절을 Markdown 꼴 글로(그 `<h2>`부터 `</section>` 앞까지). */
+function htmlSectionText(lines: string[], re: RegExp): string | null {
+  const i = lines.findIndex((l) => { const m = /<h2\b[^>]*>([\s\S]*?)<\/h2\s*>/i.exec(l); return m !== null && re.test(inlineText(m[1])) })
+  if (i < 0) return null
+  let j = i + 1
+  while (j < lines.length && !/<\/section\s*>|<section\b/.test(lines[j])) j++
+  return htmlToText(lines.slice(i, j).join('\n')).trimEnd()
+}
+
+/** 참조를 셀 글, 파일의 줄마다. Markdown은 줄 그대로, HTML은 보이는 글과 필드 값(main:D119 (4)). */
+function refLines(spec: ParsedSpec, file: SourceFile): string[] {
+  const { lines } = scan(file.text)
+  if (!isHtmlSpec(file.text)) return lines
+  const out = visibleLines(file.text)
+  for (const b of spec.blocks) if (b.file === file.path) for (const f of b.fields) out[f.line - 1] = f.value
+  return out
+}
+
+/** 블록을 사람이 쓴 글로: HTML 블록은 Markdown 꼴로 바꾼다. */
+export function blockText(b: Block): string {
+  return BLOCK_START.test(b.text.split('\n')[0]) ? htmlToText(b.text).trimEnd() : b.text
 }
 
 function taskPath(text: string, line: number): TaskPath {
@@ -365,16 +448,20 @@ function unitKeys(specs: ParsedSpec[], specId: string, t: TaskFile): Set<string>
 export function renderIndex(spec: ParsedSpec, tasks?: TaskFile[]): string {
   const set = [spec]
   const head = ['ID', 'title', 'status', 'relations', 'covered by', 'area', 'hash', ...(tasks ? ['tasks'] : [])]
-  const out = [INDEX_START, `| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`]
+  const html = isHtmlSpec(spec.files[0]?.text ?? '')
+  // HTML: the same columns as one <table>, a row per line (main:D119 (4)).
+  const row = (cells: string[], tag = 'td') => (html ? `<tr>${cells.map((c) => `<${tag}>${escapeHtml(c)}</${tag}>`).join('')}</tr>` : `| ${cells.map(cell).join(' | ')} |`)
+  const out = html ? [INDEX_START, '<table>', row(head, 'th')] : [INDEX_START, `| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`]
   const taskKeys = (tasks ?? []).map((t) => ({ name: baseName(t.path), keys: unitKeys(set, spec.id, t) }))
   for (const b of spec.blocks) {
     const get = (n: string) => b.fields.find((f) => f.name === n)?.value ?? ''
     const rel = RELATION_FIELDS.filter((n) => get(n)).map((n) => `${n} ${get(n)}`).join('; ')
     const cov = coveringIn(set, set, new Set([keyOf(b)])).map((a) => a.id).join(', ')
-    const row = [b.id, b.title, get('status'), rel, cov, get('area'), blockHash(b)]
-    if (tasks) row.push(taskKeys.filter((t) => t.keys.has(keyOf(b))).map((t) => t.name).join(', '))
-    out.push(`| ${row.map(cell).join(' | ')} |`)
+    const cells = [b.id, b.title, get('status'), rel, cov, get('area'), blockHash(b)]
+    if (tasks) cells.push(taskKeys.filter((t) => t.keys.has(keyOf(b))).map((t) => t.name).join(', '))
+    out.push(row(cells))
   }
+  if (html) out.push('</table>')
   out.push(INDEX_END)
   return out.join('\n')
 }
@@ -397,8 +484,11 @@ function storedHashes(lines: string[]): Map<string, string> {
   let idCol = -1
   let hashCol = -1
   for (const l of lines) {
-    if (!l.trim().startsWith('|')) continue
-    const cells = l.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim())
+    const tr = l.trim().startsWith('<tr>')
+    if (!l.trim().startsWith('|') && !tr) continue
+    const cells = tr
+      ? [...l.matchAll(/<t[hd]>([\s\S]*?)<\/t[hd]>/g)].map((m) => unescapeHtml(m[1]).trim())
+      : l.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim())
     if (idCol < 0) { idCol = cells.indexOf('ID'); hashCol = cells.indexOf('hash'); continue }
     if (cells.every((c) => /^-+$/.test(c))) continue
     if (idCol >= 0 && hashCol >= 0 && cells[idCol]) out.set(cells[idCol], cells[hashCol] ?? '')
@@ -474,9 +564,12 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
   for (const s of all) for (const b of s.blocks) for (const t of targets(all, b, ['replaces'])) replaced.add(keyOf(t))
   const coveredBy = (b: Block) => coveringIn(all, all, new Set([keyOf(b)]))
 
+  const refs = new Map(spec.files.map((f) => [f.path, refLines(spec, f)]))
+  const refsOf = (path: string) => refs.get(path) ?? []
   const seen = new Set<string>()
   for (const b of spec.blocks) {
     const self = keyOf(b)
+    if (b.open) err(b.file, b.line, b.id, '블록이 닫히지 않았다')
     // (6) 중복 ID, 자리, 필드
     if (seen.has(b.id)) err(b.file, b.line, b.id, '중복 ID')
     seen.add(b.id)
@@ -516,7 +609,8 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
     // 빼므로(D5), 근거 줄만 바꾼 변경은 check 결과를 바꿀 수 없다(D8).
     const relLines = new Set(b.fields.filter((f) => RELATION_FIELDS.includes(f.name) || (b.kind === 'A' && f.name === 'evidence')).map((f) => f.line))
     const byLine = b.fields.find((f) => f.name === 'by')?.line
-    const lines = b.text.split('\n')
+    const fileLines = refsOf(b.file)
+    const lines = fileLines.slice(b.line - 1, b.end)
     for (let i = 0; i < lines.length; i++) {
       const ln = b.line + i
       if (relLines.has(ln)) continue
@@ -542,7 +636,7 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
 
   // (2) 블록 밖 산문의 참조(색인 안은 뺀다)
   for (const file of spec.files) {
-    const { lines } = scan(file.text)
+    const lines = refsOf(file.path)
     const inBlock = new Set<number>()
     for (const b of spec.blocks) if (b.file === file.path) for (let l = b.line; l <= b.end; l++) inBlock.add(l)
     for (let i = 0; i < lines.length; i++) {
@@ -592,14 +686,16 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
 
   // 크기 경고
   for (const b of spec.blocks) {
-    const n = utf8Length(b.text)
+    const n = utf8Length(blockText(b))
     if (n > BLOCK_BYTES) warnings.push({ file: b.file, line: b.line, id: b.id, reason: `${n} bytes > ${BLOCK_BYTES}` })
   }
   // A file is measured without its generated index (D4, 2026-11-12): the warning is about what a person writes.
   for (const f of spec.files) {
     const a = f.text.indexOf(INDEX_START)
     const z = a < 0 ? -1 : f.text.indexOf(INDEX_END, a)
-    const counted = z < 0 ? f.text : f.text.slice(0, a) + f.text.slice(z + INDEX_END.length)
+    const rest = z < 0 ? f.text : f.text.slice(0, a) + f.text.slice(z + INDEX_END.length)
+    // HTML is measured as the text a person reads: no <head>, no tags (main:D119 (4)).
+    const counted = isHtmlSpec(f.text) ? htmlToText(rest) : rest
     const n = utf8Length(counted)
     if (n > FILE_BYTES) warnings.push({ file: f.path, line: 1, id: 'file', reason: `${n} bytes${z < 0 ? '' : ' outside the index'} > ${FILE_BYTES}` })
   }
@@ -660,7 +756,7 @@ export function renderFragment(f: Fragment): string {
   const part = (title: string, blocks: Block[]) => {
     if (!blocks.length) return
     out.push('', `## ${title}`)
-    for (const b of blocks) out.push('', `<!-- ${b.spec} ${b.file}:${b.line}-${b.end} -->`, b.text)
+    for (const b of blocks) out.push('', `<!-- ${b.spec} ${b.file}:${b.line}-${b.end} -->`, blockText(b))
   }
   if (f.intent) out.push('', f.intent)
   if (f.nonGoals) out.push('', f.nonGoals)
@@ -713,6 +809,7 @@ export function renderImpact(imp: Impact): string {
 
 /** 수용 조건 `aId`의 `- evidence:` 줄만 바꾼다. 조건이나 그 줄이 없으면 null. 다른 바이트는 그대로다. */
 export function setEvidence(text: string, aId: string, value: string): string | null {
+  if (isHtmlSpec(text)) return setHtmlEvidence(text, aId, value)
   const s = scan(text)
   const head = s.lines.findIndex((l, i) => !s.fence[i] && BLOCK_HEAD.test(l) && BLOCK_HEAD.exec(l)![1] + BLOCK_HEAD.exec(l)![2] === aId)
   if (head < 0 || aId[0] !== 'A') return null
@@ -723,12 +820,35 @@ export function setEvidence(text: string, aId: string, value: string): string | 
     if (f[1] === 'evidence') { at = k; break }
   }
   if (at < 0) return null
-  const offsets: number[] = [0]
-  for (let i = 0; i < text.length; i++) if (text[i] === '\n') offsets.push(i + 1)
-  const from = offsets[at]
-  const to = from + s.lines[at].length
   // One inert line (review 2026-11-12): line breaks become spaces and HTML comment markers are escaped, so the
   // value can neither add lines to the block nor hide the rest of the spec when it is rendered.
-  const v = value.replace(/\s*[\r\n]+\s*/g, ' ').trim().replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;')
-  return text.slice(0, from) + (v ? `- evidence: ${v}` : '- evidence:') + text.slice(to)
+  const v = oneLine(value).replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;')
+  return replaceLine(text, at, s.lines[at].length, v ? `- evidence: ${v}` : '- evidence:')
+}
+
+const oneLine = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+
+/** `text` with line `at` (0-based, `len` characters without its line break) replaced by `line`. */
+function replaceLine(text: string, at: number, len: number, line: string): string {
+  let from = 0
+  for (let i = 0; i < at; i++) from = text.indexOf('\n', from) + 1
+  return text.slice(0, from) + line + text.slice(from + len)
+}
+
+/** HTML spec: only the value of `data-evidence` in block `aId` changes, escaped, on one line (main:D119 (6)). */
+function setHtmlEvidence(text: string, aId: string, value: string): string | null {
+  if (aId[0] !== 'A') return null
+  const { lines } = scan(text)
+  const body = bodyLine(lines)
+  const head = lines.findIndex((l, i) => i > body && BLOCK_START.exec(l)?.slice(1, 3).join('') === aId)
+  if (head < 0 || BLOCK_START.exec(lines[head])![3]) return null
+  let at = -1
+  for (let k = head + 1; k < lines.length; k++) {
+    const f = FIELD_ATTR.exec(lines[k])
+    if (!f) break
+    if (f[1] === 'evidence') { at = k; break }
+    if (f[3]) break
+  }
+  if (at < 0) return null
+  return replaceLine(text, at, lines[at].length, evidenceAttr(lines[at], oneLine(value)))
 }

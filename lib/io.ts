@@ -4,6 +4,7 @@
 
 import { validateAdapter } from './adapter.ts'
 import { specTitle } from './record/docs.ts'
+import { specFileCandidates } from './speclayout.ts'
 import { parseRecord } from './record/record.ts'
 import type { ParsedRecord, TaskRecord } from './record/record.ts'
 import type { Adapter } from './types.ts'
@@ -94,8 +95,27 @@ export async function loadTaskRecord(reader: Reader, path: string, id: string): 
 // spec.md title: the first heading outside a code fence (lib/record/docs.ts specTitle).
 export const parseSpecTitle: Parse<string | null> = specTitle
 
-export async function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {
-  return (await readOnce(reader, path, parseSpecTitle)) ?? null
+// D121: the branch a git HEAD file names: `ref: refs/heads/<name>` gives `<name>`, a sha `detached <7 chars>`.
+export function parseGitHead(text: string): string | null {
+  const t = text.trim()
+  if (!t) return null
+  const ref = /^ref:\s*refs\/heads\/(.+)$/.exec(t)
+  if (ref) return ref[1]
+  if (/^ref:/.test(t)) return t.slice(4).trim() || null
+  return /^[0-9a-f]{7,}$/i.test(t) ? `detached ${t.slice(0, 7)}` : null
+}
+
+// main:D119 (1): the first value `get` gives for the spec file candidates of a template path, `.html` first.
+export async function firstSpecValue<T>(path: string, get: (file: string) => Promise<T | null | undefined>): Promise<T | null> {
+  for (const f of specFileCandidates(path)) {
+    const v = (await get(f)) ?? null
+    if (v !== null) return v
+  }
+  return null
+}
+
+export function loadSpecTitle(reader: Reader, path: string): Promise<string | null> {
+  return firstSpecValue(path, (f) => readOnce(reader, f, parseSpecTitle))
 }
 
 // state/<session-id>.json: the JSON as written, typed by the caller (lib/node/stagefile.ts StateFile).

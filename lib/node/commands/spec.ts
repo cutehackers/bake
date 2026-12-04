@@ -11,7 +11,9 @@ import type { LoadedSpecs } from '../specs.ts'
 import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
 import { isFolderLayout } from '../../speclayout.ts'
-import { SPEC_STATUSES, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
+import { htmlToText, isHtmlSpec } from '../../spechtml.ts'
+import { BAKE_ROOT } from '../home.ts'
+import { SPEC_STATUSES, isSpecId, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
 import type { SpecStatusLine } from '../../spec.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
@@ -62,9 +64,10 @@ async function specNew(p: Project, a: Args): Promise<number> {
     const id = n === 1 ? base : `${base}-${n}`
     const sp = specPaths(p, id)
     const idPath = specIdPath(p, id)
-    if ([sp.spec, sp.tasksDir, sp.researchDir, idPath].some((x) => x !== undefined && fs.existsSync(x))) continue
+    if ([...sp.specCandidates, sp.tasksDir, sp.researchDir, idPath].some((x) => x !== undefined && fs.existsSync(x))) continue
     const dir = path.dirname(sp.spec)
-    if (idPath !== sp.spec) {
+    // A flat layout's id path is the spec file itself (one of its candidates, main:D119).
+    if (!sp.specCandidates.includes(idPath)) {
       // Folder layout: making the spec's own folder claims the id.
       fs.mkdirSync(path.dirname(idPath), { recursive: true })
       try {
@@ -113,7 +116,7 @@ function specList(p: Project): number {
     }
     rows.push([e.id, specStatus(text)])
   }
-  // Loose .md files beside spec folders are specs from before D44; in a flat layout the files are the specs.
+  // Loose .md (or .html, main:D119) files beside spec folders are specs from before D44; in a flat layout the files are the specs.
   if (isFolderLayout(layoutOf(p))) {
     let names: fs.Dirent[] = []
     try {
@@ -121,7 +124,7 @@ function specList(p: Project): number {
     } catch {
       // no specs yet
     }
-    for (const e of names) if (e.isFile() && e.name.endsWith('.md')) rows.push([e.name, '-'])
+    for (const e of names) if (e.isFile() && /\.(md|html)$/.test(e.name)) rows.push([e.name, '-'])
   }
   for (const [name, status] of rows.sort((x, y) => x[0].localeCompare(y[0]))) out(`${name}  ${status}`)
   return 0
@@ -152,6 +155,12 @@ async function specRead(p: Project, sub: string, a: Args): Promise<number> {
     const f = closure(loaded.specs, id, rest)
     out(renderFragment(f))
     return f.notFound.length ? 1 : 0
+  }
+  if (sub === 'text') {
+    // main:D119 (5): an HTML spec as Markdown-form text; a Markdown spec as written.
+    const raw = fs.readFileSync(file, 'utf8')
+    out((isHtmlSpec(raw) ? htmlToText(raw) : raw).replace(/\n$/, ''))
+    return 0
   }
   if (sub === 'check') {
     const r = checkSpec(spec, { others: loaded.specs, tasks, exists: (rel) => fs.existsSync(path.resolve(loaded.base, rel)) })
@@ -218,11 +227,38 @@ function evidenceFromReview(p: Project, spec: ParsedSpec, file: string, text: st
   return missing.length ? 1 : 0
 }
 
+// main:D119 (2): the plugin's spec template with its stylesheet put in as one <style>.
+const KIT_DIR = path.join(BAKE_ROOT, 'skills', 'bake', 'kit')
+function skeletonText(id: string): string {
+  const tpl = fs.readFileSync(path.join(KIT_DIR, 'spec.html'), 'utf8')
+  const css = fs.readFileSync(path.join(KIT_DIR, 'spec.css'), 'utf8').trim()
+  return tpl.split('{{style}}').join(css).split('{{id}}').join(id)
+}
+
+// `bake spec skeleton <spec-id>` (main:D119 (2)): writes the HTML skeleton where the layout puts the spec, making
+// its folder when missing. A spec file already there (.html or .md) is left as it is.
+function specSkeleton(p: Project, a: Args): number {
+  const id = a._[1] ?? ''
+  if (!isSpecId(id)) throw new CliError('bake spec skeleton <spec-id>  (YYYY-MM-DD-<slug>)')
+  const sp = specPaths({ ...p, repoRoot: specRepo(p) }, id)
+  const html = sp.spec
+  const there = sp.specCandidates.find((f) => fs.existsSync(f))
+  if (there) {
+    out(`${there}: exists`)
+    return 0
+  }
+  fs.mkdirSync(path.dirname(html), { recursive: true })
+  writeTextAtomic(html, skeletonText(id))
+  out(`${html}: skeleton written`)
+  return 0
+}
+
 // `bake spec mark <spec-id> <status> [--branch b] [--pr url]`: the only writer of status.jsonl (D44).
 export async function spec(a: Args): Promise<number> {
   const sub = a._[0]
   const p = resolveProject(process.cwd())
   if (sub === 'new') return specNew(p, a)
+  if (sub === 'skeleton') return specSkeleton(p, a)
   if (sub === 'mark') {
     const [id, status] = [a._[1] ?? '', a._[2] ?? '']
     if (!isSpecStatus(status)) throw new CliError(`bake spec mark <spec-id> <${SPEC_STATUSES.join('|')}> [--branch b] [--pr url]`)
@@ -235,15 +271,15 @@ export async function spec(a: Args): Promise<number> {
     return 0
   }
   if (sub === 'list' || sub === undefined) return specList(p)
-  if (sub === 'show' || sub === 'check' || sub === 'impact' || sub === 'index' || sub === 'evidence') return specRead(p, sub, a)
+  if (sub === 'show' || sub === 'check' || sub === 'impact' || sub === 'index' || sub === 'evidence' || sub === 'text') return specRead(p, sub, a)
   throw usageError(specCommand)
 }
 
 export const specCommand: Command = {
   name: 'spec',
   usage: [
-    'bake spec new <slug> [--task id] | mark <spec-id> <status> [--branch b] [--pr url] | list',
-    'bake spec show <spec> <ref>... | check <spec> | impact [<spec>] <ref>... | index <spec>',
+    'bake spec new <slug> [--task id] | skeleton <spec-id> | mark <spec-id> <status> [--branch b] [--pr url] | list',
+    'bake spec show <spec> <ref>... | text <spec> | check <spec> | impact [<spec>] <ref>... | index <spec>',
     'bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD\'s review record (or one by hand)',
   ].join('\n'),
   booleans: [],

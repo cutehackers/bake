@@ -176,8 +176,10 @@ test('specFiles: the flat layout finds specs and their task files by the templat
     ['2026-11-13-pay'],
   )
   assert.deepEqual(specFiles(proj(repo, { layout: FLAT }), 'nope'), [])
+  // main:D119: a new spec is the .html beside the template path.
   assert.deepEqual(specPaths(proj(repo, { layout: FLAT }), '2026-11-12-login'), {
-    spec: path.join(repo, 'docs/design/specs/2026-11-12-login.md'),
+    spec: path.join(repo, 'docs/design/specs/2026-11-12-login.html'),
+    specCandidates: [path.join(repo, 'docs/design/specs/2026-11-12-login.html'), path.join(repo, 'docs/design/specs/2026-11-12-login.md')],
     tasksDir: path.join(repo, '.tasks/2026-11-12-login'),
   })
 })
@@ -194,9 +196,12 @@ test('specFiles: the folder layout finds spec folders, tasks and research', () =
     [1, 2, 10],
   )
   assert.deepEqual(found[0].research, [path.join(repo, 'docs/specs/2026-11-12-x/research/facts.md')])
-  assert.equal(found[1].spec, path.join(repo, 'docs/specs/2026-11-13-empty/spec.md'))
+  // main:D119: an existing spec.md is read; a folder with no spec file names the .html one.
+  assert.equal(found[0].spec, path.join(repo, 'docs/specs/2026-11-12-x/spec.md'))
+  assert.equal(found[1].spec, path.join(repo, 'docs/specs/2026-11-13-empty/spec.html'))
   assert.deepEqual(specPaths(proj(repo, { layout: FOLDER }), '2026-11-12-x'), {
-    spec: path.join(repo, 'docs/specs/2026-11-12-x/spec.md'),
+    spec: path.join(repo, 'docs/specs/2026-11-12-x/spec.html'),
+    specCandidates: [path.join(repo, 'docs/specs/2026-11-12-x/spec.html'), path.join(repo, 'docs/specs/2026-11-12-x/spec.md')],
     tasksDir: path.join(repo, 'docs/specs/2026-11-12-x/tasks'),
     researchDir: path.join(repo, 'docs/specs/2026-11-12-x/research'),
   })
@@ -275,7 +280,7 @@ test('A20/F6: bake spec new with a flat layout.spec makes folders only; -2 the s
   const a = JSON.parse(r.stdout)
   const id = `${today()}-my-change`
   assert.equal(a.id, id)
-  assert.equal(a.spec, path.join(w.repo, 'docs/design/specs', `${id}.md`))
+  assert.equal(a.spec, path.join(w.repo, 'docs/design/specs', `${id}.html`))
   assert.equal(a.dir, path.join(w.repo, 'docs/design/specs'))
   assert.equal(a.tasks, path.join(w.repo, '.tasks', id))
   assert.equal(a.task_file, 'vs-{n}-{slug}.md')
@@ -287,7 +292,7 @@ test('A20/F6: bake spec new with a flat layout.spec makes folders only; -2 the s
   assert.equal(fs.existsSync(a.spec), false, 'the specifier writes the spec file')
   const b = JSON.parse(w.bake('spec', 'new', 'my-change').stdout)
   assert.equal(b.id, `${id}-2`)
-  assert.equal(b.spec, path.join(w.repo, 'docs/design/specs', `${id}-2.md`))
+  assert.equal(b.spec, path.join(w.repo, 'docs/design/specs', `${id}-2.html`))
   // The specifier writes the file; then the layout finds the id.
   fs.writeFileSync(a.spec, '# spec\n')
   const m = w.bake('spec', 'mark', id, 'approved')
@@ -301,7 +306,7 @@ test('spec new: the folder layout keeps its keys and adds the default task file 
   const w = repoWorld(FOLDER)
   const a = JSON.parse(w.bake('spec', 'new', 'folder one').stdout)
   assert.equal(a.dir, path.join(w.repo, 'docs/specs', a.id))
-  assert.equal(a.spec, path.join(a.dir, 'spec.md'))
+  assert.equal(a.spec, path.join(a.dir, 'spec.html'))
   assert.equal(a.research, path.join(a.dir, 'research'))
   assert.equal(a.tasks, path.join(a.dir, 'tasks'))
   assert.equal(a.task_file, '{n}-{slug}.md')

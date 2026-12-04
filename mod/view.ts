@@ -16,7 +16,7 @@ import { renderSvg } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
-import { adapterOf, drawn, drawnDocs } from './state.ts'
+import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder } from './state.ts'
 import type { Msg, OpenAction, State } from './state.ts'
 
 // One element maker: props in, an element out.
@@ -91,9 +91,18 @@ function floorBack(el: El, dispatch: Dispatch, terminal: boolean): unknown {
   return terminal ? el.Button({ key: 'floor-back', onPress, children: ['← Floor'] }) : el.Button({ key: 'floor-back', plain: true, label: '← Floor', onPress })
 }
 
+// main:D122: the VS Code button under the header runs `code <folder>` on the Mac. A phone draws none (D110).
+function vscodeButton(el: El, dispatch: Dispatch, s: State, f: Frame, terminal: boolean): unknown | null {
+  const folder = drawnFolder(s)
+  if (!folder || f.surface === 'mobile') return null
+  const label = folder.split('/').filter(Boolean).pop() || folder
+  const onPress = (press: Press) => dispatch({ kind: 'open-file', target: folder, label, action: 'vscode', mobile: isMobile(press) })
+  return el.Button({ key: 'vscode', plain: true, label: terminal ? '[VS Code]' : 'VS Code', onPress })
+}
+
 // spec 2026-11-24-pane-workflow-docs D6, D14: the actions drawn as their own buttons. `finder` runs `open` on the folder.
 const OPENS: FileAction[] = ['open', 'reveal', 'finder']
-const opens = (a: FileAction): a is OpenAction => OPENS.includes(a)
+const opens = (a: FileAction): a is Exclude<OpenAction, 'vscode'> => OPENS.includes(a)
 
 // spec 2026-11-24-pane-workflow-docs D4, D7, D11, D14: the Files list from filesModel, in groups with a header and a
 // count. A press on the name runs the item's primary action (D14 (3)): a file opens, a folder shows in Finder, a branch
@@ -104,7 +113,7 @@ function filesTree(el: El, dispatch: Dispatch, terminal: boolean, groups: FileGr
   if (!groups.length) return []
   const copy = (r: PaneResource) => (press: Press) => dispatch({ kind: 'copy', resource: r, surface: press?.surface })
   const run = (item: FileItem, a: FileAction) => (press: Press) =>
-    dispatch(opens(a) ? { kind: 'open-file', resource: item.resource, action: a, mobile: isMobile(press) } : { kind: 'copy', resource: item.resource, surface: press?.surface })
+    dispatch(opens(a) ? { kind: 'open-file', target: item.resource.target, label: item.resource.label, action: a, mobile: isMobile(press) } : { kind: 'copy', resource: item.resource, surface: press?.surface })
   const openers = (item: FileItem, i: number) =>
     item.actions.filter(opens).map((a) => el.Button({ key: `${a}-${i}`, plain: true, label: actionLabel(a, terminal), onPress: run(item, a) }))
   // The name: a Link for a web page, else a Button that runs the primary action.
@@ -273,21 +282,28 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   const d = drawn(s)
   // A task picked on the floor may be another project's: draw it with that project's graph.
   const own = s.picked && s.picked.project !== s.stage.project ? adapterOf(s, s.picked.project) : s.ctx.adapter
-  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx)
+  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx, drawnBranch(s))
   const cols = Math.max(24, f.bodyColumns ?? 48)
   const docs = drawnDocs(s)
   // spec 2026-11-24-pane-workflow-docs D11: a remote surface folds task files; the stage marks the current documents.
   const groups = docs ? filesModel(docs.list, { surface: f.surface, stage: d.state.stage, exists: docs.exists, taskFiles: docs.taskFiles }) : []
   const files = groups.flatMap((g) => g.items.map((it) => it.resource))
   const lines = renderLines(model, cols)
+  const code = vscodeButton(el, dispatch, s, f, !drawSvg)
   // D73: a picked task gets a way back on top; the own view gets the pick list below.
   const top = s.picked ? [s.view === 'floor' ? floorBack(el, dispatch, !drawSvg) : backButton(el, dispatch, !drawSvg)] : []
   const below = s.picked ? [] : pickTree(s, el, dispatch, !drawSvg)
   if (drawSvg && Svg) {
     const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((r) => r.label).join(', ')}` : '')
     const svg = Svg({ source: renderSvg(model, width), alt })
-    if (!files.length && !top.length && !below.length) return svg
-    return Box({ flexDirection: 'column', children: [...top, svg, ...filesTree(el, dispatch, false, groups), ...below] })
+    if (!files.length && !top.length && !below.length && !code) return svg
+    return Box({ flexDirection: 'column', children: [...top, svg, ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
   }
-  return Box({ flexDirection: 'column', children: [...top, ...textLines(Text, lines), ...(files.length ? [Text({ children: [''] })] : []), ...filesTree(el, dispatch, true, groups), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
+  // D122: on the terminal the button sits beside the branch line, or beside the title when there is no branch.
+  const head = textLines(Text, lines)
+  if (code) {
+    const at = Math.max(0, lines.findIndex((l) => l.role === 'branch'))
+    head[at] = Box({ key: 'head-row', flexDirection: 'row', gap: 1, children: [head[at], code] })
+  }
+  return Box({ flexDirection: 'column', children: [...top, ...head, ...(files.length ? [Text({ children: [''] })] : []), ...filesTree(el, dispatch, true, groups), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
 }

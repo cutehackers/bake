@@ -16,6 +16,8 @@ export interface TermLine {
   color?: string
   bold?: boolean
   dim?: boolean
+  // main:D122: the branch line, so the mod can put the VS Code button beside it.
+  role?: 'branch'
 }
 
 const MARK: Record<NodeStatus, string> = { done: '✓', current: '●', waiting: '⏸', skipped: '–', pending: '○', 'off-route': ' ' }
@@ -58,6 +60,8 @@ function row(left: string, right: string, cols: number): string[] {
 export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const lines: TermLine[] = []
   push(lines, cols, { text: m.title, bold: true })
+  // D121: the branch under the title, cut to the pane width.
+  if (m.branch) lines.push({ text: clip(m.branch, cols), dim: true, role: 'branch' })
   // D54: the spec line is never wrapped; a long title is cut to the pane width.
   if (m.spec) lines.push({ text: clip(m.spec, cols) })
   if (m.task) push(lines, cols, { text: m.task })

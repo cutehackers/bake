@@ -247,6 +247,14 @@ export function layoutRoots(adapter: Pick<Adapter, 'layout' | 'specs_dir'>, base
   return out
 }
 
+// main:D119 (1): a spec file is the `.html` beside the template's `.md` path, then the `.md` itself. A reader takes the
+// first that exists; a new spec is the first. Templates are not changed.
+export function specFileCandidates(specPath: string): string[] {
+  if (specPath.endsWith('.html')) return [specPath]
+  const html = specPath.endsWith('.md') ? specPath.slice(0, -3) + '.html' : specPath + '.html'
+  return [html, specPath]
+}
+
 // The folder layout bake makes: `<root>/{id}/spec.md` (spec folders with tasks/ and research/ inside).
 export function isFolderLayout(l: Pick<ResolvedLayout, 'spec'>): boolean {
   return /(^|\/)\{id\}\/spec\.md$/.test(l.spec)

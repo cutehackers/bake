@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - D |Design-first · step 6 of 12
 - - - |
 yellow B - |⏸ YOUR TURN · Task breakdown

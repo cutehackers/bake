@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="307" viewBox="0 0 360 307" font-family="-apple-system, system-ui, sans-serif">
 <style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
-<text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">bake · demo · teamflow</text>
+<text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">Bake · demo · teamflow</text>
 <rect x="14" y="33" width="332" height="51" rx="8" fill="rgba(138,145,156,0.10)" stroke="#8a919c" stroke-opacity="0.6"/>
 <rect x="14" y="33" width="4" height="51" rx="2" fill="#8a919c"/>
 <text x="30" y="52" font-size="12.5" fill="currentColor" font-weight="700">Not started</text>

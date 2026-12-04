@@ -3,6 +3,8 @@
 A software factory. Claude Code 플러그인이다. 설계의 단일 출처는 [docs/SPEC.md](docs/SPEC.md)다.
 SPEC과 이 파일이 어긋나면 SPEC이 맞고, 이 파일을 고친다.
 
+코드 작성 원칙은 @AGENTS.md를 따른다.
+
 ## 개선 단계
 
 SPEC의 기능은 모두 구현했고 완료 조건 A1–A20를 충족했다([docs/acceptance.md](docs/acceptance.md)). 이제 하는 일은 개선이다.

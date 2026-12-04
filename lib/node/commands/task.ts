@@ -48,7 +48,7 @@ import { workflowDocs } from '../../record/docs.ts'
 import { GROUP_TITLE, shortPath } from '../../view/files.ts'
 import type { DocEntry, DocGroup } from '../../record/docs.ts'
 import { isSpecId } from '../../spec.ts'
-import { layoutOf, specFiles, specPaths, specRepo } from '../specs.ts'
+import { layoutOf, presentSpecFile, specFiles, specPaths, specRepo } from '../specs.ts'
 import { CliError, err, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
@@ -212,7 +212,11 @@ async function docs(a: Args): Promise<number> {
   if (!TASK_ID.test(id) || id.includes('..') || !fs.existsSync(taskDir(p.key, id))) throw new CliError(`bake task docs: no task ${id}`)
   const v = (await taskRecord(p.key, id)).view
   // D5: the same root rule as `bake task files` (repoFor).
-  const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo: specRepo(p, v.repo) }
+  const repo = specRepo(p, v.repo)
+  // main:D119 (1): the spec file on disk, `.html` first.
+  const loc = v.specId ? specLocation(p.adapter, v.specId, { repo, homeSpecs: p.dirs.specs }) : null
+  const specFile = loc ? presentSpecFile(loc.spec) : undefined
+  const roots = { taskDir: taskDir(p.key, id), specStatus: p.dirs.specs, repo, ...(specFile ? { specFile } : {}) }
   const layout = layoutOf(p)
   // The tasks folder is the first `tasks` entry workflowDocs gives (I1: no second path rule here).
   const tasksDir = workflowDocs(v, layout, roots).find((e) => e.role === 'tasks')?.path

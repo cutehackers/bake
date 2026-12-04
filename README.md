@@ -94,7 +94,7 @@ the paths the push gate blocks, the tools allowed in unattended runs, and where 
 
    Run `bake adapter approve` again with other answers to change them.
 
-3. Each spec is one folder, `specs/<YYYY-MM-DD>-<slug>/`, holding `spec.md`, `research/` and `tasks/`. `bake spec list` shows each spec
+3. Each spec is one folder, `specs/<YYYY-MM-DD>-<slug>/`, holding `spec.html` (one HTML page you open in a browser; specs from before stay `spec.md`), `research/` and `tasks/`. `bake spec list` shows each spec
    with its status (draft, approved, implemented, abandoned). The status is always kept in `~/.bake`, even in project scope.
 
 4. `bake doctor` shows how the project is connected, and `bake paths` prints the folders in use.

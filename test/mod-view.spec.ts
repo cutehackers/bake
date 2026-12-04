@@ -167,12 +167,16 @@ test('the terminal and a phone draw lines; a desktop with Svg draws the Svg; a d
   assert.equal(term.type, 'Box')
   assert.ok(texts(term).some((t) => /Now · Spec/.test(t)), texts(term).join('\n'))
   assert.ok(all(term).some((n) => n.type === 'Text' && n.props.wrap === 'truncate-end'))
+  // main:D122: the terminal has a VS Code button beside the header; a phone draws the same lines without it.
+  assert.ok(all(term).some((n) => n.type === 'Button' && n.props.key === 'vscode' && n.props.label === '[VS Code]'))
   const phone = draw(s, PHONE).tree as Node
-  assert.deepEqual(plain(phone), plain(term))
+  assert.ok(!all(phone).some((n) => n.type === 'Button'))
+  assert.deepEqual(texts(phone), texts(term))
   const desk = draw(s, DESK).tree as Node
-  assert.equal(desk.type, 'Svg')
-  assert.match(String(desk.props.alt), /Spec/)
-  assert.match(String(desk.props.source), /^<svg/)
+  const svg = all(desk).find((n) => n.type === 'Svg')!
+  assert.match(String(svg.props.alt), /Spec/)
+  assert.match(String(svg.props.source), /^<svg/)
+  assert.ok(all(desk).some((n) => n.type === 'Button' && n.props.key === 'vscode' && n.props.label === 'VS Code'))
   assert.deepEqual(plain(draw(s, DESK, NO_SVG).tree), plain(term))
   assert.deepEqual(renderEntry(s, EL, DESK), { surface: 'desktop', view: 'session', kind: 'svg', project: 'repo', stage: 'spec', waiting: s.stage.waiting, route: s.stage.route, task: null })
   assert.equal(renderEntry(s, EL, TERM)?.kind, 'lines')

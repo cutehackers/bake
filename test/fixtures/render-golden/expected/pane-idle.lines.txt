@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |
 - B - |○ Not started
 - - - |  Run /bake <task> to start.

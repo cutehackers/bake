@@ -44,7 +44,7 @@ test('bake spec new: one folder per spec, -2 when the id is taken; paths names b
   const id = `${today()}-file-lifecycle`
   assert.equal(a.id, id)
   assert.equal(a.dir, path.join(w.home, 'tool', 'specs', id))
-  assert.equal(a.spec, path.join(a.dir, 'spec.md'))
+  assert.equal(a.spec, path.join(a.dir, 'spec.html'))
   assert.equal(a.research, path.join(a.dir, 'research'))
   assert.equal(a.tasks, path.join(a.dir, 'tasks'))
   assert.ok(fs.statSync(a.dir).isDirectory())

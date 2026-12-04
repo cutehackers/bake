@@ -2,6 +2,7 @@
 // built-ins and no file reads, so the pane, its remote chips and `bake task docs` draw the same list.
 
 import { specLocation } from '../speclayout.ts'
+import { htmlTitle, isHtmlSpec } from '../spechtml.ts'
 import type { ResolvedLayout } from '../speclayout.ts'
 import type { TaskView } from './fold.ts'
 
@@ -30,6 +31,8 @@ export interface DocRoots {
   repo: string | null
   // Task file names listed from the tasks folder; only the CLI passes them (D5).
   taskFileNames?: string[]
+  // main:D119 (1): the spec file a caller found on disk among specFileCandidates; without it the layout path.
+  specFile?: string
 }
 
 // The only names core knows (I4).
@@ -78,7 +81,7 @@ export function workflowDocs(view: TaskView, layout: ResolvedLayout, roots: DocR
   const inRepo = (p: string | null): string | null => (!p ? null : p.startsWith('/') ? normalize(p) : roots.repo ? normalize(`${roots.repo}/${p}`) : null)
   const specPath = inRepo(view.specPath)
   const tasksDir = inRepo(view.tasksDir)
-  const layoutSpec = loc ? normalize(loc.spec) : null
+  const layoutSpec = loc ? normalize(roots.specFile ?? loc.spec) : null
   const layoutTasks = loc?.tasks ? normalize(loc.tasks) : null
 
   path('task', 'record', 'Task record', roots.taskDir, 'dir', 'record')
@@ -138,6 +141,8 @@ export function workflowDocs(view: TaskView, layout: ResolvedLayout, roots: DocR
 
 // D54: the spec title is the first `# ` line of spec.md, before the first `## ` line and outside code fences.
 export function specTitle(text: string): string | null {
+  // main:D119: an HTML spec's title is its <h1>.
+  if (isHtmlSpec(text)) return htmlTitle(text)
   let fenced = false
   for (const line of text.split('\n')) {
     if (line.startsWith('```')) {

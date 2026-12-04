@@ -76,7 +76,9 @@ export interface PanePhase {
 }
 
 export interface PaneModel {
+  // D121: `Bake · <project> · <skill>`, and the branch on the line under it (null: no line).
   title: string
+  branch: string | null
   // The current stage label (with ` ?` when uncertain, without the route arrow), or null before a stage.
   stage: string | null
   progress: string
@@ -156,7 +158,7 @@ function joinOr(xs: string[]): string {
   return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`
 }
 
-export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: PaneTaskContext): PaneModel {
+export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: PaneTaskContext, branch: string | null = null): PaneModel {
   const routeLabel = graph.routes.find((r) => r.id === state.route)?.label ?? state.route
   const guess = stageFact(state)
   const statusOf = (n: GraphNode) => nodeStatus(graph, state, n)
@@ -236,5 +238,5 @@ export function paneModel(graph: Graph, state: StageState, skill: string, ctx?: 
     ? (ctx.holder ? `Held by session ${ctx.holder.slice(0, 8)} · view only` : 'No session holds it · view only')
     : ctx && !ctx.mine && ctx.holder ? `Continued in session ${ctx.holder.slice(0, 8)} · /bake-floor` : null
   const spec = ctx?.spec ? `Spec: ${ctx.spec}` : null
-  return { title: `bake · ${state.project} · ${skill}`, stage: state.stage === null ? null : label, progress, card, phases, choices, offRoute, task, elsewhere, spec }
+  return { title: `Bake · ${state.project} · ${skill}`, branch, stage: state.stage === null ? null : label, progress, card, phases, choices, offRoute, task, elsewhere, spec }
 }

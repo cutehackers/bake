@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |Task: Fix login redirect
 yellow - - |Continued in session bbbb2222 · /bake-floor
 - - D |Design-first · step 5 of 12

@@ -120,10 +120,12 @@ export async function writeText($: any, path: string, text: string): Promise<voi
   }
 }
 
-// spec 2026-11-24-pane-workflow-docs D6: `open` (or `open -R` to reveal) on the Mac. A throw is an error result.
-export async function openPath($: any, target: string, reveal: boolean): Promise<ProcessResult> {
+// spec 2026-11-24-pane-workflow-docs D6: `open` (or `open -R` to reveal) on the Mac; main:D122: `code <folder>`, as
+// `code .` in that folder. A throw is an error result.
+export async function openPath($: any, target: string, action: OpenAction): Promise<ProcessResult> {
+  const argv = action === 'reveal' ? ['open', '-R', target] : action === 'vscode' ? ['code', target] : ['open', target]
   try {
-    const r = await $.process.run(reveal ? ['open', '-R', target] : ['open', target])
+    const r = await $.process.run(argv)
     return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr }
   } catch (err) {
     return { error: firstLine(err) }
@@ -196,11 +198,14 @@ async function gitLine($: any, cwd: string, args: string[]): Promise<string | nu
 
 // The three answers for `cwd`, or null when none came back (outside git, F1), as lib/node/probe.ts gitFacts.
 export async function probeGit($: any, cwd: string): Promise<GitFacts | null> {
-  const f = {
-    remote: await gitLine($, cwd, ['remote', 'get-url', 'origin']),
-    commonDir: await gitLine($, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
-    topLevel: await gitLine($, cwd, ['rev-parse', '--show-toplevel']),
-  }
+  // The four answers do not depend on each other. gitDir (D121): where HEAD is, for the pane's branch line.
+  const [remote, commonDir, topLevel, gitDir] = await Promise.all([
+    gitLine($, cwd, ['remote', 'get-url', 'origin']),
+    gitLine($, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
+    gitLine($, cwd, ['rev-parse', '--show-toplevel']),
+    gitLine($, cwd, ['rev-parse', '--absolute-git-dir']),
+  ])
+  const f = { remote, commonDir, topLevel, gitDir }
   return f.remote === null && f.commonDir === null && f.topLevel === null ? null : f
 }
 

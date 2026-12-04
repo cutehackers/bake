@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |Task: Fix login redirect
 yellow - - |Held by session bbbb2222 · view only
 - - D |Direct · step 4 of 8

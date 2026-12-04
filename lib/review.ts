@@ -2,6 +2,7 @@
 // check (spec 2026-11-12 D8). Pure.
 
 import { parseSpec } from './specblocks.ts'
+import { evidenceAttr } from './spechtml.ts'
 
 export interface Verdict {
   verdict: string
@@ -64,7 +65,8 @@ export function blankEvidence(text: string): string {
   const spec = parseSpec('x', { path: 'x', text })
   const blank = new Set<number>()
   for (const b of spec.blocks) if (b.kind === 'A') for (const f of b.fields) if (f.name === 'evidence') blank.add(f.line)
-  return text.split('\n').map((l, i) => (blank.has(i + 1) ? l.replace(/^(- evidence:).*?(\r?)$/, '$1$2') : l)).join('\n')
+  // HTML spec (main:D119 (6)): the value of the data-evidence attribute is emptied, the rest of the line kept.
+  return text.split('\n').map((l, i) => (blank.has(i + 1) ? l.replace(/^(- evidence:).*?(\r?)$/, '$1$2').replace(/data-evidence="[^"]*"/, (a) => evidenceAttr(a, '')) : l)).join('\n')
 }
 
 export interface RawDiffEntry {

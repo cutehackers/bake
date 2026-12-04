@@ -23,6 +23,8 @@ export interface GitFacts {
   commonDir: string | null
   // `git rev-parse --show-toplevel`
   topLevel: string | null
+  // `git rev-parse --absolute-git-dir`: the folder whose HEAD names the current branch (D121). Only mod asks.
+  gitDir?: string | null
 }
 
 // `<home>/<key>/project.json`, as rememberProject writes it.

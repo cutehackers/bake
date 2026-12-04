@@ -1,4 +1,4 @@
-- B - |bake · demo · bake
+- B - |Bake · demo · bake
 - - - |Spec: A very long spec title …
 - - - |Task: Move the login redirect
 - - - |after single sign-on to the

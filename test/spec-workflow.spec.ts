@@ -182,3 +182,36 @@ for (const f of ['agents/bake-specifier.md', 'agents/bake-tasker.md', 'agents/ba
     }
   })
 }
+
+test('A157 (D119): design-first writes the HTML skeleton before the first specifier dispatch and gives the HTML path at the gate', () => {
+  const df = designFirst()
+  const step2 = slice(df, '2. `bake stage spec`', '3. ')
+  const skel = step2.indexOf('bake spec skeleton')
+  assert.ok(skel >= 0, 'no bake spec skeleton')
+  assert.ok(skel < step2.indexOf('dispatch `bake-specifier`'), 'skeleton before the dispatch')
+  assert.match(flat(slice(df, '3. `bake stage spec-review`', '4. ')), /HTML/)
+  assert.match(flat(slice(df, '3. `bake stage spec-review`', '4. ')), /browser/)
+})
+
+test('A157 (D120): the interview asks at most three questions, once, only for purpose, limits and success', () => {
+  const step1 = flat(slice(designFirst(), '1. ', '2. `bake stage spec`'))
+  assert.match(step1, /at most three questions/)
+  assert.match(step1, /once/)
+  assert.match(step1, /purpose, limits (and|or) success/)
+  assert.match(step1, /spec gate/)
+})
+
+test('A157 (D119, D120): the specifier writes HTML blocks and turns unanswered interview items into O blocks', () => {
+  const s = flat(read('agents/bake-specifier.md'))
+  for (const part of ['<article class="block" id="<ID>"', 'data-<field>="<value>"', '</article>', 'bake spec skeleton', 'bake spec text', 'data-role="tldr"', 'data-role="glossary"']) {
+    assert.ok(s.includes(part), `specifier misses ${part}`)
+  }
+  assert.match(s, /interview/)
+  assert.match(s, /no answer/)
+  assert.match(s, /`O` block/)
+  assert.match(s, /[Nn]ever ask the person/)
+})
+
+test('A157 (D119): tasker and reviewer read the text form of an HTML spec, not its tags', () => {
+  for (const f of ['agents/bake-tasker.md', 'agents/bake-reviewer.md']) assert.match(flat(read(f)), /bake spec text/, f)
+})

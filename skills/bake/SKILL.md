@@ -130,11 +130,14 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 
 ### design-first
 
-1. If purpose, limits or success are unresolved: `bake stage interview`. Do not ask what the code,
-   an existing spec, or the project documents answer: write that answer into the brief and the spec
-   marked `[가정]`. Ask only what the person alone can answer (purpose, limits, success criteria), in
-   one gate. AskUserQuestion takes at most 4 questions per call: with more, ask them over several calls.
-   Interview answers always come from the person; there is no `bake gates check` for this gate.
+1. Only when purpose, limits or success criteria are not settled by the request: `bake stage interview`
+   and ask once, before the spec, in one AskUserQuestion call with at most three questions. Do not ask
+   what the code, an existing spec, or the project documents answer: write that answer into the brief
+   marked `[가정]`. Every other design choice waits for the spec gate, where the specifier writes it as an
+   `O` block. Write the answers into the brief in the person's words, and also the items left unanswered or
+   answered "모르겠다" or "정해 달라"; the specifier turns those into `O` blocks. Do not ask again before
+   the spec gate. Interview answers always come from the person; there is no `bake gates check` for this
+   gate.
 2. `bake stage spec`: run `bake spec new <slug> --task <task-id>` once per change; when research-first already made the
    folder, reuse it. It makes the spec's folder, with its research and tasks folders when the layout has
    them, and prints its `id`, `spec` path, `research`, `tasks` and `brief` paths. In an unattended run
@@ -145,27 +148,31 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
    folder is in the repository; unattended: `<spec_status>/<spec-id>/brief.md` from `bake paths`): the task
    id, the targets, the rules you read as references, the person's answers in their words, and your
    assumptions. Company documents as link and summary, secrets masked. You are the only writer of the brief.
-   Then look at the spec path:
-   - No `spec.md`: dispatch `bake-specifier` with the brief path, the spec path, and the `research` path
-     `bake spec new` printed (leave it out when it printed none).
-   - `spec.md` with a `<!-- bake: pending -->` line left: resume dispatch, with the brief path, the spec
-     path, the `research` path when there is one, and "keep the finished sections; continue from the first pending section".
-   - `spec.md` with no `<!-- bake: pending -->` line: do not dispatch; run the check below.
-   - `spec.md` but no brief (a spec from before briefs): ask the person again for the targets and answers,
-     Write the brief, then resume dispatch.
+   Then run `bake spec skeleton <spec-id>`: it writes the HTML spec (`spec.html`, the path `bake spec new`
+   printed) with its stylesheet and a `<!-- bake: pending -->` line in every section, and leaves a spec
+   file that is already there (`spec.html`, or `spec.md` from before) as it is. Then look at the spec file:
+   - A `<!-- bake: pending -->` line left: dispatch `bake-specifier` with the brief path, the spec path, the
+     `research` path `bake spec new` printed (leave it out when it printed none), and "keep the finished
+     sections; continue from the first pending section".
+   - No `<!-- bake: pending -->` line: do not dispatch; run the check below.
+   - A spec but no brief (a spec from before briefs): ask the person again for the targets and answers,
+     Write the brief, then dispatch as above.
    When the spec has no `<!-- bake: pending -->` line left, run `bake spec index <spec-id>`, then
    `bake spec check <spec-id>`. When check exits 1, do not open the spec gate: dispatch `bake-specifier`
    again with the brief path, the spec path and the check output, then run index and check again. Warning
    lines (block or file size) do not block: keep them for the gate summary. An existing section-format spec
    prints `format: sections` and passes.
-3. `bake stage spec-review`: spec gate with the summary, the check warning lines, what could be wrong, and
+3. `bake stage spec-review`: give the person the spec file path and tell them to open it in a browser
+   (an HTML spec shows its summary, glossary, blocks and figures there; never paste its HTML into the chat).
+   Then the spec gate with the summary, the check warning lines, what could be wrong, and
    each open decision. Rewrite the blocks the answers change (`by` with the person's answer, `status:
    decided`), then run `bake spec index <spec-id>` and `bake spec check <spec-id>` again and fix what it
    lists before you continue. Ask the approval itself with the header `Spec gate` and the options
    `Approve (Recommended)` and `Revise`: when the person approves, bake marks the spec approved itself and
    says so in the tool result (D111). Run `bake spec mark <id> approved` only when that result says bake
    could not record it.
-4. `bake stage slice`: dispatch `bake-tasker` with the spec path, and the `tasks` and `task_file` values
+4. `bake stage slice`: dispatch `bake-tasker` with the spec path, the output of `bake spec text <spec-id>`
+   for an HTML spec (read it once; the tasker reads that, not the tags), and the `tasks` and `task_file` values
    from the `bake spec new` JSON (`task_file` is the task file name pattern); it returns a breakdown and writes nothing. Slice gate: approve, merge, or split. Write the approved breakdown to `breakdown.md` beside the
    brief (D63; you are its only writer). Then send it back to the same tasker with SendMessage so it writes
    the task files in the spec's tasks folder. When that tasker cannot be continued (another session, a
@@ -273,8 +280,9 @@ When the person moves the work to another session, write a handover note whose f
 this session. `/bake-floor` shows the task's stage and which session holds it.
 
 The receiving session runs `bake task bind <task-id>`. When it prints a second line `spec: <spec-id>`,
-the spec file is `<specs>/<spec-id>/spec.md` (`specs` from `bake paths`), or the adapter's `layout.spec`
-path with `<spec-id>` in place of `{id}`, and the brief is
+the spec file is `<specs>/<spec-id>/spec.html` (`specs` from `bake paths`; `spec.md` for a spec from before
+HTML), or the adapter's `layout.spec` path with `<spec-id>` in place of `{id}` and `.html` in place of
+`.md`, and the brief is
 `<spec_status>/<spec-id>/brief.md`. Read the brief and the spec file and continue from design-first step 2:
 sections without `<!-- bake: pending -->` stay as they are. When `breakdown.md` is beside the brief and the
 spec's tasks folder is empty, the slice gate is already answered: continue at design-first step 4 by
