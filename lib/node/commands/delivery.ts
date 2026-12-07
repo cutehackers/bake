@@ -14,6 +14,7 @@ import { remoteUrl, topLevel } from '../probe.ts'
 import { repoSlug } from '../../github.ts'
 import { protectedBranches } from '../../headless.ts'
 import { parseDiff, scan, formatFindings } from '../../pushgate.ts'
+import { assertionChanges, formatAssertionChanges } from '../../testguard.ts'
 import { findSecrets, sanitize } from '../../mask.ts'
 import { realish } from '../paths.ts'
 import { gitOps, readTrusted, trustedEnv } from '../trusted.ts'
@@ -102,6 +103,21 @@ function baseRef(p: Project, cwd: string, a?: Args): string {
   if (explicit) return explicit
   const b = p.adapter.git?.base ?? defaultBranch(cwd) ?? 'main'
   return git(cwd, 'rev-parse', '--verify', '--quiet', `origin/${b}`) ? `origin/${b}` : b
+}
+
+// D125: assertions removed or changed in existing test files between the base and HEAD. Writes nothing.
+function assertionDiff(cwd: string, base: string, head = 'HEAD'): ReturnType<typeof assertionChanges> {
+  const r = run('git', ['diff', '--text', '--no-textconv', '--no-ext-diff', '--no-color', '--unified=0', `${base}...${head}`], { cwd })
+  return r.code === 0 ? assertionChanges(r.stdout) : []
+}
+
+export function assertions(a: Args): number {
+  const cwd = process.cwd()
+  if (!topLevel(cwd)) throw new CliError('bake assertions runs inside a git repository')
+  const p = projectFor(a, { repo: true, remember: false })
+  const found = assertionDiff(cwd, baseRef(p, cwd, a))
+  out(found.length ? formatAssertionChanges(found).join('\n') : 'assertions: none')
+  return 0
 }
 
 export function pushGate(a: Args): number {
@@ -225,7 +241,8 @@ export function handoff(a: Args): number {
   if (taskId) appendEvent(p.key, taskId, pushedLine(Date.now(), branch))
   const title = sanitize(flag(a, 'title') ?? G.out('log', '-1', '--format=%s') ?? branch).text.split('\n')[0]
   // PR text is sanitized and secret-scanned before it leaves (D19, D32). A body file must be in the worktree.
-  let body = `Opened by bake.\n\nVerification: ${v.command} exit 0, ${v.tests} tests.\nReview: ${review.lines.join(' / ')}`
+  const weakened = formatAssertionChanges(assertionDiff(cwd, rangeBase, sha))
+  let body = `Opened by bake.\n\nVerification: ${v.command} exit 0, ${v.tests} tests.\nReview: ${review.lines.join(' / ')}\nExisting test assertions removed or changed: ${weakened.length}`
   const inline = flag(a, 'body')
   const bodyFile = flag(a, 'body-file')
   if (inline) body = sanitize(inline).text
@@ -268,7 +285,7 @@ export function handoff(a: Args): number {
     title: `PR ready to merge: ${title}`,
     body: prUrl,
     branch,
-    details: { url: prUrl, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings' },
+    details: { url: prUrl, verification: { command: v.command, code: v.code, tests: v.tests }, review: review.lines, diff: stat, push_gate: 'no findings', assertions: weakened },
     created_by: 'handoff',
   })
   notify(`bake: ${p.key}`, `PR ready: ${title}`, prItem ? { project: p.key, item_id: prItem.id, task_id: taskId } : null)
@@ -280,4 +297,5 @@ export const verifyCommand: Command = { name: 'verify', usage: '  bake verify', 
 export const pushGateCommand: Command = { name: 'push-gate', usage: '  bake push-gate', booleans: [], run: pushGate }
 export const handoffCommand: Command = { name: 'handoff', usage: '  bake handoff', booleans: [], run: handoff }
 
-export const commands: Command[] = [verifyCommand, pushGateCommand, handoffCommand]
+export const assertionsCommand: Command = { name: 'assertions', usage: '  bake assertions [--base <ref>]', booleans: [], run: assertions }
+export const commands: Command[] = [verifyCommand, pushGateCommand, assertionsCommand, handoffCommand]
