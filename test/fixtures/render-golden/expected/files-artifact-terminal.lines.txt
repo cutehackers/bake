@@ -1,7 +1,7 @@
 - B - |Task · 1
 - - - |  DIR Task record · T1  [Show in Finder]
 - B - |Spec · 2
-- - - |  MD Spec · design.md  [Open] [Reveal]
+- - - |  MD Spec · design.md  [Open] [Show in Finder]
 - B - |  ● DIR Tasks · steps  [Show in Finder]
 - B - |Project · 1
-- - - |  MD Roadmap · ROADMAP.md  [Open] [Reveal]
+- - - |  MD Roadmap · ROADMAP.md  [Open] [Show in Finder]

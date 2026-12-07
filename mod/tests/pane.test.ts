@@ -405,3 +405,23 @@ test('D128 D7: the pane names the open decision and its spec button opens the HT
   expect(await phone.find({ type: 'Button', text: /Open the spec/ })).toBeUndefined()
   await phone.unmount()
 })
+
+// D128 D9 (spec 2026-12-07-pane-one-thing A7): the Files chips draw their actions without a hover, and the words say
+// what a press does: an HTML spec opens in the browser.
+test('D128 A7: the Files chip actions show without a hover; an HTML spec says Open in browser', async ($: any, on: any) => {
+  const w = docsWorld(on)
+  w.write('/repo/docs/specs/S1/spec.html', HTML_SPEC)
+  w.append({ type: 'spec', spec_id: 'S1', repo: '/repo' })
+  w.append(stage('implement'))
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...DOCS_PANE })
+  const boxes = await desk.findAll({ type: 'Box' })
+  expect(boxes.length).toBeGreaterThan(0)
+  expect(boxes.filter((b: any) => b.props?.display === 'none')).toEqual([])
+  const open = (await desk.findAll({ type: 'Button' })).filter((b: any) => b.text === 'Open in browser')
+  expect(open.length).toBe(1)
+  await desk.press({ key: open[0].props.key })
+  await desk.unmount()
+  expect(w.log.filter((l) => l.startsWith('run open'))).toEqual(['run open /repo/docs/specs/S1/spec.html'])
+  expect(w.toasts.at(-1)).toBe('Opened Spec')
+})

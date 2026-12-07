@@ -153,7 +153,7 @@ export function renderFilesLines(groups: FileGroup[]): TermLine[] {
     for (const i of g.items) {
       const chip = resourceChip(i.resource)
       const mark = (i.current ? '● ' : '') + (i.done ? '✓ ' : '')
-      const buttons = i.actions.filter((a) => a === 'open' || a === 'reveal' || a === 'finder').map((a) => actionLabel(a, true))
+      const buttons = i.actions.filter((a) => a === 'open' || a === 'reveal' || a === 'finder').map((a) => actionLabel(a, true, i.resource))
       const text = `  ${mark}${chip.badge} ${chip.title}${chip.meta ? ' · ' + chip.meta : ''}${i.missing ? ' · ' + MISSING_NOTE : ''}${buttons.length ? '  ' + buttons.join(' ') : ''}`
       lines.push({ text, ...(i.current ? { bold: true } : {}), ...(i.missing ? { dim: true } : {}), ...(i.done ? { color: 'green' } : {}) })
     }

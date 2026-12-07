@@ -55,11 +55,18 @@ export function copyNotice(r: Pick<PaneResource, 'label' | 'kind' | 'target'>, r
 // Finder; finder: a folder in Finder; copy: the path or branch to the clipboard; link: a web page.
 export type FileAction = 'open' | 'reveal' | 'finder' | 'copy' | 'link'
 
-const ACTION_LABEL: Record<FileAction, string> = { open: 'Open', reveal: 'Reveal', finder: 'Show in Finder', copy: 'Copy', link: 'Link' }
+// D128 D9: the word says what a press does. An HTML file and a web page open in the browser; a file shown in Finder
+// and a folder alike say Show in Finder; a copy says what it copies.
+const ACTION_LABEL: Record<FileAction, string> = { open: 'Open', reveal: 'Show in Finder', finder: 'Show in Finder', copy: 'Copy path', link: 'Open in browser' }
 
-// D14 (3): every action has a word; the terminal draws it as a text button (`[Open]`).
-export function actionLabel(a: FileAction, terminal = false): string {
-  return terminal ? `[${ACTION_LABEL[a]}]` : ACTION_LABEL[a]
+// D14 (3): every action has a word; the terminal draws it as a text button (`[Open]`). `r` is the item the action
+// is on, when the word depends on it.
+export function actionLabel(a: FileAction, terminal = false, r?: Pick<PaneResource, 'kind' | 'target'>): string {
+  let word = ACTION_LABEL[a]
+  if (a === 'open' && r && /\.html?$/i.test(r.target)) word = 'Open in browser'
+  if (a === 'copy' && r?.kind === 'copy') word = 'Copy branch'
+  if (a === 'copy' && r?.kind === 'url') word = 'Copy link'
+  return terminal ? `[${word}]` : word
 }
 
 // D7: the note on a path the last stat did not find.

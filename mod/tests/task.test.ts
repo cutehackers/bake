@@ -709,9 +709,11 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
   expect(list?.props?.flexDirection).toBe('column')
   expect(list?.props?.gap).toBe('xs')
   expect(list?.props?.alignItems).toBe('stretch')
-  expect(boxes.some((b) => b.props?.flexWrap === 'wrap')).toBe(false)
+  // The list never wraps into a grid. D128 D9: inside a chip the actions go under the name when it is narrow.
+  expect(boxes.filter((b) => !String(b.props?.key ?? '').startsWith('chip-')).some((b) => b.props?.flexWrap === 'wrap')).toBe(false)
   for (let i = 0; i < 8; i++) {
     const chip = boxes.find((b) => b.props?.key === `chip-${i}`)
+    expect(chip?.props?.flexWrap).toBe('wrap')
     expect(chip?.props?.borderStyle).toBe('round')
     expect(chip?.hover?.borderColor).toBeDefined()
     // A flat chip: one row high, so the badge is a coloured Text, not a bordered Box (A61 on Desktop).
@@ -733,8 +735,8 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
   const pr = await desk.find({ type: 'Link', text: 'Pull request' })
   expect(pr?.props?.href).toBe('https://github.com/acme/repo/pull/5')
   expect(await desk.find({ type: 'Button', text: 'Pull request' })).toBeUndefined()
-  // The drawn tree keeps `hover` beside `props`.
-  expect(boxes.some((b) => b.props?.display === 'none' && b.hover?.display === 'flex')).toBe(true)
+  // D128 D9: no action waits for a hover; the chip's hover only colours its border.
+  expect(boxes.some((b) => b.props?.display === 'none')).toBe(false)
   await desk.press({ key: 'copy-1' })
   expect(copied).toEqual([SPEC_MD])
   expect(w.toasts).toEqual([`Copied Spec path: ${SPEC_MD}`])
@@ -1072,7 +1074,7 @@ test('D112 Open and Reveal run open on the Mac; a phone draws neither', async ($
   await desk.press({ key: 'open-1' })
   await desk.press({ key: 'reveal-1' })
   expect(w.log.filter((l) => l.startsWith('run open'))).toEqual(['run open /h/repo/specs/2026-10-27-login/spec.md', 'run open -R /h/repo/specs/2026-10-27-login/spec.md'])
-  expect(w.toasts.slice(-2)).toEqual(['Opened Spec', 'Revealed Spec'])
+  expect(w.toasts.slice(-2)).toEqual(['Opened Spec', 'Showed Spec in Finder'])
   await desk.unmount()
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   expect(await term.find({ key: 'open-1' })).toBeDefined()
@@ -1096,19 +1098,19 @@ test('spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Fin
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
   // A file (1 Spec) has Open and Reveal; a folder (0 Task record) has Show in Finder only; a missing path (2 Brief) none.
   expect((await desk.find({ key: 'open-1' }))?.text).toBe('Open')
-  expect((await desk.find({ key: 'reveal-1' }))?.text).toBe('Reveal')
+  expect((await desk.find({ key: 'reveal-1' }))?.text).toBe('Show in Finder')
   expect(await desk.find({ key: 'finder-1' })).toBeUndefined()
   expect((await desk.find({ key: 'finder-0' }))?.text).toBe('Show in Finder')
   expect(await desk.find({ key: 'open-0' })).toBeUndefined()
   expect(await desk.find({ key: 'reveal-0' })).toBeUndefined()
   for (const k of ['open-2', 'reveal-2', 'finder-2']) expect(await desk.find({ key: k })).toBeUndefined()
-  // Hover actions carry words.
-  expect((await desk.find({ key: 'copy-1' }))?.text).toBe('Copy')
+  // D128 D9: the actions carry words and are drawn without a hover.
+  expect((await desk.find({ key: 'copy-1' }))?.text).toBe('Copy path')
   await desk.press({ key: 'open-1' })
   await desk.press({ key: 'reveal-1' })
   await desk.press({ key: 'finder-0' })
   expect(runs()).toEqual([`run open ${SPEC_MD}`, `run open -R ${SPEC_MD}`, `run open ${RECORD_DIR}`])
-  expect(w.toasts).toEqual(['Opened Spec', 'Revealed Spec', 'Showed Task record in Finder'])
+  expect(w.toasts).toEqual(['Opened Spec', 'Showed Spec in Finder', 'Showed Task record in Finder'])
   // The name press: a file opens, a folder shows in Finder, a branch copies, a missing path copies, a PR is a Link.
   await desk.press({ key: 'resource-1' })
   await desk.press({ key: 'resource-0' })
@@ -1143,7 +1145,7 @@ test('spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Fin
   // The terminal: the same actions as text buttons; a file:// name opens what Open opens.
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   expect((await term.find({ key: 'open-1' }))?.text).toBe('[Open]')
-  expect((await term.find({ key: 'reveal-1' }))?.text).toBe('[Reveal]')
+  expect((await term.find({ key: 'reveal-1' }))?.text).toBe('[Show in Finder]')
   expect((await term.find({ key: 'finder-0' }))?.text).toBe('[Show in Finder]')
   expect(await term.find({ key: 'open-0' })).toBeUndefined()
   expect((await term.find({ type: 'Link', text: /Spec/ }))?.props?.href).toBe('file://' + SPEC_MD)

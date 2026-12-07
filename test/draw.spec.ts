@@ -413,10 +413,10 @@ test('A17: ✓ on finished task files, not yet on a missing item without open ac
   assert.match(line(/Brief/).text, /MD Brief · brief\.md · not yet/)
   assert.equal(line(/Brief/).dim, true)
   assert.doesNotMatch(line(/Brief/).text, /\[Open\]/)
-  assert.match(line(/ Spec · spec\.md/).text, /^ {2}● MD Spec · spec\.md {2}\[Open\] \[Reveal\]$/)
+  assert.match(line(/ Spec · spec\.md/).text, /^ {2}● MD Spec · spec\.md {2}\[Open\] \[Show in Finder\]$/)
   assert.equal(line(/ Spec · spec\.md/).bold, true)
   assert.match(line(/DIR Tasks  /).text, /\[Show in Finder\]$/)
-  assert.doesNotMatch(line(/DIR Tasks  /).text, /\[Open\]|\[Reveal\]/)
+  assert.doesNotMatch(line(/DIR Tasks  /).text, /\[Open\]|\[Show in Finder\] \[/)
   // No absolute path anywhere in the lines.
   for (const l of lines) assert.doesNotMatch(l.text, /\/w\/repo|\/h\/home/, l.text)
 })
