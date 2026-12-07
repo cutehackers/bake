@@ -233,8 +233,13 @@ test('D6/D14: a file opens and reveals, a folder shows in Finder; the name press
   assert.deepEqual(item('Pull request').actions, ['link', 'copy'])
   assert.equal(item('Pull request').primary, 'link')
   const all: FileAction[] = ['open', 'reveal', 'finder', 'copy', 'link']
-  assert.deepEqual(all.map((a) => actionLabel(a)), ['Open', 'Reveal', 'Show in Finder', 'Copy', 'Link'])
-  assert.deepEqual(all.map((a) => actionLabel(a, true)), ['[Open]', '[Reveal]', '[Show in Finder]', '[Copy]', '[Link]'])
+  // D128 D9: the word says what a press does.
+  assert.deepEqual(all.map((a) => actionLabel(a)), ['Open', 'Show in Finder', 'Show in Finder', 'Copy path', 'Open in browser'])
+  assert.deepEqual(all.map((a) => actionLabel(a, true)), ['[Open]', '[Show in Finder]', '[Show in Finder]', '[Copy path]', '[Open in browser]'])
+  assert.equal(actionLabel('open', false, { kind: 'path', target: '/w/specs/s1/spec.html' }), 'Open in browser')
+  assert.equal(actionLabel('open', true, { kind: 'path', target: '/w/specs/s1/spec.md' }), '[Open]')
+  assert.equal(actionLabel('copy', false, { kind: 'copy', target: 'feat/x' }), 'Copy branch')
+  assert.equal(actionLabel('copy', false, { kind: 'url', target: 'https://x/pull/1' }), 'Copy link')
 })
 
 test('I6: a phone has no open, reveal or Finder action; the name press copies', () => {

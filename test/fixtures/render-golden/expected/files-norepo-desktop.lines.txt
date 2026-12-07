@@ -1,5 +1,5 @@
 - B - |Task · 1
 - - - |  DIR Task record · T1  [Show in Finder]
 - B - |Spec · 2
-- - - |  MD Brief · brief.md  [Open] [Reveal]
-- - - |  MD Breakdown · breakdown.md  [Open] [Reveal]
+- - - |  MD Brief · brief.md  [Open] [Show in Finder]
+- - - |  MD Breakdown · breakdown.md  [Open] [Show in Finder]

@@ -4,11 +4,11 @@
 - B - |Spec · 5
 - B D |  ● MD Spec · spec.md · not yet
 - - D |  MD Brief · brief.md · not yet
-- - - |  MD Breakdown · breakdown.md  [Open] [Reveal]
+- - - |  MD Breakdown · breakdown.md  [Open] [Show in Finder]
 - - - |  DIR Tasks  [Show in Finder]
 - - - |  DIR Research  [Show in Finder]
 - B - |Project · 1
-- - - |  MD Roadmap · ROADMAP.md  [Open] [Reveal]
+- - - |  MD Roadmap · ROADMAP.md  [Open] [Show in Finder]
 - B - |Delivery · 2
 - - - |  GIT Branch · feat/login
 - - - |  PR Pull request · #42

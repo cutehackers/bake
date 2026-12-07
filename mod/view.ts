@@ -120,14 +120,15 @@ const opens = (a: FileAction): a is Exclude<OpenAction, 'vscode'> => OPENS.inclu
 // count. A press on the name runs the item's primary action (D14 (3)): a file opens, a folder shows in Finder, a branch
 // copies, a PR is a Link, and on a phone or for a missing path it copies. The terminal draws renderFilesLines rows: a
 // path that is there is a file:// Link, then the open actions as text buttons. Remote surfaces draw one round chip per
-// item (badge, marks, name, dim meta, and on hover the actions with words). A missing path is dim with `not yet` (D7).
+// item (badge, marks, name, dim meta, and the actions with words, always drawn: D128 D9). A missing path is dim with
+// `not yet` (D7).
 function filesTree(el: El, dispatch: Dispatch, terminal: boolean, groups: FileGroup[]): unknown[] {
   if (!groups.length) return []
   const copy = (r: PaneResource) => (press: Press) => dispatch({ kind: 'copy', resource: r, surface: press?.surface })
   const run = (item: FileItem, a: FileAction) => (press: Press) =>
     dispatch(opens(a) ? { kind: 'open-file', target: item.resource.target, label: item.resource.label, action: a, mobile: isMobile(press) } : { kind: 'copy', resource: item.resource, surface: press?.surface })
   const openers = (item: FileItem, i: number) =>
-    item.actions.filter(opens).map((a) => el.Button({ key: `${a}-${i}`, plain: true, label: actionLabel(a, terminal), onPress: run(item, a) }))
+    item.actions.filter(opens).map((a) => el.Button({ key: `${a}-${i}`, plain: true, label: actionLabel(a, terminal, item.resource), onPress: run(item, a) }))
   // The name: a Link for a web page, else a Button that runs the primary action.
   const nameOf = (item: FileItem, key: string, label: string) =>
     item.primary === 'link'
@@ -161,8 +162,8 @@ function filesTree(el: El, dispatch: Dispatch, terminal: boolean, groups: FileGr
       const r = item.resource
       const c = resourceChip(r)
       const name = nameOf(item, `resource-${i}`, c.title)
-      const actions = [...openers(item, i), el.Button({ key: `copy-${i}`, plain: true, label: actionLabel('copy'), onPress: copy(r) })]
-      if (r.kind === 'url') actions.push(el.Link({ key: `link-${i}`, href: r.target, label: actionLabel('link') }))
+      const actions = [...openers(item, i), el.Button({ key: `copy-${i}`, plain: true, label: actionLabel('copy', false, r), onPress: copy(r) })]
+      if (r.kind === 'url') actions.push(el.Link({ key: `link-${i}`, href: r.target, label: actionLabel('link', false, r) }))
       const marks = [
         ...(item.current ? [el.Text({ bold: true, color: c.tone, children: ['●'] })] : []),
         ...(item.done ? [el.Text({ color: 'green', children: ['✓'] })] : []),
@@ -172,6 +173,8 @@ function filesTree(el: El, dispatch: Dispatch, terminal: boolean, groups: FileGr
           key: `chip-${i}`,
           flexDirection: 'row',
           alignItems: 'center',
+          // D128 D9: the actions go under the name when the chip is too narrow for one line.
+          flexWrap: 'wrap',
           gap: 'sm',
           paddingX: 1,
           paddingY: 0,
@@ -185,7 +188,7 @@ function filesTree(el: El, dispatch: Dispatch, terminal: boolean, groups: FileGr
             ...marks,
             name,
             el.Text({ dimColor: true, children: [[c.meta, item.missing ? MISSING_NOTE : ''].filter(Boolean).map((t) => '· ' + t).join(' ')] }),
-            el.Box({ display: 'none', hover: { display: 'flex' }, flexDirection: 'row', gap: 'xs', children: actions }),
+            el.Box({ flexDirection: 'row', gap: 'xs', children: actions }),
           ],
         }),
       )

@@ -516,7 +516,7 @@ function bakeText(r: ProcessResult): string {
 
 const OPEN_DONE: Record<OpenAction, (label: string) => string> = {
   open: (l) => `Opened ${l}`,
-  reveal: (l) => `Revealed ${l}`,
+  reveal: (l) => `Showed ${l} in Finder`,
   finder: (l) => `Showed ${l} in Finder`,
   vscode: (l) => `Opened ${l} in VS Code`,
 }
