@@ -20,7 +20,7 @@ import { repoFor, resolveContext } from '../lib/context.ts'
 import type { Context, EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
 import type { LoadedAdapter } from '../lib/io.ts'
 import { paneTaskContext } from '../lib/view/pane.ts'
-import type { PaneTaskContext } from '../lib/view/pane.ts'
+import type { PaneSpecFacts, PaneTaskContext } from '../lib/view/pane.ts'
 import { copyNotice } from '../lib/view/files.ts'
 import type { PaneResource } from '../lib/view/files.ts'
 import { sortSummaries } from '../lib/view/summary.ts'
@@ -103,6 +103,8 @@ export interface State {
   // --- D54: the bound task's spec.md and its title ---
   specPath: string
   specText: string | null
+  // D128 D7: what the bound task's spec file says (open decisions, criteria, problems), or null.
+  specFacts: PaneSpecFacts | null
   // --- D121: the session folder's current branch, from its git HEAD file ---
   branch: string | null
   // --- Files ---
@@ -150,6 +152,7 @@ export function initialState(): State {
     ownAfterEnd: false,
     specPath: '',
     specText: null,
+    specFacts: null,
     branch: null,
     ownDocs: null,
     pickedDocs: null,
@@ -344,7 +347,7 @@ export type Msg =
     }
   | { kind: 'folder-checked'; cont: Cont; which: Which; id: string; project: string; exists: boolean }
   | { kind: 'docs-made'; cont: Cont; which: Which; id: string; key: string; taskDir: string; docs: Docs | null }
-  | { kind: 'spec-title-read'; cont: Cont; path: string; value: string | null }
+  | { kind: 'spec-title-read'; cont: Cont; path: string; value: string | null; facts: PaneSpecFacts | null }
   | { kind: 'head-read'; cont: Cont; value: string | null }
   | { kind: 'title-read'; cont: Cont; id: string; value: string | null }
   | { kind: 'pick-list-read'; cont: Cont; list: ProgressSummary[]; now: number }
@@ -416,6 +419,12 @@ export function drawn(s: State): { state: StageState; ctx?: PaneTaskContext } {
   return { state: task.state ? { ...task.state, project: s.stage.project } : s.stage, ctx }
 }
 
+// D128 D7: the spec facts the pane draws: the bound task's, never a picked one's (its spec is not read).
+export function drawnSpec(s: State): PaneSpecFacts | null {
+  if (s.picked || !s.task || !s.taskId || s.taskArchived || !s.task.specId) return null
+  return s.specFacts
+}
+
 // D121: the branch under the title: a picked task's recorded branch, else this session's current one.
 export function drawnBranch(s: State): string | null {
   return s.picked ? (s.picked.view?.branch ?? null) : s.branch
@@ -432,7 +441,7 @@ export function drawSig(s: State): string {
   const d = drawn(s)
   const st = d.state
   const docs = drawnDocs(s)
-  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s)])
+  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s), drawnSpec(s)])
 }
 
 // --- state changes ---
@@ -587,7 +596,7 @@ function enter(s: State, pass: Pass, step: Step): StepOut {
       if (!path) return { state: s }
       let n = s
       // Another task (or the first look): the last title is not this spec's, and this one is read again.
-      if (path !== s.specPath) n = forgetting({ ...s, specPath: path, specText: null }, path)
+      if (path !== s.specPath) n = forgetting({ ...s, specPath: path, specText: null, specFacts: null }, path)
       const [m, forget] = takeForget(n, path)
       return { state: m, wait: true, effects: [{ kind: 'read-spec-title', cont, path, forget }] }
     }
@@ -836,7 +845,7 @@ export function reduce(s: State, m: Msg): Out {
       return resume(m.cont, { state: s.branch === m.value ? s : { ...s, branch: m.value } })
     case 'spec-title-read':
       // The cache keeps the last title on a read error and drops it when the file is gone.
-      return resume(m.cont, { state: m.path === s.specPath ? { ...s, specText: m.value } : s })
+      return resume(m.cont, { state: m.path === s.specPath ? { ...s, specText: m.value, specFacts: m.facts } : s })
     case 'title-read': {
       const p = s.picked
       return resume(m.cont, { state: p && p.id === m.id ? { ...s, picked: { ...p, spec: m.value } } : s })

@@ -360,3 +360,48 @@ const FLOOR_TEXT = [
   'yellow B - |  ! other/b-1  blocked: Review stopped <needs you>',
   '- - - |  · repo/q-1  question: Which cache key?',
 ].join('\n')
+
+// D128 D7 (spec 2026-12-07-pane-one-thing A5): an HTML spec with an open decision. The card names it, and the spec
+// button opens the file at that decision: a Link in the terminal, a Button under the picture on the Mac, none on a phone.
+const HTML_SPEC = `<!DOCTYPE html>
+<html><head><title>Login</title></head><body>
+<h1>Login</h1>
+<!-- bake: index -->
+<!-- bake: index end -->
+<article class="block" id="D1"
+  data-by="가정 (not asked yet)"
+  data-status="decided">
+<h3>D1. Keep the form</h3>
+</article>
+<article class="block" id="O1"
+  data-decides="D1">
+<h3>O1. Where the button goes</h3>
+<div class="option recommended">
+<p>In the header.</p>
+</div>
+</article>
+</body></html>
+`
+
+test('D128 D7: the pane names the open decision and its spec button opens the HTML spec at that block', async ($: any, on: any) => {
+  const w = docsWorld(on)
+  w.write('/repo/docs/specs/S1/spec.html', HTML_SPEC)
+  w.append({ type: 'spec', spec_id: 'S1', repo: '/repo' })
+  w.append({ ...stage('spec-review'), waiting: true })
+  await $.session.start({ source: 'resume', cwd: '/repo' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...DOCS_PANE })
+  expect(await term.find({ type: 'Text', text: /⏸ Your turn: Answer 1 open decision in the spec/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /Recommended: In the header\./ })).toBeDefined()
+  const link = await term.find({ type: 'Link', text: /\[HTML\] Open the spec at this decision/ })
+  expect(link?.props?.href).toBe('file:///repo/docs/specs/S1/spec.html#O1')
+  await term.unmount()
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...DOCS_PANE })
+  const button = await desk.find({ type: 'Button', text: /\[HTML\] Open the spec at this decision/ })
+  expect(button).toBeDefined()
+  await desk.press({ key: button.props.key })
+  await desk.unmount()
+  expect(w.log.filter((l) => l.startsWith('run open'))).toEqual(['run open file:///repo/docs/specs/S1/spec.html#O1'])
+  const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...DOCS_PANE })
+  expect(await phone.find({ type: 'Button', text: /Open the spec/ })).toBeUndefined()
+  await phone.unmount()
+})

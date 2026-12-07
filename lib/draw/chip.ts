@@ -27,6 +27,8 @@ export function resourceChip(r: Pick<PaneResource, 'label' | 'kind' | 'target' |
   // title (`Tasks` · tasks) is left out.
   const meta = r.role === 'task-file' || name.toLowerCase() === r.label.toLowerCase() ? '' : name
   if (r.pathKind === 'dir') return { badge: 'DIR', tone: 'yellow', title: r.label, meta }
+  // D128 D7: an HTML spec opens in a browser, so it says so before it is opened.
+  if (/\.html?$/i.test(name)) return { badge: 'HTML', tone: 'blue', title: r.label, meta }
   if (/\.md$/i.test(name)) return { badge: 'MD', tone: 'magenta', title: r.label, meta }
   return { badge: 'FILE', tone: 'cyan', title: r.label, meta }
 }

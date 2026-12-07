@@ -97,7 +97,7 @@ function answer(w: World, cache: Map<string, number>, e: Effect): Msg | null {
     case 'make-docs':
       return { kind: 'docs-made', cont: e.cont, which: e.which, id: e.id, key: e.key, taskDir: e.taskDir, docs: { key: e.key, id: e.id, repo: '/repo', list: [], exists: {}, taskFiles: e.view.taskFiles } }
     case 'read-spec-title':
-      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: null }
+      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: null, facts: null }
     case 'read-title':
       return { kind: 'title-read', cont: e.cont, id: e.id, value: null }
     case 'load-pick-list':

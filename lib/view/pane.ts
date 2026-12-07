@@ -97,6 +97,11 @@ export interface PaneSpecLink {
   html: boolean
 }
 
+// D128 D7: the address the spec button opens: the file, at the block when there is one.
+export function specHref(l: PaneSpecLink): string {
+  return 'file://' + encodeURI(l.path) + (l.block ? '#' + encodeURIComponent(l.block) : '')
+}
+
 // D128 D1: the one thing now, and at most two lines under it, then what comes after.
 export interface PaneCard {
   kind: 'now' | 'you' | 'idle'
