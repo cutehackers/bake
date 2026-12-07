@@ -16,7 +16,7 @@ import { appendJsonl, ensureDir, listDirs, readJson, writeJsonAtomic } from '../
 import { acquire, isLocked, FLOCK, readFirstLine, withLock } from '../lock.ts'
 import { answeredIds, closeStatusItems, createItem, listItems, readAnswer, readItem, itemsForTask } from '../inbox.ts'
 import type { InboxItem } from '../inbox.ts'
-import { IDLE_FINISHED, IDLE_KEEP } from '../../record/status.ts'
+import { IDLE_FINISHED, IDLE_KEEP, shouldAskPr } from '../../record/status.ts'
 import type { TaskStatus } from '../../record/status.ts'
 import { taskListRow } from '../../record/fold.ts'
 import type { TaskRecord } from '../../record/record.ts'
@@ -367,11 +367,11 @@ export async function branchOf(p: Project, id: string, req: TaskRequest | null, 
   return (rec ?? (await taskRecord(p.key, id))).view.branch
 }
 
-export async function prOf(p: Project, id: string, req: TaskRequest | null, rec: TaskRecord): Promise<'open' | 'merged' | 'closed' | 'none' | 'error'> {
+export async function prOf(p: Project, id: string, req: TaskRequest | null, rec: TaskRecord, now = Date.now()): Promise<'open' | 'merged' | 'closed' | 'none' | 'error'> {
   // An auto task (D57) whose branch git could not read still has its PR address (foldRecord's, O3).
   const ref = (await branchOf(p, id, req, rec)) ?? rec.view.pr
   if (!ref || !p.mainWorktree) return 'none'
-  if (!rec.hasPrOrSuccess) return 'none'
+  if (!shouldAskPr(rec.view, rec.hasPrOrSuccess, now)) return 'none'
   return prState(p.mainWorktree, ref, repoSlug(p.remote)).state
 }
 
@@ -429,7 +429,7 @@ async function tickTask(p: Project, id: string, now: number): Promise<TickReport
   if (rec.brokenLast) await blockOnce(p, id, 'broken-log', String(rec.lineCount), `events.jsonl of ${id} ends in a broken line`, 'The last line of the task log is not JSON. Check the runner and the hooks.')
   const lockFile = runLockFile(p.key, id)
   const lockHeld = fs.existsSync(lockFile) && isLocked(lockFile)
-  const pr = await prOf(p, id, req, rec)
+  const pr = await prOf(p, id, req, rec, now)
   // gh could not answer (network, auth): decide nothing about this task now.
   if (pr === 'error') return { task: id, status: readStatus(p.key, id)?.status ?? 'pending', action: 'skipped: gh pr view failed' }
   const answers = answeredIds(p.key)

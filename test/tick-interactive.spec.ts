@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { computeStatus } from '../lib/record/status.ts'
+import { computeStatus, shouldAskPr } from '../lib/record/status.ts'
 import type { StatusInput } from '../lib/record/status.ts'
 import type { TaskEvent } from '../lib/record/fold.ts'
 
@@ -251,6 +251,27 @@ test('D106: a task idle for three days asks once; Finished archives it, Keep ope
   assert.deepEqual(computeStatus(base({ now, taskId: 't1', events: evs, answers: new Set(['idle-t1-2026-11-16']), answerChoices: { 'idle-t1-2026-11-16': 'Keep open' } })).action, { kind: 'none' })
   // Not idle yet.
   assert.deepEqual(computeStatus(base({ now: last.at + 2 * day, taskId: 't1', events: evs })).action, { kind: 'none' })
+})
+
+test('D126 (1): a task idle for three days whose PR was merged or closed is archived without a question', () => {
+  const day = 24 * 60 * 60_000
+  const now = Date.parse('2026-11-20T00:00:00Z')
+  const last: TaskEvent = { ...stage, at: now - 3 * day - 1 }
+  const evs = [{ ...created, at: last.at - 10 }, { ...bound, at: last.at - 5 }, last]
+  assert.deepEqual(computeStatus(base({ now, taskId: 't1', events: evs, pr: 'closed' })).action, { kind: 'archive' })
+  assert.deepEqual(computeStatus(base({ now, taskId: 't1', events: evs, pr: 'merged' })).action, { kind: 'archive' })
+  assert.equal(computeStatus(base({ now, taskId: 't1', events: evs, pr: 'open' })).action.kind, 'ensure-idle-item')
+  // Still moving: D57 keeps a closed PR of a task that is not auto.
+  assert.deepEqual(computeStatus(base({ now: last.at + day, taskId: 't1', events: evs, pr: 'closed' })).action, { kind: 'none' })
+})
+
+test('D126 (1): tick asks gh about the branch of an idle interactive task that has no pushed or pr line', () => {
+  const day = 24 * 60 * 60_000
+  const view = (updatedAt: number) => ({ mode: 'interactive' as const, updatedAt })
+  assert.equal(shouldAskPr(view(1_000), false, 1_000 + 3 * day + 1), true)
+  assert.equal(shouldAskPr(view(1_000), false, 1_000 + day), false)
+  assert.equal(shouldAskPr({ mode: 'unattended', updatedAt: 1_000 }, false, 1_000 + 4 * day), false)
+  assert.equal(shouldAskPr(view(1_000), true, 1_000), true)
 })
 
 test('D105: floor and bake tasks draw a task row the same way', async () => {

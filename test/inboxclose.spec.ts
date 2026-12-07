@@ -118,3 +118,13 @@ test('D104 (3): a status item with no branch closes when a newer pr-ready exists
   const newer = item('pr-1', 'pr-ready', 'PR ready to merge: y', '2026-11-02T00:00:00Z', { branch: 'feat/y' })
   assert.deepEqual(closeDecisions([dirty], {}, { all: [dirty, older, newer] }), [{ id: 'f-1', reason: 'handed-off' }])
 })
+
+test('D126 (2): push-gate items on one branch stay one open item even when their findings differ', () => {
+  const items = [
+    item('pg-1', 'push-gate', 'push gate found 4 finding(s) on feat/a', '2026-11-01T00:00:00Z', { branch: 'feat/a' }),
+    item('pg-2', 'push-gate', 'push gate found 2 finding(s) on feat/a', '2026-11-02T00:00:00Z', { branch: 'feat/a' }),
+    item('pg-b', 'push-gate', 'push gate found 1 finding(s) on feat/b', '2026-11-02T00:00:00Z', { branch: 'feat/b' }),
+  ]
+  assert.deepEqual(closeDecisions(items, {}), [{ id: 'pg-1', reason: 'superseded' }])
+  assert.deepEqual(mod.supersededBy(items, item('pg-3', 'push-gate', 'the PR title or body matches a secret pattern (x)', '2026-11-03T00:00:00Z', { branch: 'feat/a' })), ['pg-1', 'pg-2'])
+})

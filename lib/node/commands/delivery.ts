@@ -86,6 +86,10 @@ export function verify(a: Args): number {
     }
   }
   out(`verify: exit ${r.code}, ${tests} test(s) ran at ${sha ?? 'none'} ${rec.dirty ? 'dirty' : 'clean'}${rec.approved ? '' : ' (verify.approved is false)'}`)
+  // D126 (3): the review the handoff needs is checked here, before the handoff stops on it.
+  if (r.code === 0 && sha) {
+    out(readReview(p.dirs, sha)?.ready ? `review: bake-reviewer Ready record for ${sha.slice(0, 8)}` : `review: no bake-reviewer Ready record for ${sha.slice(0, 8)}: dispatch bake-reviewer on this commit before the handoff`)
+  }
   return r.code === 0 ? 0 : 1
 }
 

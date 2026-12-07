@@ -75,6 +75,13 @@ export const IDLE_MS = 3 * 24 * 60 * 60_000
 export const IDLE_FINISHED = 'Finished'
 export const IDLE_KEEP = 'Keep open'
 
+// D126 (1): ask gh about a task's PR when the task pushed or opened one, or when an interactive task has been
+// quiet for three days (a project skill run writes no pushed or pr line, and its PR may be merged already).
+export function shouldAskPr(view: { mode: 'interactive' | 'unattended'; updatedAt: number }, hasPrOrSuccess: boolean, now: number): boolean {
+  if (hasPrOrSuccess) return true
+  return view.mode === 'interactive' && view.updatedAt > 0 && now - view.updatedAt > IDLE_MS
+}
+
 export function idleItemId(taskId: string, lastAt: number): string {
   return `idle-${taskId}-${new Date(lastAt).toISOString().slice(0, 10)}`
 }
@@ -102,6 +109,8 @@ export function computeStatus(input: StatusInput): StatusResult {
     // D106 (2): three days without a line: ask the person once per quiet spell.
     const last = Math.max(0, ...input.events.map((e) => (typeof e.at === 'number' ? e.at : 0)))
     if (input.taskId && last > 0 && input.now - last > IDLE_MS) {
+      // D126 (1): a closed PR of a quiet task needs no question (a merged one is archived above).
+      if (input.pr === 'closed') return { status: 'manual', action: { kind: 'archive' } }
       const itemId = idleItemId(input.taskId, last)
       if (input.answers.has(itemId)) return { status: 'manual', action: input.answerChoices?.[itemId] === IDLE_FINISHED ? { kind: 'archive' } : { kind: 'none' } }
       return { status: 'manual', action: { kind: 'ensure-idle-item', item_id: itemId } }
