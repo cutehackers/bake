@@ -11,13 +11,13 @@ import { actionLabel, filesModel, MISSING_NOTE } from '../lib/view/files.ts'
 import type { FileAction, FileGroup, FileItem, PaneResource } from '../lib/view/files.ts'
 import { floorItemKey } from '../lib/view/floor.ts'
 import type { FloorItem } from '../lib/view/floor.ts'
-import { renderFilesLines, renderFloorLines, renderLines, specButtonText, summaryLines } from '../lib/draw/term.ts'
+import { renderFilesLines, renderFloorLines, renderInboxLines, renderLines, specButtonText, summaryLines } from '../lib/draw/term.ts'
 import type { TermLine } from '../lib/draw/term.ts'
 import { renderSvg } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
-import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder, drawnSpec } from './state.ts'
+import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder, drawnInbox, drawnSpec, firstInboxItem } from './state.ts'
 import type { Msg, OpenAction, State } from './state.ts'
 
 // One element maker: props in, an element out.
@@ -256,6 +256,27 @@ function itemDetail(s: State, el: El, dispatch: Dispatch, i: FloorItem, surface:
   return out
 }
 
+// D128 D8: the inbox line is a button that opens the first waiting item in place, as a floor row does; the opened
+// item answers through the floor's own Msgs (D109, D110).
+function inboxRows(s: State, el: El, dispatch: Dispatch, line: unknown, surface: string): unknown[] {
+  const item = firstInboxItem(s)
+  if (!item) return [line]
+  const key = floorItemKey(item)
+  const button = el.Button({ key: `inbox-${key}`, plain: true, onPress: () => dispatch({ kind: 'floor-item', key }), children: [line] })
+  return [button, ...(s.floorOpen === key ? itemDetail(s, el, dispatch, item, surface) : [])]
+}
+
+// D128 D8, D10: under a picture the inbox lines are the same as the terminal's, drawn as text and one button.
+function inboxTree(s: State, el: El, dispatch: Dispatch, lines: TermLine[], surface: string): unknown[] {
+  if (!lines.length) return []
+  const rows: unknown[] = []
+  for (const l of lines) {
+    const t = textLines(el.Text, [l])[0]
+    rows.push(...(l.role === 'inbox' ? inboxRows(s, el, dispatch, t, surface) : [t]))
+  }
+  return [el.Box({ key: 'inbox', flexDirection: 'column', marginTop: 'xs', children: rows })]
+}
+
 // D109: the floor as Box/Text/Button on every screen, drawn from the floor lines. A task row opens that task; an
 // item row opens its plan.
 function floorTree(s: State, el: El, dispatch: Dispatch, surface: string): unknown {
@@ -294,7 +315,7 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   const d = drawn(s)
   // A task picked on the floor may be another project's: draw it with that project's graph.
   const own = s.picked && s.picked.project !== s.stage.project ? adapterOf(s, s.picked.project) : s.ctx.adapter
-  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx, drawnBranch(s), drawnSpec(s))
+  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx, drawnBranch(s), drawnSpec(s), drawnInbox(s))
   const cols = Math.max(24, f.bodyColumns ?? 48)
   const docs = drawnDocs(s)
   // spec 2026-11-24-pane-workflow-docs D11: a remote surface folds task files; the stage marks the current documents.
@@ -309,13 +330,17 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
     const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((r) => r.label).join(', ')}` : '')
     const svg = Svg({ source: renderSvg(model, width), alt })
     const spec = model.card.spec ? specButton(el, dispatch, model.card.spec, f, false) : null
-    if (!files.length && !top.length && !below.length && !code && !spec) return svg
-    return Box({ flexDirection: 'column', children: [...top, svg, ...(spec ? [spec] : []), ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
+    // The picture has no buttons: the inbox lines the terminal draws under the context line go under it.
+    const inbox = inboxTree(s, el, dispatch, renderInboxLines(model.inbox), f.surface)
+    if (!files.length && !top.length && !below.length && !code && !spec && !inbox.length) return svg
+    return Box({ flexDirection: 'column', children: [...top, svg, ...(spec ? [spec] : []), ...inbox, ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
   }
   // D122: on the terminal the button sits beside the branch line, or beside the title when there is no branch.
   const head = textLines(Text, lines)
   const specAt = lines.findIndex((l) => l.role === 'spec')
   if (specAt >= 0 && model.card.spec) head[specAt] = specButton(el, dispatch, model.card.spec, f, true)
+  const inboxAt = lines.findIndex((l) => l.role === 'inbox')
+  if (inboxAt >= 0) head.splice(inboxAt, 1, ...inboxRows(s, el, dispatch, head[inboxAt], f.surface))
   if (code) {
     const at = Math.max(0, lines.findIndex((l) => l.role === 'branch'))
     head[at] = Box({ key: 'head-row', flexDirection: 'row', gap: 1, children: [head[at], code] })

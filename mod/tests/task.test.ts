@@ -1237,3 +1237,67 @@ test('A159 (D122): the VS Code button runs code on the session folder; a phone d
   expect(await phone.find({ key: 'vscode' })).toBeUndefined()
   await phone.unmount()
 })
+
+// D128 D8 (spec 2026-12-07-pane-one-thing A6, F2, I3): this session's own pane draws the project's waiting inbox item
+// and answers it in place, as the floor does. Folders are listed when their mtime moves, on own events only.
+test('D128 A6: the own pane draws the waiting inbox item; a choice runs bake answer and reads the inbox again', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/repo/inbox/gate-1.json', JSON.stringify(GATE_ITEM))
+  w.write('/h/repo/inbox/note-1.json', JSON.stringify({ ...GATE_ITEM, id: 'note-1', kind: 'note', blocking: false, title: 'FYI only' }))
+  w.write('/h/repo/inbox/broken.json', '{not json')
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
+  expect(await term.find({ type: 'Text', text: /^Waiting for you · 1$/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /▸ Approve the spec\?/ })).toBeDefined()
+  // A non-blocking item and a file that is not JSON are not drawn.
+  expect(await term.find({ type: 'Text', text: /FYI only/ })).toBeUndefined()
+  await term.unmount()
+  const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
+  expect(await desk.find({ type: 'Svg' })).toBeDefined()
+  await desk.press({ key: 'inbox-repo/gate-1' })
+  await desk.redraw()
+  expect(await desk.find({ key: 'choice-repo/gate-1-0-1' })).toBeDefined()
+  const stats = w.log.filter((l) => l === 'stat /h/repo/answers').length
+  await desk.press({ key: 'choice-repo/gate-1-0-1' })
+  await desk.redraw()
+  expect(w.log).toContain('run answer gate-1 --project repo --choice Approve the spec?=Approve (Recommended)')
+  expect(w.toasts.at(-1)).toBe('answered')
+  // The answer is read again at once (the session view, not a floor round).
+  expect(w.log.filter((l) => l === 'stat /h/repo/answers').length).toBeGreaterThan(stats)
+  expect(w.log.some((l) => l === 'list /h')).toBe(false)
+  // bake wrote the answer: the folder moved, so the next own event lists it and the item is gone.
+  w.write('/h/repo/answers/gate-1.json', '{}')
+  w.mtimes.set('/h/repo/answers', 99)
+  await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' })
+  await desk.redraw()
+  expect(await desk.find({ key: 'inbox-repo/gate-1' })).toBeUndefined()
+  await desk.unmount()
+})
+
+test('D128 A6, D110: on a phone the inbox choice waits for Confirm on the Mac', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/repo/inbox/gate-1.json', JSON.stringify(GATE_ITEM))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...PANE })
+  await phone.press({ key: 'inbox-repo/gate-1' })
+  await phone.redraw()
+  await phone.press({ key: 'choice-repo/gate-1-0-1' })
+  await phone.redraw()
+  expect(w.log.some((l) => l.startsWith('run answer'))).toBe(false)
+  await phone.press({ key: 'confirm-repo/gate-1' })
+  await phone.redraw()
+  expect(w.log).toContain('run answer gate-1 --project repo --choice Approve the spec?=Approve (Recommended)')
+  await phone.unmount()
+})
+
+test('D128 I3: the inbox folder is listed once while nothing moves; an own event with no change lists nothing', async ($: any, on: any) => {
+  const w = world(on)
+  w.write('/h/repo/inbox/gate-1.json', JSON.stringify(GATE_ITEM))
+  await $.session.start({ source: 'startup', cwd: '/repo' })
+  const lists = () => w.log.filter((l) => l === 'list /h/repo/inbox').length
+  expect(lists()).toBe(1)
+  await $.tool.call({ tool: 'Read', file_path: '/repo/x.ts' })
+  await $.tool.call({ tool: 'Read', file_path: '/repo/y.ts' })
+  expect(lists()).toBe(1)
+  expect(w.everies).toBe(0)
+})

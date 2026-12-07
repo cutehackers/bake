@@ -116,6 +116,19 @@ export interface PaneCard {
   next: string | null
 }
 
+// D128 D8: this project's inbox items that wait on the person, as the pane draws them: how many, and the first.
+export interface PaneInboxFacts {
+  count: number
+  // The first item's `project/id` (what a press opens) and its title.
+  key: string
+  title: string
+}
+
+// The inbox under the card. Folded while the card is the person's turn (D2: one thing first), so it takes one line.
+export interface PaneInbox extends PaneInboxFacts {
+  folded: boolean
+}
+
 export interface PaneModel {
   // D121: `Bake · <project> · <skill>`, and the branch on the line under it (null: no line).
   title: string
@@ -130,6 +143,7 @@ export interface PaneModel {
   phases: PanePhase[]
   choices: string | null
   offRoute: string[]
+  inbox: PaneInbox | null
 }
 
 // The line naming the stages the route leaves out, or null when it leaves none out.
@@ -240,6 +254,7 @@ export function paneModel(
   ctx?: PaneTaskContext,
   branch: string | null = null,
   spec: PaneSpecFacts | null = null,
+  inbox: PaneInboxFacts | null = null,
 ): PaneModel {
   const routeLabel = graph.routes.find((r) => r.id === state.route)?.label ?? state.route
   const guess = stageFact(state)
@@ -313,7 +328,7 @@ export function paneModel(
   const mine = !ctx || ctx.mine
   if (state.stage === null) card = { kind: 'idle', heading: `Start with /${skill} <task>`, lines: [], spec: null, check: null, next: null }
   else if (state.waiting && state.blocked) {
-    card = { kind: 'you', heading: `Your turn: ${label} stopped`, lines: [`${state.blocked}.`, ...(ctx ? [SEE_INBOX] : [])], spec: null, check: null, next: null }
+    card = { kind: 'you', heading: `Your turn: ${label} stopped`, lines: [`${state.blocked}.`, ...(ctx && !inbox ? [SEE_INBOX] : [])], spec: null, check: null, next: null }
   } else if (state.waiting) {
     const first = openDecisions[0]
     if (!mine) card = { kind: 'you', heading: `Your turn: ${OTHER_SESSION}`, lines: [], spec: null, check, next }
@@ -351,5 +366,7 @@ export function paneModel(
   // proven late in the work, else the route.
   const parts = [ctx ? (ctx.title ?? ctx.spec ?? ctx.id) : '', state.stage === null ? '' : step, ending || proof || (state.stage === null ? '' : (routeLabel ?? ''))].filter(Boolean)
   const context = parts.length ? parts.join(' · ') : null
-  return { title: `Bake · ${state.project} · ${skill}`, branch, stage: state.stage === null ? null : label, progress, card, context, phases, choices, offRoute }
+  // D128 D2, D8: a chat question or a spec decision comes first; the inbox then folds to one line under the card.
+  const inboxLine: PaneInbox | null = inbox && inbox.count > 0 ? { ...inbox, folded: card.kind === 'you' } : null
+  return { title: `Bake · ${state.project} · ${skill}`, branch, stage: state.stage === null ? null : label, progress, card, context, phases, choices, offRoute, inbox: inboxLine }
 }

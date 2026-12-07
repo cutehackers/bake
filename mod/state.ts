@@ -20,12 +20,12 @@ import { repoFor, resolveContext } from '../lib/context.ts'
 import type { Context, EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
 import type { LoadedAdapter } from '../lib/io.ts'
 import { paneTaskContext } from '../lib/view/pane.ts'
-import type { PaneSpecFacts, PaneTaskContext } from '../lib/view/pane.ts'
+import type { PaneInboxFacts, PaneSpecFacts, PaneTaskContext } from '../lib/view/pane.ts'
 import { copyNotice } from '../lib/view/files.ts'
 import type { PaneResource } from '../lib/view/files.ts'
 import { sortSummaries } from '../lib/view/summary.ts'
 import type { ProgressSummary } from '../lib/view/summary.ts'
-import { floorItemKey } from '../lib/view/floor.ts'
+import { floorItemKey, waitingItems } from '../lib/view/floor.ts'
 import type { FloorItem, FloorModel } from '../lib/view/floor.ts'
 import { seedState } from '../lib/record/fold.ts'
 import type { TaskView } from '../lib/record/fold.ts'
@@ -107,6 +107,8 @@ export interface State {
   specFacts: PaneSpecFacts | null
   // --- D121: the session folder's current branch, from its git HEAD file ---
   branch: string | null
+  // --- D128 D8: this project's inbox items not answered yet, read on own events (InboxFiles) ---
+  inbox: FloorItem[]
   // --- Files ---
   ownDocs: Docs | null
   pickedDocs: Docs | null
@@ -154,6 +156,7 @@ export function initialState(): State {
     specText: null,
     specFacts: null,
     branch: null,
+    inbox: [],
     ownDocs: null,
     pickedDocs: null,
     pickList: null,
@@ -199,6 +202,7 @@ export type Step =
   | 'picked'
   | 'pick-list'
   | 'pick-default'
+  | 'inbox'
   | 'floor'
   | 'redraw'
   | 'open'
@@ -212,9 +216,9 @@ export interface Cont {
 export function plan(p: Pass): Step[] {
   switch (p.kind) {
     case 'apply':
-      return ['project', 'need-ctx', 'pointer', 'adapters', 'detect', 'await', 'task', 'own-docs', 'spec', 'branch', 'picked', 'redraw']
+      return ['project', 'need-ctx', 'pointer', 'adapters', 'detect', 'await', 'task', 'own-docs', 'spec', 'branch', 'picked', 'inbox', 'redraw']
     case 'pane':
-      return ['task', 'own-docs', 'spec', 'branch', 'pick-list', 'pick-default', 'open']
+      return ['task', 'own-docs', 'spec', 'branch', 'pick-list', 'pick-default', 'inbox', 'open']
     case 'floor':
       return p.end ? ['adapters', 'floor', p.end] : ['adapters', 'floor']
     case 'pick':
@@ -258,6 +262,8 @@ export type Effect =
   | { kind: 'read-head'; cont: Cont; path: string }
   // → spec-title-read: the bound task's spec title through its MtimeCache.
   | { kind: 'read-spec-title'; cont: Cont; path: string; forget: boolean }
+  // → inbox-loaded: the project's inbox items not answered yet (mod/io.ts InboxFiles; none when it cannot read).
+  | { kind: 'load-inbox'; cont: Cont; root: string; project: string }
   // → title-read: one read of a spec title, null when it cannot be read (lib/io.ts loadSpecTitle).
   | { kind: 'read-title'; cont: Cont; id: string; path: string }
   // → pick-list-read: every other open task of this project as a progress summary (mod/effects.ts loadPickList).
@@ -348,6 +354,7 @@ export type Msg =
   | { kind: 'folder-checked'; cont: Cont; which: Which; id: string; project: string; exists: boolean }
   | { kind: 'docs-made'; cont: Cont; which: Which; id: string; key: string; taskDir: string; docs: Docs | null }
   | { kind: 'spec-title-read'; cont: Cont; path: string; value: string | null; facts: PaneSpecFacts | null }
+  | { kind: 'inbox-loaded'; cont: Cont; items: FloorItem[] }
   | { kind: 'head-read'; cont: Cont; value: string | null }
   | { kind: 'title-read'; cont: Cont; id: string; value: string | null }
   | { kind: 'pick-list-read'; cont: Cont; list: ProgressSummary[]; now: number }
@@ -425,6 +432,19 @@ export function drawnSpec(s: State): PaneSpecFacts | null {
   return s.specFacts
 }
 
+// D128 D8: the inbox the pane draws under the card: this session's own view only, never a picked task's or the floor.
+export function drawnInbox(s: State): PaneInboxFacts | null {
+  if (s.picked || s.view === 'floor') return null
+  const items = waitingItems(s.inbox)
+  if (!items.length) return null
+  return { count: items.length, key: floorItemKey(items[0]), title: items[0].title }
+}
+
+// The item a press on the inbox line opens: the first waiting one.
+export function firstInboxItem(s: State): FloorItem | null {
+  return waitingItems(s.inbox)[0] ?? null
+}
+
 // D121: the branch under the title: a picked task's recorded branch, else this session's current one.
 export function drawnBranch(s: State): string | null {
   return s.picked ? (s.picked.view?.branch ?? null) : s.branch
@@ -441,7 +461,7 @@ export function drawSig(s: State): string {
   const d = drawn(s)
   const st = d.state
   const docs = drawnDocs(s)
-  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s), drawnSpec(s)])
+  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s), drawnSpec(s), drawnInbox(s)])
 }
 
 // --- state changes ---
@@ -620,6 +640,10 @@ function enter(s: State, pass: Pass, step: Step): StepOut {
     }
     case 'pick-default':
       return { state: s.pickList === null ? { ...s, pickList: [], pickReadAt: pass.now } : s }
+    case 'inbox':
+      // D128 D8: an unattended session has no one at its pane to answer.
+      if (!s.ctx || s.unattended) return { state: s }
+      return { state: s, wait: true, effects: [{ kind: 'load-inbox', cont, root: homeOf(s) + '/' + s.stage.project, project: s.stage.project }] }
     case 'floor': {
       const effect: Effect = { kind: 'load-floor', cont, home: homeOf(s), project: s.stage.project, ctx: s.ctx, adapters: s.adapters, adapterGen: s.adapterGen, facts: s.facts }
       return { state: s, wait: true, effects: [effect] }
@@ -852,6 +876,8 @@ export function reduce(s: State, m: Msg): Out {
     }
     case 'pick-list-read':
       return resume(m.cont, { state: { ...s, pickList: sortSummaries(m.list), pickReadAt: m.now } })
+    case 'inbox-loaded':
+      return resume(m.cont, { state: { ...s, inbox: m.items } })
     case 'floor-loaded':
       if (m.sig === s.floorSig) return resume(m.cont, { state: s })
       return resume(m.cont, { state: { ...s, floorSig: m.sig, floor: m.model }, effects: [{ kind: 'invalidate' }] })
@@ -860,9 +886,12 @@ export function reduce(s: State, m: Msg): Out {
       return m.log ? logged(n, { event: 'open', placed: n.placed, reason: m.reason ?? null }, m.now) : { state: n, effects: [] }
     }
     case 'bake-ran': {
-      // D109: bake writes, the floor never does: toast the first line and read the floor again at once.
+      // D109: bake writes, the floor never does: toast the first line and read the floor again at once. D128 D8: an
+      // answer given in this session's view reads its inbox again, and the opened item closes.
       const n: State = { ...s, floorOpen: null, floorChoices: {}, floorConfirm: null, floorSig: '' }
-      return start(n, { kind: 'floor', now: m.now, end: 'invalidate' }, [{ kind: 'toast', text: bakeText(m.result) }])
+      const toast: Effect = { kind: 'toast', text: bakeText(m.result) }
+      if (s.view !== 'floor') return start(n, { kind: 'apply', ev: null, now: m.now }, [toast, { kind: 'invalidate' }])
+      return start(n, { kind: 'floor', now: m.now, end: 'invalidate' }, [toast])
     }
     case 'copied':
       return { state: s, effects: [{ kind: 'toast', text: copyNotice(m.resource, m.result, s.userHome) }] }

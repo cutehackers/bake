@@ -1,7 +1,7 @@
 // Terminal drawing (D16, D21, D27; spec 2026-11-24-arch-restructure D10): the view models as styled lines. This file
 // adds marks, indents, colour, width and wrapping; every word comes from lib/view.
 
-import type { NodeStatus, PaneModel, PaneSpecLink } from '../view/pane.ts'
+import type { NodeStatus, PaneInbox, PaneModel, PaneSpecLink } from '../view/pane.ts'
 import { CARD_LINES, offRouteText, YOU_TAG } from '../view/pane.ts'
 import type { ProgressSummary } from '../view/summary.ts'
 import { summaryText } from '../view/summary.ts'
@@ -18,7 +18,7 @@ export interface TermLine {
   dim?: boolean
   // main:D122: the branch line, so the mod can put the VS Code button beside it. D128 D7: the spec button line, which
   // the mod draws as a Link.
-  role?: 'branch' | 'spec'
+  role?: 'branch' | 'spec' | 'inbox'
 }
 
 // D128 D6: three shapes (past, now, left); the person's turn pauses the now shape, and a skipped step is a left one
@@ -73,21 +73,24 @@ export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   // The one thing is never cut: it wraps, and each extra line it takes drops one card line from the end instead.
   const heading = wrap(`${mark} ${m.card.heading}`, Math.max(12, cols)).map((l, i) => (i ? '  ' + l : l))
   for (const l of heading) lines.push({ text: l, bold: true, ...(m.card.kind === 'you' ? { color: 'yellow' } : {}) })
-  const body: TermLine[] = [
-    ...m.card.lines.map((l) => ({ text: `  ${l}` })),
-    ...(m.card.spec ? [{ text: `  ${specButtonText(m.card.spec)}`, role: 'spec' as const }] : []),
-    ...(m.card.check ? [{ text: `  ${m.card.check}`, dim: true }] : []),
-    ...(m.card.next ? [{ text: `  ${m.card.next}`, dim: true }] : []),
+  // Each line under the heading with the order it goes in when they do not all fit (lower goes first).
+  type Slot = TermLine & { keep: number }
+  const body: Slot[] = [
+    ...m.card.lines.map((l, i) => ({ text: `  ${l}`, keep: 40 - i })),
+    // The spec button is what the person presses, so it is the last card line to go.
+    ...(m.card.spec ? [{ text: `  ${specButtonText(m.card.spec)}`, role: 'spec' as const, keep: 60 }] : []),
+    ...(m.card.check ? [{ text: `  ${m.card.check}`, dim: true, keep: 20 }] : []),
+    ...(m.card.next ? [{ text: `  ${m.card.next}`, dim: true, keep: 10 }] : []),
   ]
-  // The spec button is what the person presses, so it is the last to go.
-  const room = Math.max(0, Math.min(body.length, CARD_LINES - heading.length))
-  while (body.length > room) {
-    const at = body.map((l) => l.role !== 'spec').lastIndexOf(true)
-    if (at < 0) break
-    body.splice(at, 1)
-  }
-  for (const l of body) one(l)
+  const inbox: Slot[] = inboxLines(m.inbox)
+  // D128 I1: the card lines and the inbox lines share the room under the heading.
+  const all = [...body, ...inbox]
+  const room = Math.max(0, CARD_LINES - heading.length)
+  while (all.length > room) all.splice(all.indexOf(all.reduce((a, b) => (b.keep < a.keep ? b : a))), 1)
+  const strip = ({ keep: _keep, ...l }: Slot): TermLine => l
+  for (const l of body) if (all.includes(l)) one(strip(l))
   if (m.context) one({ text: m.context, dim: true })
+  for (const l of inbox) if (all.includes(l)) one(strip(l))
   lines.push({ text: '' })
   for (const p of m.phases) {
     const active = p.status === 'current'
@@ -104,6 +107,26 @@ export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const off = offRouteText(m)
   if (off) push(lines, cols, { text: `  ${off}`, dim: true })
   return lines
+}
+
+// D128 D8: the inbox under the context line. Open: a header with the count, the first item as the person's (yellow)
+// line, and how many more wait on the floor. Folded under a person's-turn card: one line, which opens the first item.
+// When room is short the folded line outlasts the card's second line (the recommendation is one press away in the
+// spec, the inbox item is nowhere else on the pane), and the count of more outlasts the `Then` line.
+function inboxLines(b: PaneInbox | null): (TermLine & { keep: number })[] {
+  if (!b) return []
+  if (b.folded) return [{ text: `  Waiting for you · ${b.count} in the inbox`, role: 'inbox', keep: 39.5 }]
+  const more = b.count - 1
+  return [
+    { text: `Waiting for you · ${b.count}`, bold: true, keep: 50 },
+    { text: `  ▸ ${b.title}`, color: 'yellow', bold: true, role: 'inbox', keep: 70 },
+    ...(more > 0 ? [{ text: `  + ${more} more on the floor (/bake-floor)`, dim: true, keep: 15 }] : []),
+  ]
+}
+
+// The inbox lines alone, for a picture (it has no lines budget: the mod draws them under it).
+export function renderInboxLines(b: PaneInbox | null): TermLine[] {
+  return inboxLines(b).map(({ keep: _keep, ...l }) => l)
 }
 
 // D128 D7: the spec button's text: the file kind as a badge, then what a press does.
