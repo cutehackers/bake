@@ -79,8 +79,7 @@
     "closed": {
       "status": "manual",
       "action": {
-        "kind": "ensure-idle-item",
-        "item_id": "idle-bound-handover-2026-05-17"
+        "kind": "archive"
       }
     }
   },

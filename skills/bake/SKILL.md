@@ -227,7 +227,8 @@ When an existing test looks wrong against the spec or the request, do not change
    then `bake stage verify` and rerun until it passes.
 3. Commit on the feature branch: `git add <paths>` by name, then `git commit -m "<type>(<scope>): <summary>"`
    in the style of `git log --oneline -10`. `git status --short` must print nothing. Run `bake verify`
-   again after the commit so the record matches HEAD.
+   again after the commit so the record matches HEAD. When it prints `review: no bake-reviewer Ready record`,
+   step 4 is due for this commit: do not hand off before it (D126).
 4. `bake stage review`: dispatch `bake-reviewer` on the committed HEAD with the base branch and the
    spec path. Its report ends with three lines, `판정:`, `민감 변경:` and `수용 근거:`; bake records them
    for HEAD. `수용 근거: k/n` with k below n, or a line without numbers, is not ready even with
