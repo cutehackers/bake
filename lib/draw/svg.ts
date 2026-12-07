@@ -4,7 +4,7 @@
 import type { NodeStatus, PaneModel } from '../view/pane.ts'
 import { offRouteText, YOU_TAG } from '../view/pane.ts'
 import type { FloorModel } from '../view/floor.ts'
-import { clip, renderFloorLines, specButtonText, wrap } from './term.ts'
+import { clip, renderFloorLines, wrap } from './term.ts'
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -58,7 +58,8 @@ export function renderSvg(m: PaneModel, width = 360): string {
   const accent = m.card.kind === 'you' ? C.waiting : C.muted
   const textW = inner - 24
   const heading = (m.card.kind === 'you' ? '⏸ ' : '') + m.card.heading
-  const body = [...m.card.lines, ...(m.card.spec ? [specButtonText(m.card.spec)] : [])]
+  // D128 D10: a picture has no buttons, so the spec button is the mod's, under the picture.
+  const body = m.card.lines
   const soft = [m.card.check, m.card.next].filter((l): l is string => Boolean(l))
   // On a picture nothing is cut: the card lines wrap.
   const head = wrap(heading, Math.floor(textW / (12.5 * CHAR)))

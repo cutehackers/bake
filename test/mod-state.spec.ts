@@ -85,7 +85,7 @@ function answer(w: World, e: Effect): Msg | null {
       return { kind: 'docs-made', cont: e.cont, which: e.which, id: e.id, key: e.key, taskDir: e.taskDir, docs: { key: e.key, id: e.id, repo: '/repo', list: [], exists: {}, taskFiles: e.view.taskFiles } }
     case 'read-spec-title': {
       const r = cached(w, 'spec', e.path, e.forget, (t) => t.split('\n')[0].replace(/^#\s*/, ''))
-      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: r.value }
+      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: r.value, facts: null }
     }
     case 'read-title':
       return { kind: 'title-read', cont: e.cont, id: e.id, value: null }

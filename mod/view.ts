@@ -5,18 +5,19 @@
 // `drawn`, one function for the own task and a picked one. Pure: lib/ and ./state.ts only, so test/mod-view.spec.ts
 // runs it under node:test.
 
-import { paneModel } from '../lib/view/pane.ts'
+import { paneModel, specHref } from '../lib/view/pane.ts'
+import type { PaneSpecLink } from '../lib/view/pane.ts'
 import { actionLabel, filesModel, MISSING_NOTE } from '../lib/view/files.ts'
 import type { FileAction, FileGroup, FileItem, PaneResource } from '../lib/view/files.ts'
 import { floorItemKey } from '../lib/view/floor.ts'
 import type { FloorItem } from '../lib/view/floor.ts'
-import { renderFilesLines, renderFloorLines, renderLines, summaryLines } from '../lib/draw/term.ts'
+import { renderFilesLines, renderFloorLines, renderLines, specButtonText, summaryLines } from '../lib/draw/term.ts'
 import type { TermLine } from '../lib/draw/term.ts'
 import { renderSvg } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
-import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder } from './state.ts'
+import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder, drawnSpec } from './state.ts'
 import type { Msg, OpenAction, State } from './state.ts'
 
 // One element maker: props in, an element out.
@@ -98,6 +99,17 @@ function vscodeButton(el: El, dispatch: Dispatch, s: State, f: Frame, terminal: 
   const label = folder.split('/').filter(Boolean).pop() || folder
   const onPress = (press: Press) => dispatch({ kind: 'open-file', target: folder, label, action: 'vscode', mobile: isMobile(press) })
   return el.Button({ key: 'vscode', plain: true, label: terminal ? '[VS Code]' : 'VS Code', onPress })
+}
+
+// D128 D7, D10: the spec button. The terminal draws its line as a Link to the file at the block; a picture has no
+// buttons, so under it a Button opens the same address on the Mac. A phone draws none (D110).
+function specButton(el: El, dispatch: Dispatch, link: PaneSpecLink, f: Frame, terminal: boolean): unknown | null {
+  const href = specHref(link)
+  if (terminal) return el.Link({ key: 'spec-link', href, label: '  ' + specButtonText(link) })
+  if (f.surface === 'mobile') return null
+  const label = specButtonText(link)
+  const onPress = (press: Press) => dispatch({ kind: 'open-file', target: href, label: 'the spec', action: 'open', mobile: isMobile(press) })
+  return el.Button({ key: 'spec-open', label, variant: 'primary', onPress })
 }
 
 // spec 2026-11-24-pane-workflow-docs D6, D14: the actions drawn as their own buttons. `finder` runs `open` on the folder.
@@ -282,7 +294,7 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   const d = drawn(s)
   // A task picked on the floor may be another project's: draw it with that project's graph.
   const own = s.picked && s.picked.project !== s.stage.project ? adapterOf(s, s.picked.project) : s.ctx.adapter
-  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx, drawnBranch(s))
+  const model = paneModel(own.graph, d.state, own.skill ?? 'bake', d.ctx, drawnBranch(s), drawnSpec(s))
   const cols = Math.max(24, f.bodyColumns ?? 48)
   const docs = drawnDocs(s)
   // spec 2026-11-24-pane-workflow-docs D11: a remote surface folds task files; the stage marks the current documents.
@@ -296,11 +308,14 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   if (drawSvg && Svg) {
     const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((r) => r.label).join(', ')}` : '')
     const svg = Svg({ source: renderSvg(model, width), alt })
-    if (!files.length && !top.length && !below.length && !code) return svg
-    return Box({ flexDirection: 'column', children: [...top, svg, ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
+    const spec = model.card.spec ? specButton(el, dispatch, model.card.spec, f, false) : null
+    if (!files.length && !top.length && !below.length && !code && !spec) return svg
+    return Box({ flexDirection: 'column', children: [...top, svg, ...(spec ? [spec] : []), ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
   }
   // D122: on the terminal the button sits beside the branch line, or beside the title when there is no branch.
   const head = textLines(Text, lines)
+  const specAt = lines.findIndex((l) => l.role === 'spec')
+  if (specAt >= 0 && model.card.spec) head[specAt] = specButton(el, dispatch, model.card.spec, f, true)
   if (code) {
     const at = Math.max(0, lines.findIndex((l) => l.role === 'branch'))
     head[at] = Box({ key: 'head-row', flexDirection: 'row', gap: 1, children: [head[at], code] })

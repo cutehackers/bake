@@ -14,6 +14,8 @@ import { effectiveAdapter } from '../lib/adapter.ts'
 import { adaptersDirFor, homeFor, projectNames, repoForStat, resolveContext, unattendedKey } from '../lib/context.ts'
 import type { Context, ContextFacts } from '../lib/context.ts'
 import { paneResources } from '../lib/view/files.ts'
+import { specFacts, specIdOf } from '../lib/view/specfacts.ts'
+import type { PaneSpecFacts } from '../lib/view/pane.ts'
 import { progressSummary } from '../lib/view/summary.ts'
 import type { ProgressSummary } from '../lib/view/summary.ts'
 import type { FloorItem, FloorTask } from '../lib/view/floor.ts'
@@ -57,7 +59,8 @@ interface Caches {
   ownStates: MtimeCache<Record<string, unknown>>
   ownRecords: MtimeCache<ReturnType<typeof parseTaskRecord>>
   pickedRecords: MtimeCache<ReturnType<typeof parseTaskRecord>>
-  specTitles: MtimeCache<string | null>
+  // D128 D7: the bound task's spec file, read once per mtime: its title now, its facts on first use (they need the path).
+  specTexts: MtimeCache<SpecRead>
   // D121: the session folder's git HEAD.
   heads: MtimeCache<string | null>
   // The floor's reads: spec titles, task records and JSON files (queue, status, state, inbox, project.json).
@@ -68,6 +71,13 @@ interface Caches {
 
 // How the last pane open went, for the /bake-pane and /bake-floor reply.
 type Opened = { placed: boolean; reason: string | null } | { error: string }
+
+// D128 D7: one read of a spec file. facts stays undefined until the first pass that needs them works them out.
+interface SpecRead {
+  text: string
+  title: string | null
+  facts: PaneSpecFacts | null | undefined
+}
 
 export interface Runtime {
   state: State
@@ -97,7 +107,7 @@ export function createRuntime(): Runtime {
       }),
       ownRecords: new MtimeCache(r, parseTaskRecord),
       pickedRecords: new MtimeCache(r, parseTaskRecord),
-      specTitles: new MtimeCache(r, parseSpecTitle),
+      specTexts: new MtimeCache(r, (t): SpecRead => ({ text: t, title: parseSpecTitle(t), facts: undefined })),
       heads: new MtimeCache(r, parseGitHead),
       floorTitles: new FloorCache(r, parseSpecTitle),
       floorRecords: new FloorCache(r, parseTaskRecord),
@@ -238,11 +248,19 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
     case 'read-head':
       return { kind: 'head-read', cont: e.cont, value: (await c.heads.get(e.path)).value }
     case 'read-spec-title': {
-      const value = await firstSpecValue(e.path, async (f) => {
-        if (e.forget) c.specTitles.forget(f)
-        return (await c.specTitles.get(f)).value
-      })
-      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value }
+      // spec.html first, then spec.md (main:D119): the first file that is there gives the title and the facts.
+      for (const f of specFileCandidates(e.path)) {
+        if (e.forget) c.specTexts.forget(f)
+        const r = await c.specTexts.get(f)
+        if (r.value === null || r.mtime === null) continue
+        const made = r.value
+        if (made.facts === undefined) {
+          const facts = specFacts(made.text, specIdOf(f))
+          made.facts = facts ? { ...facts, path: f } : null
+        }
+        if (made.title !== null || made.facts) return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: made.title, facts: made.facts }
+      }
+      return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: null, facts: null }
     }
     case 'read-title':
       return { kind: 'title-read', cont: e.cont, id: e.id, value: await loadSpecTitle(reader, e.path) }
