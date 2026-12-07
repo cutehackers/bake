@@ -14,19 +14,27 @@ A software factory. 내 Claude Code 작업에 붙는 플러그인으로, 세 가
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="Desktop pane, design-first 경로, Spec review에서 YOUR TURN 카드로 멈춤"></td>
-    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane, direct 경로, Implementation 진행 중"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="사람 차례의 Desktop pane: spec에 남은 결정 2개에 답하라는 카드, 첫 결정과 추천안, 그 결정 위치에서 HTML spec을 여는 버튼"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="implementer가 코드를 쓰는 동안의 Desktop pane: 회색 카드 아래 나를 기다리는 inbox 항목이 노란 버튼으로 보인다"></td>
   </tr>
   <tr>
-    <td valign="top"><b>내 차례.</b> gate가 나를 기다린다. 카드에 할 일이 나오고, 지금 단계에 멈춤 표시가 붙는다.</td>
-    <td valign="top"><b>진행 중.</b> 카드에 bake가 지금 하는 일이 나온다. 경로에 필요 없는 단계는 건너뛴다.</td>
+    <td valign="top"><b>내 차례.</b> 첫 줄이 지금 할 일 하나를 말한다. 이 그림은 spec에 남은 결정이 2개인 경우다. 카드에 첫 결정과 추천안이 나오고, 버튼을 누르면 spec이 그 결정 위치에서 열린다.</td>
+    <td valign="top"><b>진행 중.</b> 카드가 누가 무엇을 하는지 말한다. inbox에서 나를 기다리는 항목은 그 아래에 나오고, 그 자리에서 답할 수 있다.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="터미널 pane, 같은 workflow를 글자로 그림"></td>
+    <td valign="top"><img src="docs/images/pane-stopped.svg" alt="handoff가 멈춘 Desktop pane: 카드가 이유를 말하고, 한 줄이 inbox 항목을 가리킨다"></td>
+    <td valign="top"><img src="docs/images/pane-done.svg" alt="pull request를 연 뒤의 Desktop pane: 카드가 리뷰하고 merge하라고 말하고, 맥락 줄에 PR opened가 나온다"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>멈춤.</b> 카드가 무엇이 왜 멈췄는지 말한다. 자세한 내용은 inbox에 있고, 한 번 누르면 열린다.</td>
+    <td valign="top"><b>pull request 열림.</b> 검사를 모두 통과했고, 마지막 단계는 내 몫이다. 리뷰하고 merge한다.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="터미널 pane, 같은 화면을 글자로 그림"></td>
     <td valign="top"><img src="docs/images/pane-floor.svg" alt="factory floor, 모든 작업과 inbox"></td>
   </tr>
   <tr>
-    <td valign="top"><b>터미널.</b> 같은 pane을 Claude Code 터미널에서 글자로 그린다.</td>
+    <td valign="top"><b>터미널.</b> 같은 pane을 Claude Code 터미널에서 같은 순서의 글자로 그린다.</td>
     <td valign="top"><b>factory floor</b>(<code>/bake-floor</code>). 무인 작업 전체와 나를 기다리는 inbox 항목.</td>
   </tr>
 </table>
@@ -207,13 +215,16 @@ Run `bake task bind <task-id>` first, then announce each stage with `bake stage 
 
 **개입 지점을 알리는 방법**
 
-- 대화형 세션: 채팅에 질문이 뜨고, pane의 카드가 `⏸ YOUR TURN`과 할 일로 바뀐다. 답하면 원래대로 돌아간다.
+- 대화형 세션: 채팅에 질문이 뜨고, pane의 첫 줄이 `⏸ Your turn:`과 할 일로 바뀐다. 답하면 원래대로 돌아간다.
 - 무인 실행: 질문과 막힌 일은 inbox 항목이 되고 macOS 알림이 온다. PR이 열려도 알림이 온다. `bake inbox --long`으로 보고
   `bake answer <item>`으로 답하면 멈춘 세션이 이어서 진행한다. 무인으로 못 하는 일은 `bake open <task>`로 이어서 연다.
 
-**pane 표시**: 맨 위 카드가 지금 하는 일(`● Now`)이나 내 차례(`⏸ YOUR TURN`와 할 일)를 쓰고, 그 아래에 경로와 `step 5 of 12`,
-다섯 묶음(Understand, Design, Build, Check, Deliver)이 나온다. 지금 묶음만 펼쳐진다. `✓` 끝남, `●` 지금, `⏸` 나를 기다림, `○` 아직,
-`–` 건너뜀이고, 사람이 나서는 단계에는 `you`가 미리 붙는다. 단계를 확신하지 못하면 `?`가 붙는다.
+**pane 표시**: 제목 아래 첫 줄이 지금 할 일 하나를 말한다. agent 차례면 누가 무엇을 하는지(`● Implementer is writing code, tests first`),
+내 차례면 내가 할 일(`⏸ Your turn: Answer 2 open decisions in the spec`)이다. 노란색은 내 차례에만 쓴다. spec이 HTML이고 남은 결정이
+있으면, 카드가 첫 결정과 추천안을 보이고 그 결정 위치에서 spec을 여는 버튼을 단다. 카드 아래 한 줄은 작업 제목, `step 5 of 12`, 경로다.
+그 아래에 나를 기다리는 inbox 항목이 나오고, 그 자리에서 답할 수 있다. 그 아래 다섯 묶음(Understand, Design, Build, Check, Deliver)이
+나오고 지금 묶음만 펼쳐진다. `✓` 끝남, `●` 지금, `⏸` 나를 기다림, `○` 아직 또는 건너뜀이고, 사람이 나서는 단계에는 `you`가 미리 붙는다.
+단계를 확신하지 못하면 `?`가 붙는다.
 
 ## 기능
 

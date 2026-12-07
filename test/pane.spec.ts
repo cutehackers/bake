@@ -140,7 +140,7 @@ test('D128 D2: on the person\'s turn the inbox folds to one line, and the card k
   const top = ls.slice(0, ls.findIndex((l, i) => i > 2 && l.text === ''))
   assert.ok(top.length <= HEAD_LINES)
   // The heading, the first decision and the spec button stay; the folded line takes the recommendation's place.
-  assert.deepEqual(top.slice(3).map((l) => l.text), [busy[3].text, busy[4].text, busy[6].text, busy[7].text, '  Waiting for you · 1 in the inbox'])
+  assert.deepEqual(top.slice(3).map((l) => l.text), [busy[3].text, busy[4].text, busy[6].text, busy[7].text, 'Waiting for you · 1 in the inbox'])
 })
 
 test('D128 I1: with the inbox the lines above the stages still stay within HEAD_LINES', () => {

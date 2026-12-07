@@ -1255,7 +1255,11 @@ test('D128 A6: the own pane draws the waiting inbox item; a choice runs bake ans
   expect(await term.find({ type: 'Text', text: /FYI only/ })).toBeUndefined()
   await term.unmount()
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
-  expect(await desk.find({ type: 'Svg' })).toBeDefined()
+  // D128 D10: the picture is cut under the context line and the inbox sits between its halves, as in the terminal.
+  const svgs = await desk.findAll({ type: 'Svg' })
+  expect(svgs.length).toBe(2)
+  expect(String(svgs[0].props?.alt)).toMatch(/Waiting for you · 1/)
+  expect(svgs[1].props?.alt).toBe('Stages')
   await desk.press({ key: 'inbox-repo/gate-1' })
   await desk.redraw()
   expect(await desk.find({ key: 'choice-repo/gate-1-0-1' })).toBeDefined()
