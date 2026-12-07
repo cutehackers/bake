@@ -4,23 +4,23 @@
 <circle cx="26" cy="23" r="5" fill="#ff5f57"/><circle cx="42" cy="23" r="5" fill="#febc2e"/><circle cx="58" cy="23" r="5" fill="#28c840"/>
 <text x="202" y="27" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-size="12" fill="#7d8590">bake · terminal</text>
 <g font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">
-<text x="24" y="56" fill="#e6edf3" font-weight="700" xml:space="preserve">bake · my-app · bake</text>
-<text x="24" y="74" fill="#7d8590" xml:space="preserve">Direct · step 4 of 8</text>
+<text x="24" y="56" fill="#e6edf3" font-weight="700" xml:space="preserve">Bake · my-app · bake</text>
+<text x="24" y="74" fill="#7d8590" xml:space="preserve">feat/csv-export</text>
 <text x="24" y="92" fill="#e6edf3" xml:space="preserve"></text>
-<text x="24" y="110" fill="#58a6ff" font-weight="700" xml:space="preserve">● Now · Implementation</text>
-<text x="24" y="128" fill="#e6edf3" xml:space="preserve">  Writing code, tests first</text>
-<text x="24" y="146" fill="#7d8590" xml:space="preserve">  Next: Acceptance</text>
-<text x="24" y="164" fill="#e6edf3" xml:space="preserve"></text>
-<text x="24" y="182" fill="#3fb950" xml:space="preserve">  ✓ UNDERSTAND</text>
-<text x="24" y="200" fill="#7d8590" xml:space="preserve">      Intake, Triage → Direct</text>
-<text x="24" y="218" fill="#58a6ff" font-weight="700" xml:space="preserve">  ● BUILD</text>
-<text x="24" y="236" fill="#3fb950" xml:space="preserve">    ✓ Plan</text>
-<text x="24" y="254" fill="#58a6ff" font-weight="700" xml:space="preserve">    ● Implementation</text>
-<text x="24" y="272" fill="#7d8590" xml:space="preserve">    ○ Acceptance</text>
-<text x="24" y="290" fill="#7d8590" xml:space="preserve">  ○ CHECK</text>
-<text x="24" y="308" fill="#7d8590" xml:space="preserve">      Verification, Code review</text>
-<text x="24" y="326" fill="#7d8590" xml:space="preserve">  ○ DELIVER                   you</text>
-<text x="24" y="344" fill="#7d8590" xml:space="preserve">      Handoff</text>
-<text x="24" y="362" fill="#7d8590" xml:space="preserve">  Not on this route: Design</text>
+<text x="24" y="110" fill="#e6edf3" font-weight="700" xml:space="preserve">● Implementer is writing code, tests first</text>
+<text x="24" y="128" fill="#7d8590" xml:space="preserve">Add CSV export · step 8 of 12 · Design first</text>
+<text x="24" y="146" fill="#e6edf3" font-weight="700" xml:space="preserve">Waiting for you · 2</text>
+<text x="24" y="164" fill="#e3b341" font-weight="700" xml:space="preserve">  ▸ Approve the retry limit for uploads</text>
+<text x="24" y="182" fill="#7d8590" xml:space="preserve">  + 1 more on the floor (/bake-floor)</text>
+<text x="24" y="200" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="218" fill="#3fb950" xml:space="preserve">  ✓ Understand</text>
+<text x="24" y="236" fill="#3fb950" xml:space="preserve">  ✓ Design</text>
+<text x="24" y="254" fill="#58a6ff" font-weight="700" xml:space="preserve">  ● Build</text>
+<text x="24" y="272" fill="#3fb950" xml:space="preserve">    ✓ Plan</text>
+<text x="24" y="290" fill="#58a6ff" font-weight="700" xml:space="preserve">    ● Implementation</text>
+<text x="24" y="308" fill="#7d8590" xml:space="preserve">    ○ Acceptance</text>
+<text x="24" y="326" fill="#7d8590" xml:space="preserve">  ○ Check</text>
+<text x="24" y="344" fill="#7d8590" xml:space="preserve">  ○ Deliver                   you</text>
+<text x="24" y="362" fill="#7d8590" xml:space="preserve">  Skipped for this change: Research</text>
 </g>
 </svg>

@@ -15,19 +15,27 @@ bake never edits your team's skills or settings, and it writes its data only to 
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="Desktop pane, design-first route, paused at Spec review with a YOUR TURN card"></td>
-    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane, direct route, working on Implementation"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="Desktop pane on the person's turn: the card says to answer 2 open decisions in the spec, with the first decision, the recommended option and a button that opens the HTML spec at that decision"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane while the implementer writes code: a grey card, and under it the inbox item that waits on you as a yellow button"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Your turn.</b> A gate waits on you. The card says what to do, and the stage you are at shows a pause sign.</td>
-    <td valign="top"><b>Working.</b> The card says what bake is doing now. The route skips stages it does not need.</td>
+    <td valign="top"><b>Your turn.</b> The first line says the one thing to do. Here the spec has 2 open decisions: the card shows the first one and the recommended option, and the button opens the spec at that decision.</td>
+    <td valign="top"><b>Working.</b> The card says who is doing what. Anything waiting on you in the inbox shows under it, and you can answer it right there.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="Terminal pane, the same workflow drawn as text"></td>
+    <td valign="top"><img src="docs/images/pane-stopped.svg" alt="Desktop pane after handoff stopped: the card gives the reason, and one line points at the inbox item"></td>
+    <td valign="top"><img src="docs/images/pane-done.svg" alt="Desktop pane after the pull request opened: the card says to review and merge it, and the context line says PR opened"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Stopped.</b> The card says what stopped and why. The details wait in the inbox, one press away.</td>
+    <td valign="top"><b>Pull request opened.</b> All checks passed, and the last step is yours: review and merge.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="Terminal pane, the same screen drawn as text"></td>
     <td valign="top"><img src="docs/images/pane-floor.svg" alt="Factory floor, every task and the inbox"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Terminal.</b> The same pane, drawn as text in the Claude Code terminal.</td>
+    <td valign="top"><b>Terminal.</b> The same pane, drawn as text in the Claude Code terminal, in the same order.</td>
     <td valign="top"><b>Factory floor</b> (<code>/bake-floor</code>). Every unattended task and the inbox items waiting on you.</td>
   </tr>
 </table>
@@ -125,7 +133,7 @@ New to bake? Start with scenario 1. In each request, state the task, when it is 
 /bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass
 ```
 
-- A new boundary or contract sends it **design-first**. bake writes a spec and asks the open decisions as questions.
+- A new boundary or contract sends it **design first**. bake writes a spec and asks the open decisions as questions.
 - **You**: read the spec and answer. Approve the task breakdown. bake then implements it task by task.
 
 ### 3. Choose a technology first
@@ -183,8 +191,8 @@ sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft
 ![bake workflow: one task from start to merge, when it needs you, and learning from corrections](docs/bake-flow.svg)
 
 1. **One task.** `/bake` moves through the stages while bake shows and records them in the pane. Triage picks a route. **Direct** is a
-   change that follows an existing pattern in one area, so it skips DESIGN. **Design-first** is a change that adds a new boundary or contract.
-   **Research-first** is a change that needs an outside technology chosen first.
+   change that follows an existing pattern in one area, so it skips DESIGN. **Design first** is a change that adds a new boundary or contract.
+   **Research first** is a change that needs an outside technology chosen first.
 2. **When it needs you.** A gate asks you right in an interactive session. In an unattended run it arrives in the inbox with a notification,
    and the stopped run continues once you answer.
 3. **Learning from corrections.** Record a correction with `/bake-note`, and `/bake-retro` turns it into a rule for the next tasks.
@@ -209,15 +217,17 @@ sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft
 
 **How bake tells you it needs you**
 
-- Interactive session: the question appears in the chat, and the pane's card turns into `⏸ YOUR TURN` with what to do. It goes back once you answer.
+- Interactive session: the question appears in the chat, and the pane's first line turns into `⏸ Your turn:` and what to do. It goes back once you answer.
 - Unattended run: questions and blocked work become inbox items with a macOS notification. An opened PR also sends one. Review them with
   `bake inbox --long` and answer with `bake answer <item>`, and the stopped run continues. Work the run is not allowed to do continues
   interactively with `bake open <task>`.
 
-**The pane**: the card at the top says what is happening now (`● Now`) or that it is your turn (`⏸ YOUR TURN` and what to do). Below it come
-the route with `step 5 of 12` and five phases (Understand, Design, Build, Check, Deliver), with only the current phase opened up. `✓` is done,
-`●` is now, `⏸` is waiting on you, `○` is not yet, `–` is skipped, and stages where you step in carry `you` ahead of time. When bake is not
-sure of the stage, it adds `?`.
+**The pane**: the first line under the title says the one thing now: who is doing what (`● Implementer is writing code, tests first`)
+or what you do (`⏸ Your turn: Answer 2 open decisions in the spec`). Yellow is only for your turn. When the spec is an HTML spec with open
+decisions, the card shows the first one with the recommended option and a button that opens the spec at that decision. One line under the card
+gives the task, `step 5 of 12` and the route. Inbox items waiting on you come next, and you answer them in place. Below come five phases
+(Understand, Design, Build, Check, Deliver), with only the current phase opened up. `✓` is done, `●` is now, `⏸` is waiting on you, `○` is not
+yet or skipped, and stages where you step in carry `you` ahead of time. When bake is not sure of the stage, it adds `?`.
 
 ## Features
 

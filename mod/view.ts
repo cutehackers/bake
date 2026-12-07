@@ -13,7 +13,7 @@ import { floorItemKey } from '../lib/view/floor.ts'
 import type { FloorItem } from '../lib/view/floor.ts'
 import { renderFilesLines, renderFloorLines, renderInboxLines, renderLines, specButtonText, summaryLines } from '../lib/draw/term.ts'
 import type { TermLine } from '../lib/draw/term.ts'
-import { renderSvg } from '../lib/draw/svg.ts'
+import { renderSvg, renderSvgSplit } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
@@ -331,12 +331,18 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   const below = s.picked ? [] : pickTree(s, el, dispatch, !drawSvg)
   if (drawSvg && Svg) {
     const alt = lines.map((l) => l.text).join('\n') + (files.length ? `\nFiles: ${files.map((r) => r.label).join(', ')}` : '')
-    const svg = Svg({ source: renderSvg(model, width), alt })
     const spec = model.card.spec ? specButton(el, dispatch, model.card.spec, f, false) : null
-    // The picture has no buttons: the inbox lines the terminal draws under the context line go under it.
+    // D128 D10: a picture has no buttons. The spec button and the inbox go where the terminal draws them, under the
+    // context line: the picture is cut there and they sit between its two halves.
     const inbox = inboxTree(s, el, dispatch, renderInboxLines(model.inbox), f.surface)
-    if (!files.length && !top.length && !below.length && !code && !spec && !inbox.length) return svg
-    return Box({ flexDirection: 'column', children: [...top, svg, ...(spec ? [spec] : []), ...inbox, ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
+    const between = [...(spec ? [spec] : []), ...inbox]
+    let picture: unknown[]
+    if (between.length) {
+      const split = renderSvgSplit(model, width)
+      picture = [Svg({ key: 'pane-head', source: split.head, alt }), ...between, Svg({ key: 'pane-stages', source: split.stages, alt: 'Stages' })]
+    } else picture = [Svg({ source: renderSvg(model, width), alt })]
+    if (!files.length && !top.length && !below.length && !code && !between.length) return picture[0]
+    return Box({ flexDirection: 'column', children: [...top, ...picture, ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
   }
   // D122: on the terminal the button sits beside the branch line, or beside the title when there is no branch.
   const head = textLines(Text, lines)

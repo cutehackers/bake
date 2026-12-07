@@ -115,7 +115,7 @@ export function renderLines(m: PaneModel, cols = 48): TermLine[] {
 // spec, the inbox item is nowhere else on the pane), and the count of more outlasts the `Then` line.
 function inboxLines(b: PaneInbox | null): (TermLine & { keep: number })[] {
   if (!b) return []
-  if (b.folded) return [{ text: `  Waiting for you · ${b.count} in the inbox`, role: 'inbox', keep: 39.5 }]
+  if (b.folded) return [{ text: `Waiting for you · ${b.count} in the inbox`, role: 'inbox', keep: 39.5 }]
   const more = b.count - 1
   return [
     { text: `Waiting for you · ${b.count}`, bold: true, keep: 50 },

@@ -5,10 +5,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { BAKE_GRAPH } from '../../lib/adapter.ts'
 import { paneModel } from '../../lib/view/pane.ts'
+import type { PaneInboxFacts, PaneModel, PaneSpecFacts, PaneTaskContext } from '../../lib/view/pane.ts'
 import type { FloorModel, FloorTask } from '../../lib/view/floor.ts'
-import { renderLines } from '../../lib/draw/term.ts'
+import { renderInboxLines, renderLines, specButtonText } from '../../lib/draw/term.ts'
 import type { TermLine } from '../../lib/draw/term.ts'
-import { renderFloorSvg, renderSvg } from '../../lib/draw/svg.ts'
+import { renderFloorSvg, renderSvg, renderSvgSplit } from '../../lib/draw/svg.ts'
 import { emptyState } from '../../lib/types.ts'
 import type { StageId, StageState } from '../../lib/types.ts'
 
@@ -16,14 +17,55 @@ const out = path.dirname(new URL(import.meta.url).pathname)
 const INK = '#1f2328'
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-function state(stage: StageId, route: string, done: StageId[], waiting = false): StageState {
-  return { ...emptyState('s', 'my-app', 0), stage, route, done, waiting }
+function state(stage: StageId, route: string, done: StageId[], over: Partial<StageState> = {}): StageState {
+  return { ...emptyState('s', 'my-app', 0), stage, route, done, ...over }
+}
+
+// D128 D7, D8, D10: the picture has no buttons, so the mod draws the spec button and the inbox under it. The README
+// draws them the same way: the spec button as a bordered button, the inbox as the terminal's lines (yellow item).
+const SANS = 'font-family="-apple-system, system-ui, sans-serif"'
+function betweenHalves(m: PaneModel, w: number): { svg: string; h: number } {
+  const parts: string[] = []
+  // The picture's own left edge (its card starts there).
+  const x = 14
+  let y = 2
+  if (m.card.spec) {
+    const label = specButtonText(m.card.spec)
+    const bw = Math.min(w - 2 * x, Math.ceil(label.length * 7.1) + 28)
+    parts.push(`<rect x="${x}" y="${y}" width="${bw}" height="28" rx="7" fill="#f6f8fa" stroke="#d0d7de"/>`)
+    parts.push(`<text x="${x + 14}" y="${y + 18.5}" ${SANS} font-size="13" font-weight="600" fill="${INK}">${esc(label)}</text>`)
+    y += 38
+  }
+  for (const l of renderInboxLines(m.inbox)) {
+    const fill = l.color === 'yellow' ? '#9a6700' : l.dim ? '#6e7781' : INK
+    parts.push(`<text x="${x}" y="${y + 14}" ${SANS} font-size="13"${l.bold ? ' font-weight="600"' : ''} fill="${fill}" xml:space="preserve">${esc(l.text)}</text>`)
+    y += 22
+  }
+  return parts.length ? { svg: parts.join('\n'), h: y + 4 } : { svg: '', h: 0 }
+}
+
+// The frame is always light, so a picture keeps its light ink: its dark-scheme rule would draw light text on the white
+// frame in a dark-mode browser (GitHub included).
+const light = (svg: string) => svg.replace(/<style>[\s\S]*?<\/style>/, '')
+const sizeOf = (svg: string) => ({ w: Number(/width="(\d+)"/.exec(svg)![1]), h: Number(/height="(\d+)"/.exec(svg)![1]) })
+
+// A Desktop pane as the mod draws it: the picture, or with a spec button or an inbox, its head, those, then its stages.
+function desktopPane(m: PaneModel, width: number): string {
+  const between = betweenHalves(m, width)
+  if (!between.svg) return renderSvg(m, width)
+  const split = renderSvgSplit(m, width)
+  const head = light(split.head)
+  const stages = light(split.stages)
+  const hh = sizeOf(head).h
+  const sh = sizeOf(stages).h
+  const h = hh + between.h + sh
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}">${head}<g transform="translate(0,${hh})">${between.svg}</g><g transform="translate(0,${hh + between.h})">${stages}</g></svg>`
 }
 
 // A light window around a Desktop pane: rounded card, title bar, soft shadow.
-function desktopFrame(title: string, inner: string): string {
-  const w = Number(/width="(\d+)"/.exec(inner)![1])
-  const h = Number(/height="(\d+)"/.exec(inner)![1])
+function desktopFrame(title: string, raw: string): string {
+  const inner = light(raw)
+  const { w, h } = sizeOf(inner)
   const pad = 16
   const bar = 34
   const W = w + pad * 2
@@ -64,8 +106,33 @@ ${rows}
 `
 }
 
-const designFirst = paneModel(BAKE_GRAPH, state('spec-review', 'design-first', ['intake', 'triage', 'interview', 'spec'], true), 'bake')
-const direct = paneModel(BAKE_GRAPH, state('implement', 'direct', ['intake', 'triage', 'plan']), 'bake')
+// The four states of D11: the person's turn, the agent's turn, a stop and the end. One task, as a person sees it.
+const task = (over: Partial<PaneTaskContext> = {}): PaneTaskContext => ({ id: 't-0413', title: 'Add CSV export', holder: 's', mine: true, ended: null, archived: false, ...over })
+const spec: PaneSpecFacts = {
+  path: '/Users/you/work/my-app/docs/specs/2026-12-07-csv-export/spec.html',
+  html: true,
+  open: [
+    { id: 'O1', title: 'Where the export button goes', recommended: 'In the report header, next to Filter' },
+    { id: 'O2', title: 'Which columns go in the file', recommended: '' },
+  ],
+  criteria: { proven: 4, total: 6 },
+  problems: 0,
+}
+const inbox: PaneInboxFacts = { count: 2, key: 'my-app/gate-t-0412', title: 'Approve the retry limit for uploads' }
+const BRANCH = 'feat/csv-export'
+const DONE_ALL: StageId[] = ['intake', 'triage', 'interview', 'spec', 'spec-review', 'slice', 'plan', 'implement', 'accept', 'verify', 'review']
+const yourTurn = paneModel(BAKE_GRAPH, state('spec-review', 'design-first', ['intake', 'triage', 'interview', 'spec'], { waiting: true }), 'bake', task(), BRANCH, spec)
+const working = paneModel(BAKE_GRAPH, state('implement', 'design-first', ['intake', 'triage', 'interview', 'spec', 'spec-review', 'slice', 'plan'], { actor: 'bake:bake-implementer' }), 'bake', task(), BRANCH, spec, inbox)
+const stopped = paneModel(
+  BAKE_GRAPH,
+  state('handoff', 'design-first', DONE_ALL, { waiting: true, blocked: 'The review found 2 problems on this commit' }),
+  'bake',
+  task(),
+  BRANCH,
+  spec,
+  { count: 1, key: 'my-app/review-t-0413', title: 'Review found 2 problems on 366bbfd0' },
+)
+const done = paneModel(BAKE_GRAPH, state('handoff', 'design-first', DONE_ALL, { waiting: true }), 'bake', task({ ended: 'pr' }), BRANCH, { ...spec, criteria: { proven: 6, total: 6 } })
 // A floor row draws the task's progress summary (spec 2026-11-11-multi-spec-progress §4.4).
 function floorTask(id: string, project: string, title: string, status: string, stage: StageId, progress: string, turn: FloorTask['summary']['turn'], updatedAt: number): FloorTask {
   const label = BAKE_GRAPH.nodes.find((n) => n.id === stage)?.label ?? stage
@@ -94,9 +161,11 @@ const floor: FloorModel = {
 }
 
 const files: Record<string, string> = {
-  'pane-waiting.svg': desktopFrame('bake · waiting for you', renderSvg(designFirst, 340)),
-  'pane-working.svg': desktopFrame('bake · working', renderSvg(direct, 340)),
-  'pane-terminal.svg': terminalFrame('bake · terminal', renderLines(direct, 48), 48),
+  'pane-waiting.svg': desktopFrame('bake · your turn', desktopPane(yourTurn, 340)),
+  'pane-working.svg': desktopFrame('bake · working', desktopPane(working, 340)),
+  'pane-stopped.svg': desktopFrame('bake · stopped', desktopPane(stopped, 340)),
+  'pane-done.svg': desktopFrame('bake · pull request opened', desktopPane(done, 340)),
+  'pane-terminal.svg': terminalFrame('bake · terminal', renderLines(working, 48), 48),
   'pane-floor.svg': desktopFrame('bake · factory floor', renderFloorSvg(floor, 440)),
 }
 for (const [name, svg] of Object.entries(files)) fs.writeFileSync(path.join(out, name), svg)

@@ -39,6 +39,22 @@ function marker(status: NodeStatus, cx: number, cy: number): string {
 }
 
 export function renderSvg(m: PaneModel, width = 360): string {
+  const d = drawSvg(m, width)
+  return svgDoc(width, 0, d.h, d.parts)
+}
+
+// D128 D8, D10: the picture in two, cut under the context line, so the mod can put the spec button and the inbox
+// between them in the terminal's order. Both halves draw the same parts through their own viewBox.
+export function renderSvgSplit(m: PaneModel, width = 360): { head: string; stages: string } {
+  const d = drawSvg(m, width)
+  return { head: svgDoc(width, 0, d.cut, d.parts), stages: svgDoc(width, d.cut, d.h - d.cut, d.parts) }
+}
+
+function svgDoc(width: number, top: number, h: number, parts: string[]): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 ${top} ${width} ${h}" font-family="-apple-system, system-ui, sans-serif">${THEME}${parts.join('')}</svg>`
+}
+
+function drawSvg(m: PaneModel, width: number): { parts: string[]; h: number; cut: number } {
   const x = 14
   const inner = width - x * 2
   const parts: string[] = []
@@ -89,6 +105,7 @@ export function renderSvg(m: PaneModel, width = 360): string {
     y += 12
     parts.push(text(x, y, 11.5, fit(m.context, inner, 11.5), SOFT))
   }
+  const cut = y + 8
   y += 18
 
   // The stepper: one row per phase, the current phase opened into its steps, one line through every marker.
@@ -140,8 +157,7 @@ export function renderSvg(m: PaneModel, width = 360): string {
       y += 15
     }
   }
-  const h = y + 10
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" font-family="-apple-system, system-ui, sans-serif">${THEME}${parts.join('')}</svg>`
+  return { parts, h: y + 10, cut }
 }
 
 export function renderFloorSvg(f: FloorModel, width = 420): string {
