@@ -191,8 +191,9 @@ test('A-5: interview is never automatic; accept is refused without writing; reve
 
 test('improve: a candidate naming a project is refused; accept commits; rollback reverts', () => {
   const c = clone()
-  for (let i = 0; i < 3; i++) note(c, { slug: `impl ${i}`, stage: 'implement' })
-  fs.appendFileSync(path.join(c.home, 'app', 'runs.jsonl'), JSON.stringify({ at: Date.now(), project: 'app', session_id: 's', agent_type: 'bake:bake-implementer', agent_id: 'a' }) + '\n')
+  for (let i = 0; i < 3; i++) note(c, { slug: `impl ${i}`, stage: 'implement', session_id: 's' })
+  // D124: the stage rate is the share of sessions that reached implement with a correction there.
+  fs.appendFileSync(path.join(c.home, 'app', 'stage-log.jsonl'), JSON.stringify({ at: Date.now(), session_id: 's', stage: 'implement', uncertain: false }) + '\n')
   const sig = JSON.parse(c.run(['improve', 'signals']).stdout)
   assert.ok(sig.hypotheses.some((h: { id: string }) => h.id === 'stage-implement'))
   const cur = fs.readFileSync(path.join(c.bake, 'agents', 'bake-implementer.md'), 'utf8')

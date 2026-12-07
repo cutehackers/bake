@@ -9,6 +9,7 @@ import { BAKE_ROOT } from '../home.ts'
 import type { Project } from '../project.ts'
 import { ensureDir, listDirs, readJson, readJsonl, writeJsonAtomic, appendJsonl } from '../fsx.ts'
 import { loadCorrections } from '../corrections.ts'
+import { readCandidates } from '../candidates.ts'
 import { metricTasks } from '../tasks.ts'
 import { listItems, readAnswer, createItem, closedByPerson, closeDecidedItems } from '../inbox.ts'
 import { headSha, run } from '../git.ts'
@@ -40,6 +41,7 @@ export async function gatherMetrics(p: Project, since: number, until = Number.PO
     since,
     runs: within(readJsonl<RunRecord>(p.dirs.runs)),
     corrections: loadCorrections(p.key).filter((c) => Date.parse(c.created_at) < until),
+    candidates: readCandidates(p.key).filter((c) => Date.parse(c.at) < until),
     gates: within(readJsonl<GateRecord>(p.dirs.gates)),
     // Live tasks, then archived ones (merged), read by lib/node/tasks.ts (spec 2026-11-24-arch-restructure I4).
     tasks: await metricTasks(p.key, until),
@@ -254,7 +256,7 @@ export function hypotheses(m: Metrics, corrections: Correction[]): Hypothesis[] 
   const byStage = m.stageCorrectionRate
   const agentFor: Record<string, string> = { spec: 'agents/bake-specifier.md', slice: 'agents/bake-tasker.md', implement: 'agents/bake-implementer.md', review: 'agents/bake-reviewer.md', verify: 'skills/bake/SKILL.md' }
   for (const [stage, rate] of Object.entries(byStage)) {
-    if (rate >= 0.3 && agentFor[stage]) {
+    if (rate !== null && rate >= 0.3 && agentFor[stage]) {
       const ids = corrections.filter((c) => c.stage === stage && c.status === 'open').map((c) => c.id)
       out.push({ id: `stage-${stage}`, signal: `correction rate at ${stage} is ${rate.toFixed(2)} (${ids.join(', ') || 'no open ids'})`, target_path: agentFor[stage], claim: `the ${stage} prompt misses what these corrections ask for` })
     }
