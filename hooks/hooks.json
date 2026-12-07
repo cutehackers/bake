@@ -19,7 +19,8 @@
     "PostToolUse": [
       { "matcher": "Skill|Agent|Task|AskUserQuestion|Bash|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] },
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "if [ \"$BAKE_HEADLESS\" = 1 ]; then node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-record.ts\" 2>/dev/null || true; fi" }] },
-      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] }
+      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null || true" }] },
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "input=$(cat); case \"$input\" in *'bake verify'*|*'git revert'*) printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/candidate-record.ts\" 2>/dev/null ;; esac; exit 0" }] }
     ],
     "PostToolUseFailure": [
       { "matcher": "AskUserQuestion|Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stage-detect.ts\" 2>/dev/null || true" }] },

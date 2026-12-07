@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { doctorText, layoutMissingNote } from '../lib/node/commands/diag.ts'
+import { candidateOnlyDirs, doctorText, layoutMissingNote } from '../lib/node/commands/diag.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -174,4 +174,23 @@ test('A9: bake doctor prints the layout warning for the selected skill adapter o
   assert.match(doctorRun(), LAYOUT_NOTE)
   write({ ...adapter, layout: { spec: 'docs/specs/{id}/spec.md' } })
   assert.doesNotMatch(doctorRun(), LAYOUT_NOTE)
+})
+
+test('D123: doctor lists folders without an adapter that hold only candidates.jsonl, and deletes nothing', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-doctor-'))
+  const mk = (dir: string, files: string[]) => {
+    fs.mkdirSync(path.join(home, dir), { recursive: true })
+    for (const f of files) fs.writeFileSync(path.join(home, dir, f), '{}\n')
+  }
+  mk('adapters', ['app.json'])
+  mk('app', ['candidates.jsonl'])
+  mk('scratch', ['candidates.jsonl'])
+  mk('origin', ['candidates.jsonl'])
+  mk('other', ['candidates.jsonl', 'gates.jsonl'])
+  mk('bin', ['bake'])
+  assert.deepEqual(candidateOnlyDirs(home, ['app']), ['origin', 'scratch'])
+  assert.ok(fs.existsSync(path.join(home, 'scratch', 'candidates.jsonl')))
+  const text = doctorText({ version: '1', root: '/r', home, writable: true, node: 'v', launcher: null, project: 'p', adapter: null, skill: 'bake', remote: null, launchd: 'n/a', specs: '/s', leftovers: ['origin', 'scratch'] }, '/Users/me')
+  assert.match(text, /후보만 쌓인 폴더 2개: origin, scratch/)
+  assert.doesNotMatch(doctorText({ version: '1', root: '/r', home, writable: true, node: 'v', launcher: null, project: 'p', adapter: null, skill: 'bake', remote: null, launchd: 'n/a', specs: '/s' }, '/Users/me'), /후보만/)
 })

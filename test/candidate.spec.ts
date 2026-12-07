@@ -13,9 +13,12 @@ import {
   promptSignal,
   reviewCandidate,
   reworkCandidates,
+  revertCommand,
   shortText,
+  shownSources,
   skipPrompt,
   unattendedSession,
+  verifyFailure,
 } from '../lib/candidate.ts'
 import type { Candidate, CandidateDraft, TriageLine } from '../lib/candidate.ts'
 import type { GateRecord } from '../lib/gates.ts'
@@ -402,4 +405,29 @@ test('bake-retro skill drops only the ids it showed and does not list candidates
   assert.match(part, /--drop` with the ids from the step 4\s+list that were not picked, and no other id/)
   assert.doesNotMatch(part, /with all of them/)
   assert.match(part, /직전 요청/)
+})
+
+test('D123: verifyFailure reads the exit code of a failed bake verify only', () => {
+  const sha = 'b'.repeat(40)
+  assert.equal(verifyFailure('bake verify', `verify: exit 1, 2 test(s) ran at ${sha} clean`), 1)
+  assert.equal(verifyFailure('cd x && bin/bake verify', `verify: exit 3, 0 test(s) ran at none dirty`), 3)
+  assert.equal(verifyFailure('bake verify', `verify: exit 0, 2 test(s) ran at ${sha} clean`), null)
+  assert.equal(verifyFailure('echo bake verifying', `verify: exit 1, 2 test(s) ran at ${sha} clean`), null)
+  assert.equal(verifyFailure('bake verify', 'no output'), null)
+})
+
+test('D123: revertCommand takes a revert that makes a commit, not one that steers a revert in progress', () => {
+  assert.equal(revertCommand('git revert HEAD --no-edit'), true)
+  assert.equal(revertCommand('cd repo && git revert abc123'), true)
+  assert.equal(revertCommand('git revert --abort'), false)
+  assert.equal(revertCommand('git revert --continue'), false)
+  assert.equal(revertCommand('git log --grep revert'), false)
+})
+
+test('D123: shownSources leaves out prompt candidates unless the source is on', () => {
+  const c = [{ source: 'gate' }, { source: 'prompt' }, { source: 'verify' }] as Candidate[]
+  assert.deepEqual(shownSources(c, false).map((x) => x.source), ['gate', 'verify'])
+  assert.equal(shownSources(c, true).length, 3)
+  assert.equal(describeCandidate({ source: 'verify', stage: 'verify', code: 1 }), 'verify에서 bake verify가 실패했다(exit 1)')
+  assert.equal(describeCandidate({ source: 'revert', stage: null }), 'commit을 git revert로 되돌렸다')
 })

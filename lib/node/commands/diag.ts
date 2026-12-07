@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { BAKE_ROOT, bakeHome, homeWritable } from '../home.ts'
-import { resolveProject } from '../project.ts'
+import { loadAdapters, resolveProject } from '../project.ts'
 import { rejectedAdapters, specRoot } from '../specs.ts'
 import { ignoredLocationFields } from '../../speclayout.ts'
 import type { Adapter } from '../../types.ts'
@@ -56,6 +56,30 @@ export interface DoctorInfo {
   worktreeIncludeMissing?: boolean
   // F10 warning and F7 errors: whole lines, after the rows.
   adapterNotes?: string[]
+  // D123: $BAKE_HOME folders with no adapter that hold only candidates.jsonl.
+  leftovers?: string[]
+}
+
+// D123: folders that candidate.record left before it skipped folders without an adapter. bake does not delete them.
+export function candidateOnlyDirs(home: string, projects: string[]): string[] {
+  const known = new Set(projects)
+  let names: string[] = []
+  try {
+    names = fs.readdirSync(home, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
+  } catch {
+    return []
+  }
+  return names
+    .filter((n) => !known.has(n))
+    .filter((n) => {
+      try {
+        const files = fs.readdirSync(path.join(home, n))
+        return files.length === 1 && files[0] === 'candidates.jsonl'
+      } catch {
+        return false
+      }
+    })
+    .sort()
 }
 
 // Version first, then this machine and this project. The skills read `no adapter: /bake`, so that text stays.
@@ -108,6 +132,7 @@ export function doctorText(d: DoctorInfo, userHome: string): string {
     row('remote', d.remote ?? 'none'),
     row('launchd', d.launchd),
     row('specs', short(d.specs)),
+    ...(d.leftovers?.length ? [`data: adapter 없이 후보만 쌓인 폴더 ${d.leftovers.length}개: ${d.leftovers.join(', ')} (bake는 지우지 않는다)`] : []),
     ...(d.adapterNotes ?? []),
     ...delegate,
   ].join('\n')
@@ -142,6 +167,7 @@ export function doctor(): number {
         ...layoutMissingNote(p.selected),
         ...rejectedAdapters().flatMap((r) => r.errors.map((e) => `adapter: ${path.basename(r.file)}: ${e}`)),
       ],
+      leftovers: candidateOnlyDirs(bakeHome(), loadAdapters().map((a) => a.adapter.project)),
       enable: pluginEnabled(readPluginLayers(p.repoRoot)),
       worktreeIncludeMissing: p.repoRoot ? worktreeIncludeMissing(p.repoRoot) : false,
     },

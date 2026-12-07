@@ -297,6 +297,13 @@ function candidates(s: ReturnType<typeof sandbox>): Record<string, unknown>[] {
   return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
 }
 
+// D123: the `prompt` source is off unless the adapter turns it on.
+function promptSignalsOn(s: ReturnType<typeof sandbox>) {
+  const f = path.join(s.home, 'adapters', 'team-app.json')
+  const a = JSON.parse(fs.readFileSync(f, 'utf8'))
+  fs.writeFileSync(f, JSON.stringify({ ...a, candidates: { prompt_signals: true } }))
+}
+
 function snapshot(dir: string, skip: string): Map<string, string> {
   const out = new Map<string, string>()
   const walk = (d: string) => {
@@ -315,6 +322,7 @@ function snapshot(dir: string, skip: string): Map<string, string> {
 
 test('candidate.record: a correcting prompt -> one masked prompt line; bake commands, plain prompts and headless runs none (A-8, A-24)', () => {
   const s = sandbox()
+  promptSignalsOn(s)
   const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit' }
   const token = 'ghp_' + 'a'.repeat(36)
   assert.equal(hook('candidate-record', { ...base, prompt: `아니 그 파일 말고 ${token}` }, candEnv(s)).code, 0)
@@ -342,6 +350,7 @@ test('candidate.record: a correcting prompt -> one masked prompt line; bake comm
 
 test('candidate.record: task notifications and claude -p sessions give no prompt line (D118)', () => {
   const s = sandbox()
+  promptSignalsOn(s)
   const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit' }
   hook('candidate-record', { ...base, prompt: '<task-notification>\n<result>wrong file, use the other one instead</result>\n</task-notification>' }, candEnv(s))
   hook('candidate-record', { ...base, prompt: 'Another Claude session sent a message:\n<cross-session-message>그거 말고</cross-session-message>' }, candEnv(s))
@@ -349,6 +358,48 @@ test('candidate.record: task notifications and claude -p sessions give no prompt
   assert.equal(candidates(s).length, 0)
   hook('candidate-record', { ...base, prompt: '아니 다시 해' }, candEnv(s))
   assert.equal(candidates(s).length, 1)
+})
+
+test('candidate.record: no adapter -> nothing written and no project folder (D123)', () => {
+  const s = sandbox('git@github.com:acme/other-app.git')
+  const base = { session_id: 'S', cwd: s.repo }
+  hook('candidate-record', { ...base, hook_event_name: 'UserPromptSubmit', prompt: '아니 그거 말고' }, candEnv(s))
+  const ask = { ...base, hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_use_id: 'q1', tool_input: { questions: [{ question: 'Spec?', options: [{ label: 'Approve (Recommended)' }, { label: 'No' }] }], answers: { 'Spec?': 'No' } } }
+  hook('candidate-record', ask, candEnv(s))
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command: 'git revert HEAD --no-edit' }, tool_response: { stdout: '[main 1234567] Revert "x"' } }, candEnv(s))
+  assert.deepEqual(fs.readdirSync(s.home), ['adapters'])
+})
+
+test('candidate.record: the prompt source is off unless the adapter turns it on (D123)', () => {
+  const s = sandbox()
+  const base = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit' }
+  hook('candidate-record', { ...base, prompt: '아니 그 파일 말고' }, candEnv(s))
+  assert.equal(candidates(s).length, 0)
+  promptSignalsOn(s)
+  hook('candidate-record', { ...base, prompt: '아니 그 파일 말고' }, candEnv(s))
+  assert.equal(candidates(s).length, 1)
+})
+
+test('candidate.record: a failed bake verify and a git revert -> one line each; passing verify and revert --abort none (D123)', () => {
+  const s = sandbox()
+  const base = { session_id: 'S', cwd: s.repo, tool_name: 'Bash' }
+  const sha = 'a'.repeat(40)
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUse', tool_use_id: 'v0', tool_input: { command: 'bake verify' }, tool_response: { stdout: `verify: exit 0, 3 test(s) ran at ${sha} clean` } }, candEnv(s))
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUse', tool_use_id: 'r0', tool_input: { command: 'git revert --abort' }, tool_response: { stdout: '' } }, candEnv(s))
+  assert.equal(candidates(s).length, 0)
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUse', tool_use_id: 'v1', tool_input: { command: 'bin/bake verify' }, tool_response: { stdout: `verify: exit 1, 3 test(s) ran at ${sha} clean` } }, candEnv(s))
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUseFailure', tool_use_id: 'v2', tool_input: { command: 'bake verify' }, error: `Exit code 1\nverify: exit 2, 0 test(s) ran at ${sha} dirty` }, candEnv(s))
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUse', tool_use_id: 'r1', agent_id: 'sub', tool_input: { command: 'git revert HEAD~1 --no-edit' }, tool_response: { stdout: '[feat 1234567] Revert "x"' } }, candEnv(s))
+  hook('candidate-record', { ...base, hook_event_name: 'PostToolUse', tool_use_id: 'r1', tool_input: { command: 'git revert HEAD~1 --no-edit' }, tool_response: { stdout: '' } }, candEnv(s))
+  const lines = candidates(s)
+  assert.deepEqual(lines.map((l) => [l.source, l.key]), [['verify', 'verify:v1'], ['verify', 'verify:v2'], ['revert', 'revert:r1']])
+  for (const l of lines) assert.ok(String(l.summary).length > 0)
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'))
+  const post = cfg.hooks.PostToolUse as { matcher?: string; hooks: { command: string }[] }[]
+  const bash = post.find((e) => e.matcher === 'Bash' && e.hooks.some((h) => h.command.includes('candidate-record.ts')))
+  assert.ok(bash, 'PostToolUse Bash runs candidate.record')
+  assert.match(bash!.hooks[0].command, /bake verify/)
+  assert.match(bash!.hooks[0].command, /git revert/)
 })
 
 test('candidate.record: a rework line carries the last human prompt from the transcript (D118)', () => {
@@ -432,6 +483,7 @@ test('candidate.record: an interrupted tool call -> one interrupt line with a re
 
 test('candidate.record: Stop writes one rework line per new round and changes no other bake file (A-12, A-24)', () => {
   const s = sandbox()
+  promptSignalsOn(s)
   const stateDir = path.join(s.home, 'team-app', 'state')
   fs.mkdirSync(stateDir, { recursive: true })
   const stateFile = path.join(stateDir, 'S.json')
@@ -470,6 +522,7 @@ test('candidate.record: Stop writes one rework line per new round and changes no
 
 test('candidate.record: failures exit 0 with no output and leave an unreadable log alone (A-14)', () => {
   const s = sandbox()
+  promptSignalsOn(s)
   const prompt = { session_id: 'S', cwd: s.repo, hook_event_name: 'UserPromptSubmit', prompt: '아니 다시 해' }
   const r = hook('candidate-record', prompt, { ...candEnv(s), BAKE_HOME: '/dev/null/nope' })
   assert.equal(r.code, 0)

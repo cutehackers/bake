@@ -12,7 +12,8 @@ into the bake repo. A rule that belongs to the project goes to the project as a 
 ## 1. Candidates
 
 Hooks record correction candidates while bake works: a gate answer that differs from the
-recommendation, a rework, a reviewer that did not accept, an interrupt, a prompt that changes direction.
+recommendation, a rework, a reviewer that did not accept, an interrupt, a failed `bake verify`, a `git revert`,
+and (only when the adapter turns `candidates.prompt_signals` on) a prompt that changes direction.
 Only the ones the person picks here become corrections.
 
 1. Run `bake retro candidates`. It prints `{ open, shown, recent }` and writes nothing.

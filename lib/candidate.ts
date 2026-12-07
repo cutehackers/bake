@@ -5,7 +5,7 @@ import { sanitize } from './mask.ts'
 import type { Verdict } from './review.ts'
 import type { Correction, CorrectionStatus, StageId, StageState } from './types.ts'
 
-export type CandidateSource = 'gate' | 'rework' | 'review' | 'interrupt' | 'prompt'
+export type CandidateSource = 'gate' | 'rework' | 'review' | 'interrupt' | 'prompt' | 'verify' | 'revert'
 
 // Where the event happened: from the session's state file (read only) and BAKE_TASK_ID.
 export interface CandidateContext {
@@ -101,6 +101,24 @@ export function unattendedSession(env: Record<string, string | undefined>): bool
   return env.BAKE_HEADLESS === '1' || (env.CLAUDE_CODE_ENTRYPOINT ?? '').startsWith('sdk-')
 }
 
+// D123: the exit code of a failed `bake verify` call, from its output line; null when it passed or is not one.
+export function verifyFailure(command: string, output: string): number | null {
+  if (!/(^|[\s/;&|])bake\s+verify(\s|$)/.test(command)) return null
+  const m = /verify: exit (\d+), \d+ test\(s\) ran at /.exec(output)
+  return m && Number(m[1]) !== 0 ? Number(m[1]) : null
+}
+
+// D123: a `git revert` that makes a revert, not one that only steers a revert in progress.
+export function revertCommand(command: string): boolean {
+  if (!/(^|[\s;&|(])git\s+revert(\s|$)/.test(command)) return false
+  return !/\bgit\s+revert\s+--(abort|quit|continue|skip)\b/.test(command)
+}
+
+// D123: with the adapter's `candidates.prompt_signals` off, retro does not show `prompt` candidates.
+export function shownSources(c: Candidate[], promptSignals: boolean): Candidate[] {
+  return promptSignals ? c : c.filter((x) => x.source !== 'prompt')
+}
+
 function promptText(content: unknown): string | null {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return null
@@ -151,6 +169,8 @@ export type CandidateFacts =
   | { source: 'review'; verdict: string; evidence: string | null }
   | { source: 'interrupt'; stage: StageId | null; tool: string }
   | { source: 'prompt'; stage: StageId | null; signal: string }
+  | { source: 'verify'; stage: StageId | null; code: number }
+  | { source: 'revert'; stage: StageId | null }
 
 const RECOMMENDED_MARK = /\s*\((?:recommended|추천)\)\s*/gi
 
@@ -166,6 +186,10 @@ export function describeCandidate(f: CandidateFacts, home: string | null = null)
     s = `reviewer가 결과를 받아들이지 않았다(${f.verdict}${f.evidence ? `, 수용 근거 ${f.evidence}` : ''})`
   } else if (f.source === 'interrupt') {
     s = `사람이 ${f.stage ? `${f.stage}에서 ` : ''}${f.tool} 실행을 멈췄다`
+  } else if (f.source === 'verify') {
+    s = `${f.stage ? `${f.stage}에서 ` : ''}bake verify가 실패했다(exit ${f.code})`
+  } else if (f.source === 'revert') {
+    s = `${f.stage ? `${f.stage}에서 ` : ''}commit을 git revert로 되돌렸다`
   } else {
     s = `사람이 ${f.stage ? `${f.stage}에서 ` : ''}방향을 바꿨다("${f.signal}")`
   }
