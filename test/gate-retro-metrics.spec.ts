@@ -146,6 +146,7 @@ test('metrics from records', () => {
       { at: 3, project: 'p', session_id: 's', agent_type: 'bake:bake-reviewer', agent_id: 'c' },
     ],
     corrections: [corr('c1'), { ...corr('ci1'), source: 'ci' }],
+    candidates: [],
     gates: [],
     tasks: [{ merged: true, record: projectRecord('t', [{ type: 'started', at: 0, session_id: 's' }, { type: 'verify', at: 1, code: 0, tests: 3 }, { type: 'pr', at: 2, url: 'u' }, { type: 'exited', at: 120_000, code: 0, tokens: 50 }]) }],
     stageLog: [{ at: 1, session_id: 's', stage: 'implement', uncertain: true }, { at: 2, session_id: 's', stage: 'verify', uncertain: false }],
@@ -159,6 +160,61 @@ test('metrics from records', () => {
   assert.equal(m.firstVerifyPassRate, 1)
   assert.equal(m.uncertainRate, 0.5)
   assert.equal(m.tokens, 50)
-  assert.equal(m.stageCorrectionRate.implement, 2)
+  // D124: corrections without a session count in correctionsByStage only.
+  assert.equal(m.stageCorrectionRate.implement, 0)
   assert.deepEqual(regressed(m, { ...m, uncertainRate: 0.9 }), ["stage '?' rate rose"])
+})
+
+test('D124: my time caps each answer at 5 minutes; stage rate is a 0-1 share of sessions; unmeasured values are null with a reason', () => {
+  const H = 3_600_000
+  const gate = (waited: number, at: number) => ({ at, project: 'p', session_id: 's1', stage: 'spec-review' as const, kind: 'spec-review' as const, floor: false, question: 'Q', options: ['A', 'B'], recommended: 'A', answer: 'A', waited_ms: waited })
+  const c = (id: string, session: string | undefined, created: string, over: Partial<Correction> = {}): Correction => ({ ...corr(id), session_id: session, created_at: created, ...over })
+  const m = computeMetrics({
+    since: 0,
+    runs: [],
+    corrections: [
+      c('a', 's1', '2026-10-01T00:00:00Z', { status: 'promoted' }),
+      c('b', 's1', '2026-10-02T00:00:00Z'),
+      c('d', 's2', '2026-10-03T00:00:00Z'),
+      c('e', 'gone', '2026-10-04T00:00:00Z', { target: 'reviewer' }),
+      c('f', 's2', '2026-10-05T00:00:00Z', { stage: 'conversation' }),
+    ],
+    candidates: [{ source: 'revert', at: '2026-10-06T00:00:00Z' }, { source: 'gate', at: '2026-10-06T00:00:00Z' }],
+    gates: [gate(10 * H, 1), gate(2 * 60_000, 2)],
+    tasks: [],
+    stageLog: [
+      { at: 1, session_id: 's1', stage: 'implement', uncertain: false },
+      { at: 2, session_id: 's2', stage: 'implement', uncertain: false },
+      { at: 3, session_id: 's3', stage: 'implement', uncertain: false },
+      { at: 4, session_id: 's3', stage: 'implement', uncertain: false },
+    ],
+    answerLatencyMs: [30 * 24 * H],
+  })
+  assert.equal(m.myTimeMinutes, 5 + 2 + 5)
+  assert.equal(m.stageCorrectionRate.implement, 2 / 3)
+  assert.equal(m.stageCorrectionRate.conversation, null)
+  assert.ok(m.unmeasured['stageCorrectionRate.conversation'])
+  assert.equal(m.taskTimeMinutes, null)
+  assert.equal(m.tokens, null)
+  assert.equal(m.firstVerifyPassRate, null)
+  for (const k of ['taskTimeMinutes', 'tokens', 'firstVerifyPassRate', 'revertRate']) assert.ok(typeof m.unmeasured[k] === 'string' && m.unmeasured[k].length > 0, k)
+  assert.equal(m.revertRate, null)
+  // b, d and f share target implementer with the promoted a and came after it; e has another target.
+  assert.equal(m.recurrence, 3)
+  for (const v of Object.values(m.stageCorrectionRate)) assert.ok(v === null || (v >= 0 && v <= 1))
+})
+
+test('D124: revertRate is revert candidates per merged task', () => {
+  const m = computeMetrics({
+    since: 1000,
+    runs: [],
+    corrections: [],
+    candidates: [{ source: 'revert', at: '2026-10-06T00:00:00Z' }, { source: 'revert', at: '1970-01-01T00:00:00Z' }],
+    gates: [],
+    tasks: [{ merged: true, record: projectRecord('t1', [{ type: 'pr', at: 2, url: 'u' }]) }, { merged: true, record: projectRecord('t2', [{ type: 'pr', at: 2, url: 'u' }]) }],
+    stageLog: [],
+    answerLatencyMs: [],
+  })
+  assert.equal(m.revertRate, 0.5)
+  assert.equal(m.unmeasured.revertRate, undefined)
 })
