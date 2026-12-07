@@ -452,56 +452,56 @@ Add CSV export · step 5 of 12 · Design first
 <article class="block" id="A1"
   data-covers="D1, D2, D10, I1"
   data-check="node --test test/pane.spec.ts"
-  data-evidence="">
+  data-evidence="test/pane.spec.ts D128 A1 (17 states, terminal and svg same heading), npm run check 2026-12-07">
 <h3>A1. 상태마다 머리 다음 첫 줄이 할 일 문장이고, 터미널과 SVG가 같은 문장을 쓴다</h3>
 <p>시작 전, agent 차례, 사람 차례(채팅 질문, spec 결정, 멈춤), 끝남 상태마다 카드 첫 줄 문장과 순서를 확인한다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="D3"
   data-check="node --test test/pane.spec.ts"
-  data-evidence="">
+  data-evidence="test/pane.spec.ts D128 A2 (yellow only on the person's turn), npm run check 2026-12-07">
 <h3>A2. 노란색은 사람 차례에서만 나온다</h3>
 <p>agent 차례 화면의 터미널 줄에는 yellow가 없고, 사람 차례에는 카드 첫 줄이 yellow다.</p>
 </article>
 <article class="block" id="A3"
   data-covers="D4, D5, D6, I2"
   data-check="node --test test/pane.spec.ts"
-  data-evidence="">
+  data-evidence="test/pane.spec.ts D128 A3 (banned words at 48 and 80 columns), npm run check 2026-12-07">
 <h3>A3. 모든 상태의 기본 화면에 I2의 금지 문구가 없다</h3>
 <p>I2(금지 문구) 기준으로 경로 전, 재작업, 다른 세션이 잡은 작업, 고른 작업을 포함한 상태 목록을 돌며 금지 문구를 찾는다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="I1"
   data-check="node --test test/pane.spec.ts"
-  data-evidence="">
+  data-evidence="test/pane.spec.ts D128 A4 and I1 (8 lines at 32, 48, 80 columns, with and without inbox), npm run check 2026-12-07">
 <h3>A4. 단계 목록 위의 줄이 8줄 이하다</h3>
 <p>가장 긴 경우(spec 결정, 검사 문제, inbox, 다음 단계가 모두 있는 상태)에서도 8줄 이하다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D7, F1, F3"
   data-check="node --test test/specfacts.spec.ts"
-  data-evidence="">
+  data-evidence="test/specfacts.spec.ts (open decisions, recommended, k/n, problems, HTML badge, #block address, F1, F3), mod/tests/pane.test.ts D128 D7">
 <h3>A5. spec 사실이 HTML spec에서 맞게 나오고, 없으면 빈 값이다</h3>
 <p>남은 결정 수와 첫 결정, 추천안, 증거 k/n, 검사 오류 수, 배지 HTML, 결정 블록 id가 붙은 주소를 확인한다. 파일이 없으면 버튼 줄이 없다.</p>
 </article>
 <article class="block" id="A6"
   data-covers="D8, F2, I3"
   data-check="claude plugin test (mod/tests/pane.test.ts)"
-  data-evidence="">
+  data-evidence="mod/tests/task.test.ts D128 A6 (press, choice, bake answer, inbox read again; phone Confirm on the Mac) and D128 I3">
 <h3>A6. 자기 세션 pane이 inbox 항목을 그리고 그 자리에서 답한다</h3>
 <p>inbox 항목 하나가 있으면 pane에 버튼이 있고, 누르면 선택지가 펼쳐지고, 선택하면 <code>bake inbox answer</code>가 실행된 뒤 inbox를 다시 읽는다. 휴대폰에서 누르면 Mac 확인 버튼이 먼저 나온다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="D9"
   data-check="node --test test/mod-view.spec.ts"
-  data-evidence="">
+  data-evidence="mod/tests/pane.test.ts D128 A7 (no display none, Open in browser), test/view.spec.ts D128 D9 labels">
 <h3>A7. Files 칩의 버튼이 hover 없이 보이고 HTML은 Open in browser다</h3>
 <p>칩 트리에 <code>display: 'none'</code>이 없고, HTML 파일의 버튼 이름이 <code>Open in browser</code>다.</p>
 </article>
 <article class="block" id="A8"
   data-covers="D11"
   data-check="node docs/images/render-pane.ts, 그림을 직접 본다"
-  data-evidence="">
+  data-evidence="node docs/images/render-pane.ts, 4 states opened in the Browser pane 2026-12-07 (your turn, working, stopped, PR opened)">
 <h3>A8. README 그림 네 장이 새 화면으로 나온다</h3>
 <p>사람 차례, agent 차례, 멈춤, 끝남 그림을 만들고 열어서 본다.</p>
 </article>

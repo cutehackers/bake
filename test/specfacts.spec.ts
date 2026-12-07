@@ -22,12 +22,12 @@ test('D128 A5: the spec id is the folder for spec.html and spec.md, else the fil
   assert.equal(specIdOf('/w/plans/2026-12-07-csv.md'), '2026-12-07-csv')
 })
 
-test('D128 A5: an approved HTML spec has no open decisions, counts its criteria and finds no problems', () => {
+test('D128 A5: an approved HTML spec has no open decisions, counts its proven criteria and finds no problems', () => {
   const f = specFacts(real, specIdOf(PATH))
   assert.ok(f)
   assert.equal(f.html, true)
   assert.deepEqual(f.open, [])
-  assert.equal(f.criteria.total, 8)
+  assert.deepEqual(f.criteria, { proven: 8, total: 8 })
   assert.equal(f.problems, 0)
 })
 
@@ -36,6 +36,7 @@ test('D128 A5: a decision the person has not answered is open, with its recommen
   const text = real
     .replace('data-by="사람 (spec gate 2026-12-07: O3 추천안)"', 'data-by="가정 (아직 묻지 않음)"')
     .replace('data-by="사람 (spec gate 2026-12-07: O4 추천안)"', 'data-by="가정 (아직 묻지 않음)"')
+    .replace(/data-evidence="[^"]*"/g, 'data-evidence=""')
     .replace(/(id="A1"[\s\S]*?data-evidence=")(")/, '$1test/pane.spec.ts$2')
   const f = specFacts(text, specIdOf(PATH))
   assert.ok(f)
