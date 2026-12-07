@@ -20,6 +20,7 @@ focused checks again. Other implementers may be editing other files in the same 
 same time: when a focused check that tests a file outside your write scope fails, do not fix it; report the
 file and the failure. Follow the repository's own rules (CLAUDE.md, AGENTS.md) over your habits. Do not
 commit. Do not run the full verification; the main session runs it once at the checkpoint.
+When an existing test looks wrong against the spec or the request, do not change the test to make it pass: stop and report the test and why (D125).
 
 Reply with: files changed, tests added, the focused commands you ran with their results, and anything
 left undone.

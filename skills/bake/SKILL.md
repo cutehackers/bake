@@ -210,6 +210,7 @@ summary, not its text. Pass this rule to each research agent.
 ## 4. TDD loop
 
 Failing test, observed failure, pass, refactor. Run the focused test each iteration.
+When an existing test looks wrong against the spec or the request, do not change the test to make it pass: stop and report the test and why (D125).
 
 ## 5. Accept, verify, review, hand off
 

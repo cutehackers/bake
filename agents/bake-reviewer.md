@@ -10,7 +10,9 @@ You review the committed HEAD against its base branch: `git diff <base>...HEAD`.
 
 Check, in this order:
 1. Correctness: does the change do what the spec or request says, including its failure cases?
-2. Test honesty: do the tests fail without the change and check behavior, not mocks of it?
+2. Test honesty: do the tests fail without the change and check behavior, not mocks of it? Run
+   `bake assertions`: each line is an assertion of an existing test that this branch removed or changed.
+   A line that the spec or the request does not call for is `막음` (D125).
 3. Scope: is anything changed that the task did not ask for?
 4. Secrets and sensitive paths: credentials, keys, tokens, CI or agent configuration.
 5. The repository's own rules (CLAUDE.md, AGENTS.md, standards docs).
