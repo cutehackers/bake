@@ -40,37 +40,37 @@ const toReview = (route = 'direct'): BakeEvent[] => [
 test('R1: fixing a failed verification is implementation after Verification, then verification again', () => {
   const fixing = run([...toReview().slice(0, 5), edit()])
   assert.equal(fixing.stage, 'implement')
-  assert.match(text(fixing), /● Now · Implementation\n {2}Writing code, tests first · rework after Verification, round 1$/m)
+  assert.match(text(fixing), /^● Bake is writing code, tests first\n {2}Again after Verification\.$/m)
   const again = run([bash('bake verify')], undefined, fixing)
   assert.equal(again.stage, 'verify')
   assert.equal(again.rework, null)
-  assert.doesNotMatch(text(again), /rework/)
+  assert.doesNotMatch(text(again), /Again after/)
 })
 
 test('R2: review findings are fixed, verified and sent back to the same reviewer as round 2', () => {
   const fixing = run([...toReview(), edit()])
-  assert.match(text(fixing), /rework after Code review, round 1 of 3$/m)
+  assert.match(text(fixing), /^ {2}Again after Code review \(1 of 3\)\.$/m)
   const verifying = run([bash('bake verify')], undefined, fixing)
-  assert.match(text(verifying), /● Now · Verification\n {2}Running the project's checks · rework after Code review, round 1 of 3$/m)
+  assert.match(text(verifying), /^● Bake is running the project's checks\n {2}Again after Code review \(1 of 3\)\.$/m)
   const rereview = run([bash('bake stage review'), pre('SendMessage', { to: 'bake-reviewer', message: 'fixed in abc123' })], undefined, verifying)
   assert.equal(rereview.stage, 'review')
   assert.equal(rereview.rework, null)
   const m = paneModel(BAKE_GRAPH, rereview, 'bake')
   const step = m.phases.flatMap((p) => p.steps).find((st) => st.id === 'review')!
   assert.equal(step.status, 'current')
-  assert.equal(step.note, 'round 2')
+  assert.equal(step.note, '2nd pass')
 })
 
 test('R3: rejecting a result in acceptance and dispatching the implementer again', () => {
   const s = run([...toReview().slice(0, 4), pre('Agent', { subagent_type: 'bake:bake-implementer' })])
   assert.equal(s.stage, 'implement')
   assert.equal(s.actor, 'bake-implementer')
-  assert.match(text(s), /Writing code, tests first \(bake-implementer\) · rework after Acceptance, round 1$/m)
+  assert.match(text(s), /^● Implementer is writing code, tests first\n {2}Again after Acceptance\.$/m)
 })
 
 test('R4: rewriting the spec after the spec gate', () => {
   const s = run([{ kind: 'prompt', text: '/bake x' }, bash('bake stage triage && bake route design-first'), bash('bake stage spec'), bash('bake stage spec-review'), bash('bake stage spec')])
-  assert.match(text(s), /● Now · Spec\n {2}Writing the spec · rework after Spec review, round 1$/m)
+  assert.match(text(s), /^● Bake is writing the spec\n {2}Again after Spec review\.$/m)
   assert.equal(s.uncertain, false)
 })
 
@@ -79,8 +79,8 @@ test('R5: a direct change that needs a design goes back to the spec with the rou
   assert.equal(s.route, 'design-first')
   assert.deepEqual(s.rounds, {})
   const t = text(s)
-  assert.match(t, /^Design-first · step 4 of 12$/m)
-  assert.match(t, /Writing the spec · route changed from Direct$/m)
+  assert.match(t, /^step 4 of 12 · Design first$/m)
+  assert.match(t, /^ {2}The route changed from Direct\.$/m)
   assert.equal(s.uncertain, false)
 })
 
@@ -90,11 +90,11 @@ test('R6: a stopped handoff waits on the person with its reason; the next stage 
   assert.equal(s.waiting, true)
   assert.equal(s.blocked, 'push gate found 1 finding(s) on bake/x')
   // D98: a session with no task gets no inbox item, so the pane does not point there.
-  assert.match(text(s), /⏸ YOUR TURN · Handoff stopped\n {2}push gate found 1 finding\(s\) on bake\/x\.$/m)
+  assert.match(text(s), /^⏸ Your turn: Handoff stopped\n {2}push gate found 1 finding\(s\) on bake\/x\.\n(?! {2}The inbox)/m)
   // A task's pane (bound or unattended) points at the inbox, where the item is.
   const ctx = { id: 't1', title: 't', holder: null, mine: true, ended: null, archived: false, spec: null }
   const t = renderLines(paneModel(BAKE_GRAPH, s, 'bake', ctx), 100).map((l) => l.text).join('\n')
-  assert.match(t, /⏸ YOUR TURN · Handoff stopped\n {2}push gate found 1 finding\(s\) on bake\/x\. See the inbox \(\/bake-floor\)\.$/m)
+  assert.match(t, /^⏸ Your turn: Handoff stopped\n {2}push gate found 1 finding\(s\) on bake\/x\.\n {2}The inbox item has the details\.$/m)
   // D98: the item line an interactive handoff prints is read from its stdout.
   const item = { kind: 'push-gate', title: 'push gate found 1 finding(s) on bake/x', body: 'secret: a.ts', branch: 'bake/x' }
   const post = postInput({ command: 'bake handoff --title t' }, { stdout: `handoff item: ${JSON.stringify(item)}\nhandoff stopped: ${item.title}\n`, stderr: '' })
@@ -116,7 +116,7 @@ test('R6: a stopped handoff waits on the person with its reason; the next stage 
   const opened = run([postBash('bake handoff --title t', 'https://github.com/a/b/pull/3\n')], undefined, s)
   assert.equal(opened.blocked, null)
   assert.equal(opened.waiting, true)
-  assert.match(text(opened), /⏸ YOUR TURN · Handoff\n {2}Review and merge the pull request\.$/m)
+  assert.match(text(opened), /^⏸ Your turn: Review and merge the pull request$/m)
 })
 
 test('R7: after the PR opens, fixing CI or review comments is rework after Handoff, and the next handoff waits again', () => {
@@ -125,12 +125,12 @@ test('R7: after the PR opens, fixing CI or review comments is rework after Hando
   const fixing = run([edit()], undefined, opened)
   assert.equal(fixing.stage, 'implement')
   assert.equal(fixing.waiting, false)
-  assert.match(text(fixing), /rework after Handoff, round 1$/m)
+  assert.match(text(fixing), /^ {2}Again after Handoff\.$/m)
   const again = run([bash('bake verify'), bash('bake stage review'), bash('bake handoff --title t'), postBash('bake handoff --title t', 'pushed\nhttps://github.com/a/b/pull/3\n')], undefined, fixing)
   assert.equal(again.stage, 'handoff')
   assert.equal(again.waiting, true)
   assert.equal(again.rework, null)
-  assert.match(text(again), /⏸ YOUR TURN · Handoff\n {2}Review and merge the pull request\.$/m)
+  assert.match(text(again), /^⏸ Your turn: Review and merge the pull request$/m)
 })
 
 test('A45: a move back outside graph.rework is uncertain; a graph without the list accepts every move back', () => {

@@ -1,65 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="479" viewBox="0 0 360 479" font-family="-apple-system, system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="422" viewBox="0 0 360 422" font-family="-apple-system, system-ui, sans-serif">
 <style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
 <text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">Bake · demo · bake</text>
-<text x="14" y="37" font-size="11.5" fill="currentColor" fill-opacity="0.66">Design-first · step 6 of 12</text>
-<rect x="14" y="51" width="332" height="71" rx="8" fill="rgba(194,120,3,0.14)" stroke="#c27803" stroke-opacity="0.6"/>
-<rect x="14" y="51" width="6" height="71" rx="2" fill="#c27803"/>
-<text x="30" y="70" font-size="12.5" fill="currentColor" font-weight="700">⏸ YOUR TURN · Task breakdown</text>
-<text x="30" y="87" font-size="11.5" fill="currentColor" >Approve, merge or split the tasks in the chat.</text>
-<text x="30" y="107" font-size="11" fill="currentColor" fill-opacity="0.66">Next: Plan · you may be asked</text>
-<line x1="24" y1="148" x2="24" y2="415" stroke="rgba(138,145,156,0.45)" stroke-width="1.5"/>
+<rect x="14" y="39" width="332" height="100" rx="8" fill="rgba(194,120,3,0.14)" stroke="#c27803" stroke-opacity="0.6"/>
+<rect x="14" y="39" width="6" height="100" rx="2" fill="#c27803"/>
+<text x="30" y="58" font-size="12.5" fill="currentColor" font-weight="700">⏸ Your turn: Approve the task breakdown in</text>
+<text x="30" y="74" font-size="12.5" fill="currentColor" font-weight="700">the chat</text>
+<text x="30" y="91" font-size="11.5" fill="currentColor" >Each task becomes one piece of work with its</text>
+<text x="30" y="106" font-size="11.5" fill="currentColor" >own checks.</text>
+<text x="30" y="125" font-size="11" fill="currentColor" fill-opacity="0.66">Then: Plan · you may be asked</text>
+<text x="14" y="157" font-size="11.5" fill="currentColor" fill-opacity="0.66">step 6 of 12 · Design first</text>
+<line x1="24" y1="183" x2="24" y2="381" stroke="rgba(138,145,156,0.45)" stroke-width="1.5"/>
 <g data-phase="understand">
-<circle cx="24" cy="148" r="7" fill="#2f9e6b"/>
-<path d="M20.8 148.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="40" y="152" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">UNDERSTAND</text>
+<circle cx="24" cy="183" r="7" fill="#2f9e6b"/>
+<path d="M20.8 183.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="187" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Understand</text>
 </g>
-<text x="40" y="164" font-size="11.5" fill="currentColor" fill-opacity="0.66">Intake, Triage → Design-first</text>
 <g data-phase="design">
-<circle cx="24" cy="195" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
-<circle cx="24" cy="195" r="3.2" fill="#3b82f6"/>
-<text x="40" y="199" font-size="11" fill="currentColor" font-weight="700" letter-spacing="0.8">DESIGN</text>
+<circle cx="24" cy="207" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
+<circle cx="24" cy="207" r="3.2" fill="#3b82f6"/>
+<text x="40" y="211" font-size="11" fill="currentColor" font-weight="700" letter-spacing="0.8">Design</text>
 </g>
 <g data-step="interview">
-<circle cx="46" cy="217" r="7" fill="#2f9e6b"/>
-<path d="M42.8 217.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="62" y="221" font-size="12.5" fill="currentColor" >Interview</text>
+<circle cx="46" cy="229" r="7" fill="#2f9e6b"/>
+<path d="M42.8 229.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="233" font-size="12.5" fill="currentColor" >Interview</text>
 </g>
 <g data-step="spec">
-<circle cx="46" cy="241" r="7" fill="#2f9e6b"/>
-<path d="M42.8 241.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="62" y="245" font-size="12.5" fill="currentColor" >Spec</text>
+<circle cx="46" cy="253" r="7" fill="#2f9e6b"/>
+<path d="M42.8 253.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="257" font-size="12.5" fill="currentColor" >Spec</text>
 </g>
 <g data-step="spec-review">
-<circle cx="46" cy="265" r="7" fill="#2f9e6b"/>
-<path d="M42.8 265.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="62" y="269" font-size="12.5" fill="currentColor" >Spec review</text>
+<circle cx="46" cy="277" r="7" fill="#2f9e6b"/>
+<path d="M42.8 277.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="281" font-size="12.5" fill="currentColor" >Spec review</text>
 </g>
 <g data-step="slice">
-<circle cx="46" cy="289" r="8" fill="#c27803"/>
-<rect x="43" y="285.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
-<rect x="46.8" y="285.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
-<text x="62" y="293" font-size="12.5" fill="currentColor" font-weight="700">Task breakdown</text>
-<rect x="312" y="281" width="34" height="16" rx="8" fill="rgba(194,120,3,0.16)" stroke="#c27803" stroke-width="1"/>
-<text x="329" y="292.5" font-size="10" fill="currentColor" text-anchor="middle" font-weight="700">you</text>
+<circle cx="46" cy="301" r="8" fill="#c27803"/>
+<rect x="43" y="297.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
+<rect x="46.8" y="297.5" width="2.2" height="7" rx="0.6" fill="#fff"/>
+<text x="62" y="305" font-size="12.5" fill="currentColor" font-weight="700">Task breakdown</text>
+<rect x="312" y="293" width="34" height="16" rx="8" fill="rgba(194,120,3,0.16)" stroke="#c27803" stroke-width="1"/>
+<text x="329" y="304.5" font-size="10" fill="currentColor" text-anchor="middle" font-weight="700">you</text>
 </g>
 <g data-phase="build">
-<circle cx="24" cy="321" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
-<text x="40" y="325" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">BUILD</text>
-<rect x="312" y="313" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
-<text x="329" y="324.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+<circle cx="24" cy="333" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="337" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Build</text>
+<rect x="312" y="325" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="336.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
 </g>
-<text x="40" y="337" font-size="11.5" fill="currentColor" fill-opacity="0.66">Plan, Implementation, Acceptance</text>
 <g data-phase="check">
-<circle cx="24" cy="368" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
-<text x="40" y="372" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">CHECK</text>
+<circle cx="24" cy="357" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="361" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Check</text>
 </g>
-<text x="40" y="384" font-size="11.5" fill="currentColor" fill-opacity="0.66">Verification, Code review</text>
 <g data-phase="deliver">
-<circle cx="24" cy="415" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
-<text x="40" y="419" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">DELIVER</text>
-<rect x="312" y="407" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
-<text x="329" y="418.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+<circle cx="24" cy="381" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="385" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Deliver</text>
+<rect x="312" y="373" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="384.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
 </g>
-<text x="40" y="431" font-size="11.5" fill="currentColor" fill-opacity="0.66">Handoff</text>
-<text x="14" y="458" font-size="11" fill="currentColor" fill-opacity="0.66">Not on this route: Research</text>
+<text x="14" y="401" font-size="11" fill="currentColor" fill-opacity="0.66">Skipped for this change: Research</text>
 </svg>

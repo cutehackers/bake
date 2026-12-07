@@ -1,20 +1,14 @@
 - B - |Bake · demo · bake
-- - D |Design-first · step 10 of 12
 - - - |
-blue B - |● Now · Verification
-- - - |  Running the project's checks
-- - D |  Next: Code review
+- B - |● Bake is running the project's checks
+- - D |  Then: Code review
+- - D |step 10 of 12 · Design first
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Design-first
-green - - |  ✓ DESIGN
-- - D |      Interview, Spec, Spec review, Task
-- - D |      breakdown
-green - - |  ✓ BUILD
-- - D |      Plan, Implementation, Acceptance
-blue B - |  ● CHECK
+green - - |  ✓ Understand
+green - - |  ✓ Design
+green - - |  ✓ Build
+blue B - |  ● Check
 blue B - |    ● Verification
 - - D |    ○ Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
-- - D |  Not on this route: Research
+- - D |  ○ Deliver                   you
+- - D |  Skipped for this change: Research

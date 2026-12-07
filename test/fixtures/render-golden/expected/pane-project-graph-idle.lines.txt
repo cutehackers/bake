@@ -1,13 +1,9 @@
 - B - |Bake · demo · teamflow
 - - - |
-- B - |○ Not started
-- - - |  Run /teamflow <task> to start.
+- B - |○ Start with /teamflow <task>
 - - - |
-- - D |  ○ UNDERSTAND
+- - D |  ○ Understand
 - - D |    ○ Team intake
-- - D |  ○ BUILD
-- - D |      Build
-- - D |  ○ CHECK
-- - D |      Check
-- - D |  ○ DELIVER                   you
-- - D |      Ship
+- - D |  ○ Build
+- - D |  ○ Check
+- - D |  ○ Deliver                   you

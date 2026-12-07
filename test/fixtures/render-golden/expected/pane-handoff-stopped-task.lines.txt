@@ -1,17 +1,13 @@
 - B - |Bake · demo · bake
-- - - |Task: Fix login redirect
-- - D |Direct · step 8 of 8
 - - - |
-yellow B - |⏸ YOUR TURN · Handoff stopped
-- - - |  no bake-reviewer Ready record. See the inbox
-- - - |  (/bake-floor).
+yellow B - |⏸ Your turn: Handoff stopped
+- - - |  no bake-reviewer Ready record.
+- - - |  The inbox item has the details.
+- - D |Fix login redirect · step 8 of 8 · Direct
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Direct
-green - - |  ✓ BUILD
-- - D |      Plan, Implementation, Acceptance
-- - D |  – CHECK
-- - D |      Verification, Code review
-blue B - |  ● DELIVER
+green - - |  ✓ Understand
+green - - |  ✓ Build
+- - D |  ○ Check
+blue B - |  ● Deliver
 yellow B - |    ⏸ Handoff                 you
-- - D |  Not on this route: Design
+- - D |  Skipped for this change: Design

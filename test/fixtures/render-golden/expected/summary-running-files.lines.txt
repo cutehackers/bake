@@ -1,4 +1,4 @@
 - B - |● Implementation · Fix login
-- - D |Design-first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222
+- - D |Design first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222
 - B - |● Implementation · Fix login
-- - D |Design-first · step 8 of 12 · tasks 1 of 4 · T1 · session bbbb2222
+- - D |Design first · step 8 of 12 · tasks 1 of 4 · T1 · session bbbb2222

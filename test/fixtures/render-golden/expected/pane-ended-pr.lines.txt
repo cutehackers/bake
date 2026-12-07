@@ -1,16 +1,11 @@
 - B - |Bake · demo · bake
-- - - |Task: Fix login redirect · ended (PR opened)
-- - D |Direct · step 8 of 8
 - - - |
-blue B - |● Now · Handoff
-- - - |  Opening the pull request
+- B - |● Bake is opening the pull request
+- - D |Fix login redirect · step 8 of 8 · PR opened
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Direct
-green - - |  ✓ BUILD
-- - D |      Plan, Implementation, Acceptance
-green - - |  ✓ CHECK
-- - D |      Verification, Code review
-blue B - |  ● DELIVER
+green - - |  ✓ Understand
+green - - |  ✓ Build
+green - - |  ✓ Check
+blue B - |  ● Deliver
 blue B - |    ● Handoff                 you
-- - D |  Not on this route: Design
+- - D |  Skipped for this change: Design

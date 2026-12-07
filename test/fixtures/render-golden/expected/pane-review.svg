@@ -1,46 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="384" viewBox="0 0 360 384" font-family="-apple-system, system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="304" viewBox="0 0 360 304" font-family="-apple-system, system-ui, sans-serif">
 <style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
 <text x="14" y="20" font-size="13" fill="currentColor" font-weight="600">Bake · demo · bake</text>
-<text x="14" y="37" font-size="11.5" fill="currentColor" fill-opacity="0.66">Direct · step 7 of 8</text>
-<rect x="14" y="51" width="332" height="71" rx="8" fill="rgba(59,130,246,0.10)" stroke="#3b82f6" stroke-opacity="0.6"/>
-<rect x="14" y="51" width="4" height="71" rx="2" fill="#3b82f6"/>
-<text x="30" y="70" font-size="12.5" fill="currentColor" font-weight="700">Now · Code review</text>
-<text x="30" y="87" font-size="11.5" fill="currentColor" >Reviewing the change (bake-reviewer)</text>
-<text x="30" y="107" font-size="11" fill="currentColor" fill-opacity="0.66">Next: Handoff · you will be asked</text>
-<line x1="24" y1="148" x2="24" y2="320" stroke="rgba(138,145,156,0.45)" stroke-width="1.5"/>
+<rect x="14" y="39" width="332" height="54" rx="8" fill="rgba(138,145,156,0.10)" stroke="#8a919c" stroke-opacity="0.6"/>
+<rect x="14" y="39" width="4" height="54" rx="2" fill="#8a919c"/>
+<text x="30" y="58" font-size="12.5" fill="currentColor" font-weight="700">Reviewer is reviewing the change</text>
+<text x="30" y="79" font-size="11" fill="currentColor" fill-opacity="0.66">Then: Handoff · you merge it</text>
+<text x="14" y="111" font-size="11.5" fill="currentColor" fill-opacity="0.66">step 7 of 8 · Direct</text>
+<line x1="24" y1="137" x2="24" y2="263" stroke="rgba(138,145,156,0.45)" stroke-width="1.5"/>
 <g data-phase="understand">
-<circle cx="24" cy="148" r="7" fill="#2f9e6b"/>
-<path d="M20.8 148.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="40" y="152" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">UNDERSTAND</text>
+<circle cx="24" cy="137" r="7" fill="#2f9e6b"/>
+<path d="M20.8 137.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="141" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Understand</text>
 </g>
-<text x="40" y="164" font-size="11.5" fill="currentColor" fill-opacity="0.66">Intake, Triage → Direct</text>
 <g data-phase="build">
-<circle cx="24" cy="195" r="7" fill="#2f9e6b"/>
-<path d="M20.8 195.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="40" y="199" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">BUILD</text>
+<circle cx="24" cy="161" r="7" fill="#2f9e6b"/>
+<path d="M20.8 161.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="165" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Build</text>
 </g>
-<text x="40" y="211" font-size="11.5" fill="currentColor" fill-opacity="0.66">Plan, Implementation, Acceptance</text>
 <g data-phase="check">
-<circle cx="24" cy="242" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
-<circle cx="24" cy="242" r="3.2" fill="#3b82f6"/>
-<text x="40" y="246" font-size="11" fill="currentColor" font-weight="700" letter-spacing="0.8">CHECK</text>
+<circle cx="24" cy="185" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
+<circle cx="24" cy="185" r="3.2" fill="#3b82f6"/>
+<text x="40" y="189" font-size="11" fill="currentColor" font-weight="700" letter-spacing="0.8">Check</text>
 </g>
 <g data-step="verify">
-<circle cx="46" cy="264" r="7" fill="#2f9e6b"/>
-<path d="M42.8 264.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="62" y="268" font-size="12.5" fill="currentColor" >Verification</text>
+<circle cx="46" cy="207" r="7" fill="#2f9e6b"/>
+<path d="M42.8 207.2 l2.2 2.3 l4.2 -4.6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="211" font-size="12.5" fill="currentColor" >Verification</text>
 </g>
 <g data-step="review">
-<circle cx="46" cy="288" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
-<circle cx="46" cy="288" r="3.2" fill="#3b82f6"/>
-<text x="62" y="292" font-size="12.5" fill="currentColor" font-weight="700">Code review</text>
+<circle cx="46" cy="231" r="7" fill="none" stroke="#3b82f6" stroke-width="2"/>
+<circle cx="46" cy="231" r="3.2" fill="#3b82f6"/>
+<text x="62" y="235" font-size="12.5" fill="currentColor" font-weight="700">Code review</text>
 </g>
 <g data-phase="deliver">
-<circle cx="24" cy="320" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
-<text x="40" y="324" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">DELIVER</text>
-<rect x="312" y="312" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
-<text x="329" y="323.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
+<circle cx="24" cy="263" r="6" fill="none" stroke="#8a919c" stroke-width="1.4"/>
+<text x="40" y="267" font-size="11" font-weight="700" letter-spacing="0.8" fill="currentColor" fill-opacity="0.66">Deliver</text>
+<rect x="312" y="255" width="34" height="16" rx="8" fill="none" stroke="#8a919c" stroke-width="1"/>
+<text x="329" y="266.5" font-size="10" fill="currentColor" text-anchor="middle">you</text>
 </g>
-<text x="40" y="336" font-size="11.5" fill="currentColor" fill-opacity="0.66">Handoff</text>
-<text x="14" y="363" font-size="11" fill="currentColor" fill-opacity="0.66">Not on this route: Design</text>
+<text x="14" y="283" font-size="11" fill="currentColor" fill-opacity="0.66">Skipped for this change: Design</text>
 </svg>
