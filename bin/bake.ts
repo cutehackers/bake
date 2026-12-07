@@ -3,7 +3,7 @@
 
 import { CliError, err, out, parseArgs } from '../lib/node/cli.ts'
 import { headlessBakeAllowed } from '../lib/headless.ts'
-import { HELP, booleansFor, findCommand } from '../lib/node/commands/index.ts'
+import { HELP, booleansFor, findCommand, spendStop } from '../lib/node/commands/index.ts'
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2)
@@ -24,6 +24,9 @@ async function main(): Promise<number> {
     if (!headlessBakeAllowed(cmd, args._[0])) throw new CliError(`bake ${cmd} is for the person, not an unattended run (D10)`, 3)
     for (const k of ['command', 'base', 'project', 'remote']) delete args.flags[k]
   }
+  // D127: a call that runs claude and costs money needs --spend.
+  const stop = spendStop(command, args)
+  if (stop) throw new CliError(stop, 4)
   return await command.run(args)
 }
 

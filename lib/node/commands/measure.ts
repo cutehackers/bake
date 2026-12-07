@@ -464,9 +464,10 @@ export const gatesCommand: Command = {
 
 export const evalCommand: Command = {
   name: 'eval',
-  usage: 'bake eval [--holdout]         regression and holdout cases',
-  booleans: ['holdout'],
+  usage: 'bake eval [--holdout] [--spend]   regression and holdout cases',
+  booleans: ['holdout', 'spend'],
   run: evalCmd,
+  spends: { what: 'claude plugin eval runs the regression cases (and the holdout cases with --holdout); --max-cost caps it', ask: true },
 }
 
 export const caseCommand: Command = {
@@ -479,11 +480,17 @@ export const caseCommand: Command = {
 export const improveCommand: Command = {
   name: 'improve',
   usage: [
-    'bake improve signals | propose [--hypothesis id] | evaluate <id> [--max-cost usd] | list',
+    'bake improve signals | propose [--hypothesis id] [--spend] | evaluate <id> [--max-cost usd] [--spend] | list',
     'bake improve accept <id> | reject <id> | watch | rollback <id>',
   ].join('\n'),
-  booleans: ['force'],
+  booleans: ['force', 'spend'],
   run: improve,
+  // propose without --from-file asks the improver through claude -p; evaluate runs claude plugin eval twice.
+  spends: {
+    what: 'propose runs the improver once with claude -p, evaluate runs claude plugin eval on the baseline and the candidate',
+    when: (a) => (a._[0] === 'propose' && a.flags['from-file'] === undefined) || a._[0] === 'evaluate',
+    ask: true,
+  },
 }
 
 export const commands: Command[] = [metricsCommand, gatesCommand, evalCommand, caseCommand, improveCommand]
