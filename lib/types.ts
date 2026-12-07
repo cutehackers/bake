@@ -101,6 +101,8 @@ export interface Adapter {
   project_layer?: { proposal_paths: string[] }
   gates?: { auto_approve: GateKind[] }
   retro?: { remind_after?: number }
+  // D123: `prompt_signals` turns on the keyword source of correction candidates (off by default).
+  candidates?: { prompt_signals?: boolean }
   monitor?: { sources: MonitorSource[] }
   // D68: regexes over repo-relative paths (slash separated) of the project skill's spec file and task files.
   artifacts?: { spec?: string; tasks?: string }

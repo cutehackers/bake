@@ -167,6 +167,11 @@ export function validateAdapter(value: unknown): ValidationError[] {
   if (a.project_layer !== undefined && !Array.isArray(a.project_layer.proposal_paths)) {
     errs.push({ path: 'project_layer.proposal_paths', message: 'must be an array' })
   }
+  if (a.candidates !== undefined) {
+    const c = a.candidates as { prompt_signals?: unknown } | null
+    if (!c || typeof c !== 'object' || Array.isArray(c)) errs.push({ path: 'candidates', message: 'must be an object' })
+    else if (c.prompt_signals !== undefined && typeof c.prompt_signals !== 'boolean') errs.push({ path: 'candidates.prompt_signals', message: 'must be a boolean' })
+  }
   // D68: an invalid pattern is not an error here (it would drop the whole adapter); it matches nothing.
   if (a.artifacts !== undefined) {
     if (!a.artifacts || typeof a.artifacts !== 'object' || Array.isArray(a.artifacts)) {

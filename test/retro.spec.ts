@@ -265,7 +265,7 @@ test('D50: without a readable manifest the self adapter is not skipped', () => {
 // ---------- retro candidates and triage (D55, 결정10, 14, 17) ----------
 
 function cand(id: string, at: string, over: Record<string, unknown> = {}) {
-  return { id, at, project: 'app', session_id: 's1', task_id: null, stage: 'implement', uncertain: false, source: 'prompt', signal: '말고', key: `k:${id}`, summary: `summary ${id}`, text: `text ${id}`, refs: [], ...over }
+  return { id, at, project: 'app', session_id: 's1', task_id: null, stage: 'implement', uncertain: false, source: 'gate', key: `k:${id}`, summary: `summary ${id}`, text: `text ${id}`, refs: [], ...over }
 }
 
 function writeCandidates(c: ReturnType<typeof clone>, list: unknown[]) {
@@ -310,6 +310,21 @@ test('A-15: retro candidates prints open count and at most 30 newest, writes not
   assert.equal(v.shown[29].id, 'c05')
   assert.deepEqual(v.recent, [])
   assert.deepEqual(filesUnder(c.home), before)
+})
+
+test('D123: retro candidates leaves out prompt candidates unless the adapter turns them on, and writes nothing', () => {
+  const c = clone()
+  writeCandidates(c, [cand('g', '2026-10-01T00:00:01.000Z'), cand('p', '2026-10-01T00:00:02.000Z', { source: 'prompt', signal: '말고' })])
+  const before = filesUnder(c.home)
+  const off = JSON.parse(c.run(['retro', 'candidates']).stdout)
+  assert.equal(off.open, 1)
+  assert.deepEqual(off.shown.map((x: { id: string }) => x.id), ['g'])
+  assert.deepEqual(filesUnder(c.home), before)
+  const f = path.join(c.home, 'adapters', 'app.json')
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), candidates: { prompt_signals: true } }, null, 2))
+  const on = JSON.parse(c.run(['retro', 'candidates']).stdout)
+  assert.equal(on.open, 2)
+  assert.deepEqual(on.shown.map((x: { id: string }) => x.id), ['p', 'g'])
 })
 
 test('A-16: triage --noted and --drop append one line per id; closed candidates leave the list', () => {

@@ -1,4 +1,4 @@
-// candidate.record (UserPromptSubmit, PostToolUse(AskUserQuestion), PostToolUseFailure, PreToolUse(SubagentHandback),
+// candidate.record (UserPromptSubmit, PostToolUse(AskUserQuestion, Bash), PostToolUseFailure, PreToolUse(SubagentHandback),
 // SubagentStop, Stop): correction candidates to candidates.jsonl (D55). It is the only writer of that file.
 // It reads no other hook's record (gates.jsonl, reviews/, stage-log.jsonl); it judges the same event with the same
 // pure functions. The session's state file is read only: for stage and task on every event, for rounds on Stop.
@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describeCandidate, gateCandidates, lastHumanPrompt, promptSignal, reviewCandidate, reworkCandidates, shortText, skipPrompt, unattendedSession } from '../lib/candidate.ts'
+import { describeCandidate, gateCandidates, lastHumanPrompt, promptSignal, reviewCandidate, revertCommand, reworkCandidates, shortText, skipPrompt, unattendedSession, verifyFailure } from '../lib/candidate.ts'
 import type { CandidateContext, CandidateDraft } from '../lib/candidate.ts'
 import { gateRecords } from '../lib/gates.ts'
 import { isReviewerAgent, parseVerdict } from '../lib/review.ts'
@@ -62,10 +62,16 @@ function drafts(input: HookInput, p: Project, cwd: string, ctx: CandidateContext
   const sid = ctx.session_id
   if (ev === 'UserPromptSubmit') {
     const text = String(input.prompt ?? '')
+    // D123: the keyword source is off unless the adapter turns it on.
+    if (p.selected?.candidates?.prompt_signals !== true) return []
     if (skipPrompt(text, unattendedSession(process.env))) return []
     const signal = promptSignal(text)
     if (!signal) return []
     return [{ ...ctx, source: 'prompt', signal, key: `prompt:${sid}:${now}`, summary: describeCandidate({ source: 'prompt', stage: ctx.stage, signal }, home), text: shortText(text, home), refs: [] }]
+  }
+  if ((ev === 'PostToolUse' || ev === 'PostToolUseFailure') && input.tool_name === 'Bash' && input.tool_use_id) {
+    const d = bashCandidate(input, ctx, home)
+    if (d || ev === 'PostToolUse') return d ? [d] : []
   }
   if (ev === 'PostToolUse' && input.tool_name === 'AskUserQuestion') {
     // Same rule as the gate record in stage.detect: the main session's questions only.
@@ -97,12 +103,33 @@ function drafts(input: HookInput, p: Project, cwd: string, ctx: CandidateContext
   return []
 }
 
+// D123: a failed `bake verify` or a `git revert` that went through, from the main session or a subagent.
+function bashCandidate(input: HookInput, ctx: CandidateContext, home: string): CandidateDraft | null {
+  const command = String((input.tool_input as { command?: unknown } | undefined)?.command ?? '')
+  const resp = input.tool_response as { stdout?: unknown; stderr?: unknown } | undefined
+  const output = input.hook_event_name === 'PostToolUseFailure' ? String(input.error ?? '') : `${String(resp?.stdout ?? '')}\n${String(resp?.stderr ?? '')}`
+  const code = verifyFailure(command, output)
+  if (code !== null) {
+    return { ...ctx, source: 'verify', key: `verify:${input.tool_use_id}`, summary: describeCandidate({ source: 'verify', stage: ctx.stage, code }, home), text: shortText(`${command} / ${output.trim()}`, home), refs: [] }
+  }
+  if (input.hook_event_name === 'PostToolUse' && revertCommand(command)) {
+    return { ...ctx, source: 'revert', key: `revert:${input.tool_use_id}`, summary: describeCandidate({ source: 'revert', stage: ctx.stage }, home), text: shortText(command, home), refs: [] }
+  }
+  return null
+}
+
 // Cheap checks before resolveProject, which starts git: most prompts and tool failures give no candidate.
 function mayGiveCandidate(input: HookInput): boolean {
   const ev = input.hook_event_name
   if (ev === 'UserPromptSubmit') {
     const text = String(input.prompt ?? '')
     return !skipPrompt(text, unattendedSession(process.env)) && promptSignal(text) !== null
+  }
+  if (ev === 'PostToolUseFailure' || ev === 'PostToolUse') {
+    if (input.tool_name === 'Bash') {
+      const command = String((input.tool_input as { command?: unknown } | undefined)?.command ?? '')
+      if (/bake\s+verify|git\s+revert/.test(command)) return true
+    }
   }
   if (ev === 'PostToolUseFailure') return input.is_interrupt === true
   if (ev === 'PostToolUse') return input.tool_name === 'AskUserQuestion' && !input.agent_id
@@ -114,6 +141,8 @@ await runHook(async (input) => {
   if (!input.session_id || !mayGiveCandidate(input)) return
   const cwd = input.cwd ?? process.cwd()
   const p = resolveProject(cwd)
+  // D123: a folder no adapter matches gets no candidates, and no $BAKE_HOME/<key>/ folder.
+  if (!p.selected) return
   const state = await loadState<StateFile>(nodeReader, path.join(p.dirs.state, `${input.session_id}.json`))
   const ctx: CandidateContext = {
     session_id: input.session_id,

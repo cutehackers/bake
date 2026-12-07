@@ -23,7 +23,7 @@ import { forbiddenNames, scanCore } from '../corescan.ts'
 import { createItem } from '../inbox.ts'
 import { projectFor } from '../projectfor.ts'
 import { appendTriage, readCandidates, readTriage } from '../candidates.ts'
-import { improvementChain, openCandidates } from '../../candidate.ts'
+import { improvementChain, openCandidates, shownSources } from '../../candidate.ts'
 import type { TriageLine } from '../../candidate.ts'
 import { usageError, type Command } from './types.ts'
 
@@ -174,7 +174,8 @@ const CANDIDATES_SHOWN = 30
 export function retroCandidates(p: Project): { open: number; shown: unknown[]; recent: unknown[] } {
   const c = readCandidates(p.key)
   const t = readTriage(p.key)
-  const open = openCandidates(c, t)
+  // D123: prompt candidates stay out of the list unless the adapter turns that source on. Nothing is written.
+  const open = shownSources(openCandidates(c, t), p.selected?.candidates?.prompt_signals === true)
   return { open: open.length, shown: open.slice(0, CANDIDATES_SHOWN), recent: improvementChain(c, t, loadCorrections(p.key)) }
 }
 
