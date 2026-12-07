@@ -113,3 +113,52 @@ test('D128 A4: the lines above the stages stay within HEAD_LINES, even with ever
   ])
   assert.equal(busy.find((l) => l.role === 'spec')?.text, '  [HTML] Open the spec at this decision')
 })
+
+// D128 D2, D8: the inbox under the context line. The person's-turn card keeps the one thing; the inbox folds.
+const inbox = (count: number) => ({ count, key: 'my-app/gate-1', title: 'Approve the release notes' })
+
+test('D128 D8: on the agent\'s turn the inbox opens under the context line, its first item yellow', () => {
+  const c = CASES.find((x) => x.name === 'implement, estimated')!
+  const m = paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx, 'feat/csv-export', null, inbox(3))
+  assert.deepEqual(m.inbox, { ...inbox(3), folded: false })
+  const ls = renderLines(m, 48)
+  const at = ls.findIndex((l) => l.text === 'Waiting for you · 3')
+  assert.ok(at > 0)
+  assert.equal(ls[at - 1].text, m.context)
+  assert.deepEqual(ls[at + 1], { text: '  ▸ Approve the release notes', color: 'yellow', bold: true, role: 'inbox' })
+  assert.equal(ls[at + 2].text, '  + 2 more on the floor (/bake-floor)')
+  // The card's own lines are the agent's: no yellow there.
+  assert.ok(ls.slice(0, at).every((l) => l.color !== 'yellow'))
+})
+
+test('D128 D2: on the person\'s turn the inbox folds to one line, and the card keeps its lines', () => {
+  const c = CASES.find((x) => x.name === 'spec review with open decisions')!
+  const m = paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx, 'feat/csv-export', c.spec ?? null, inbox(1))
+  assert.equal(m.inbox?.folded, true)
+  const busy = head({ ...c, s: c.s }, 48)
+  const ls = renderLines(m, 48)
+  const top = ls.slice(0, ls.findIndex((l, i) => i > 2 && l.text === ''))
+  assert.ok(top.length <= HEAD_LINES)
+  // The heading, the first decision and the spec button stay; the folded line takes the recommendation's place.
+  assert.deepEqual(top.slice(3).map((l) => l.text), [busy[3].text, busy[4].text, busy[6].text, busy[7].text, '  Waiting for you · 1 in the inbox'])
+})
+
+test('D128 I1: with the inbox the lines above the stages still stay within HEAD_LINES', () => {
+  for (const c of CASES) {
+    for (const cols of [32, 48, 80]) {
+      for (const n of [1, 4]) {
+        const ls = renderLines(paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx, 'feat/csv-export', c.spec ?? null, inbox(n)), cols)
+        const top = ls.slice(0, ls.findIndex((l, i) => i > 2 && l.text === ''))
+        assert.ok(top.length <= HEAD_LINES, `${c.name} @${cols} n=${n}: ${top.map((l) => l.text).join(' | ')}`)
+        // The inbox item is pressable from the default width up: its line (or the folded line) is drawn.
+        if (cols >= 48) assert.ok(top.some((l) => l.role === 'inbox'), `${c.name} @${cols} n=${n}: no inbox line`)
+      }
+    }
+  }
+})
+
+test('D128 D8: a stopped stage no longer points at the inbox in words once the inbox is drawn', () => {
+  const c = CASES.find((x) => x.name === 'handoff stopped')!
+  assert.ok(paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx).card.lines.includes('The inbox item has the details.'))
+  assert.ok(!paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx, null, null, inbox(1)).card.lines.includes('The inbox item has the details.'))
+})

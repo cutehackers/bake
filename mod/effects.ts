@@ -18,6 +18,7 @@ import { specFacts, specIdOf } from '../lib/view/specfacts.ts'
 import type { PaneSpecFacts } from '../lib/view/pane.ts'
 import { progressSummary } from '../lib/view/summary.ts'
 import type { ProgressSummary } from '../lib/view/summary.ts'
+import { inboxItem } from '../lib/view/floor.ts'
 import type { FloorItem, FloorTask } from '../lib/view/floor.ts'
 import { isOpen, taskListRow } from '../lib/record/fold.ts'
 import type { TaskView } from '../lib/record/fold.ts'
@@ -31,6 +32,7 @@ import { FLOOR_MS, initialState, PANE, reduce } from './state.ts'
 import type { Docs, Effect, Msg, SessionFacts, State } from './state.ts'
 import {
   AdapterFiles,
+  InboxFiles,
   createIo,
   exists,
   firstLine,
@@ -55,6 +57,8 @@ import type { ModIo } from './io.ts'
 // spec 2026-11-24-arch-restructure D2, I8: every read that follows a file's mtime goes through these caches.
 interface Caches {
   adapterFiles: AdapterFiles
+  // D128 D8: this project's inbox for the session's own view.
+  inbox: InboxFiles
   // A state file that is not a truthy JSON value counts as unreadable: the pane reads it again next time (D57).
   ownStates: MtimeCache<Record<string, unknown>>
   ownRecords: MtimeCache<ReturnType<typeof parseTaskRecord>>
@@ -100,6 +104,7 @@ export function createRuntime(): Runtime {
     io,
     caches: {
       adapterFiles: new AdapterFiles(io),
+      inbox: new InboxFiles(io),
       ownStates: new MtimeCache(r, (t) => {
         const v = parseState<Record<string, unknown>>(t)
         if (!v) throw new Error('empty state')
@@ -262,6 +267,8 @@ async function perform($: any, rt: Runtime, e: Effect): Promise<Msg | null> {
       }
       return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: null, facts: null }
     }
+    case 'load-inbox':
+      return { kind: 'inbox-loaded', cont: e.cont, items: await safe(() => c.inbox.load(e.root, e.project), []) }
     case 'read-title':
       return { kind: 'title-read', cont: e.cont, id: e.id, value: await loadSpecTitle(reader, e.path) }
     case 'load-pick-list':
@@ -461,8 +468,8 @@ async function loadFloor($: any, rt: Runtime, e: EffectOf<'load-floor'>): Promis
     for (const name of await listNames($, root + '/inbox', 'file')) {
       const id = name.replace(/\.json$/, '')
       if (answered.has(id)) continue
-      const it = await c.floorJson.get(root + '/inbox/' + name)
-      if (it) items.push({ id, project, kind: it.kind, blocking: Boolean(it.blocking), title: it.title, body: typeof it.body === 'string' ? it.body : '', task_id: typeof it.task_id === 'string' ? it.task_id : null, questions: Array.isArray(it.questions) ? it.questions : undefined, details: it.details && typeof it.details === 'object' ? it.details : undefined })
+      const it = inboxItem(id, project, await c.floorJson.get(root + '/inbox/' + name))
+      if (it) items.push(it)
     }
   }
   return { kind: 'floor-loaded', cont: e.cont, model: { tasks, items }, sig: sig.join(',') + '|' + tasks.length + '|' + items.length }

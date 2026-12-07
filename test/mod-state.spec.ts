@@ -83,6 +83,8 @@ function answer(w: World, e: Effect): Msg | null {
       return { kind: 'folder-checked', cont: e.cont, which: e.which, id: e.id, project: e.project, exists: [...w.files.keys()].some((k) => k.startsWith(e.path + '/')) }
     case 'make-docs':
       return { kind: 'docs-made', cont: e.cont, which: e.which, id: e.id, key: e.key, taskDir: e.taskDir, docs: { key: e.key, id: e.id, repo: '/repo', list: [], exists: {}, taskFiles: e.view.taskFiles } }
+    case 'load-inbox':
+      return { kind: 'inbox-loaded', cont: e.cont, items: [] }
     case 'read-spec-title': {
       const r = cached(w, 'spec', e.path, e.forget, (t) => t.split('\n')[0].replace(/^#\s*/, ''))
       return { kind: 'spec-title-read', cont: e.cont, path: e.path, value: r.value, facts: null }
@@ -133,7 +135,7 @@ function values(s: State): Omit<State, 'busy' | 'queue' | 'seq'> {
   return rest
 }
 
-const READS = new Set(['load-project', 'load-adapters', 'read-pointer', 'read-own-state', 'read-record', 'folder-exists', 'make-docs', 'read-spec-title', 'read-title', 'load-pick-list', 'load-floor'])
+const READS = new Set(['load-project', 'load-adapters', 'read-pointer', 'read-own-state', 'read-record', 'folder-exists', 'make-docs', 'read-spec-title', 'load-inbox', 'read-title', 'load-pick-list', 'load-floor'])
 
 const taskRecord = (title: string) => line({ type: 'created', mode: 'interactive', title, project: 'repo' }) + line({ type: 'bound', session_id: SID })
 

@@ -10,6 +10,8 @@ import type { LoadedAdapter, Parse, Reader } from '../lib/io.ts'
 import { joinPath, projectJsonPath } from '../lib/context.ts'
 import type { EnvFacts, GitFacts, ProjectMeta } from '../lib/context.ts'
 import type { ProcessResult } from './state.ts'
+import { inboxItem } from '../lib/view/floor.ts'
+import type { FloorItem } from '../lib/view/floor.ts'
 
 // What `$.fs` answers, as the caches use it. stat: the mtime as the pane compared it before (a missing or non-numeric
 // mtimeMs is 0), null when stat throws. list: the file names in a folder, or null when it cannot be listed.
@@ -258,6 +260,32 @@ export class AdapterFiles {
     const changed = out.length !== this.last.length || out.some((l, i) => l.file !== this.last[i].file || l.adapter !== this.last[i].adapter)
     this.last = out
     return { adapters: out, changed }
+  }
+}
+
+// D128 D8, I3, F2: a project's inbox items not answered yet, read on the session's own events. Each folder is listed
+// only when its mtime moved (an item or an answer added, removed or renamed in), and each item is read when its own
+// mtime moved. A folder that is not there lists nothing; a file that fails to read or parse is left out.
+export class InboxFiles {
+  private listing: MtimeCache<string[] | null>
+  private files: FloorCache<unknown>
+
+  constructor(io: ModIo) {
+    const lister: Reader = { stat: (path) => io.reader.stat(path), read: async (path) => JSON.stringify(await io.calls.list(path)) }
+    this.listing = new MtimeCache<string[] | null>(lister, (text) => JSON.parse(text) as string[] | null)
+    this.files = new FloorCache<unknown>(io.reader, (t) => JSON.parse(t))
+  }
+
+  async load(root: string, project: string): Promise<FloorItem[]> {
+    const names = async (dir: string) => ((await this.listing.get(dir)).value ?? []).filter((n) => n.endsWith('.json')).map((n) => n.replace(/\.json$/, ''))
+    const answered = new Set(await names(joinPath(root, 'answers')))
+    const out: FloorItem[] = []
+    for (const id of (await names(joinPath(root, 'inbox'))).sort()) {
+      if (answered.has(id)) continue
+      const it = inboxItem(id, project, await this.files.get(joinPath(root, 'inbox/' + id + '.json')))
+      if (it) out.push(it)
+    }
+    return out
   }
 }
 

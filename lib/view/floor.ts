@@ -42,6 +42,29 @@ export type FloorRow =
   | { kind: 'task' | 'task-sub'; text: string; task: FloorTask; summary: ProgressSummary }
   | { kind: 'item'; text: string; item: FloorItem }
 
+// One inbox file's JSON as a FloorItem, or null when it is not an object (D128 F2: such a file is skipped).
+export function inboxItem(id: string, project: string, it: unknown): FloorItem | null {
+  if (!it || typeof it !== 'object') return null
+  const o = it as Record<string, unknown>
+  return {
+    id,
+    project,
+    kind: String(o.kind ?? 'item'),
+    blocking: Boolean(o.blocking),
+    title: typeof o.title === 'string' ? o.title : id,
+    body: typeof o.body === 'string' ? o.body : '',
+    task_id: typeof o.task_id === 'string' ? o.task_id : null,
+    questions: Array.isArray(o.questions) ? (o.questions as FloorItem['questions']) : undefined,
+    details: o.details && typeof o.details === 'object' ? (o.details as Record<string, unknown>) : undefined,
+  }
+}
+
+// D128 D8: the items the pane draws for its own project: the ones that wait on the person (blocking), oldest name
+// first. Answered items are left out before this (the answers folder).
+export function waitingItems(items: FloorItem[]): FloorItem[] {
+  return items.filter((i) => i.blocking).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
 // The inbox item's name on its row: `project/id`.
 export function floorItemKey(i: FloorItem): string {
   return `${i.project}/${i.id}`
