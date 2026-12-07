@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { registry, HELP, booleansFor, findCommand } from '../lib/node/commands/index.ts'
 import { HEADLESS_BAKE, HEADLESS_BAKE_SUB } from '../lib/headless.ts'
 import { parseArgs } from '../lib/node/cli.ts'
+import { usageText } from '../lib/node/commands/types.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -133,10 +134,38 @@ test('D16: a usage error prints the usage of its command from the registry', () 
     const r = bake(args, { cwd: repo })
     assert.equal(r.status, 1, `${args.join(' ')}: ${r.stderr}`)
     const usage = HELP.split('\n')
-      .filter((l) => c.usage.split('\n').some((u) => u.trim() === l.trim()))
+      .filter((l) => usageText(c).split('\n').some((u) => u.trim() === l.trim()))
       .map((l) => l.slice(2))
       .join('\n')
     assert.ok(usage, `${args[0]}: usage not in HELP`)
     assert.equal(r.stderr, usage + '\n', args.join(' '))
   }
+})
+
+test('D127: help marks the commands that cost money, and a costly call stops without --spend before it runs claude', () => {
+  assert.match(HELP, /\[\$\] runs claude and costs money/)
+  const marked = registry.filter((c) => c.spends).map((c) => c.name).sort()
+  assert.deepEqual(marked, ['eval', 'improve', 'retry', 'run-task', 'tick'])
+  for (const name of marked) assert.ok(HELP.split('\n').some((l) => l.startsWith(`  bake ${name}`) && l.endsWith(' [$]')), name)
+  assert.equal(HELP.split('\n').filter((l) => l.endsWith(' [$]')).length, marked.length)
+  // A fake claude that leaves a mark: it must not run without --spend.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bake-spend-'))
+  const mark = path.join(dir, 'ran')
+  const fake = path.join(dir, 'claude')
+  fs.writeFileSync(fake, `#!/bin/sh\ntouch ${mark}\nexit 0\n`, { mode: 0o755 })
+  const env = { BAKE_CLAUDE_BIN: fake }
+  for (const args of [['eval'], ['eval', '--holdout'], ['improve', 'evaluate', 'x'], ['improve', 'propose']]) {
+    const r = bake(args, { env })
+    assert.equal(r.status, 4, `${args.join(' ')}: ${r.stderr}`)
+    assert.match(r.stderr, new RegExp(`^bake ${args[0]} costs money: .+\\. Run it again with --spend\\.`))
+    assert.equal(fs.existsSync(mark), false, args.join(' '))
+  }
+  // Free calls of a marked command are not stopped.
+  assert.equal(bake(['improve', 'list'], { env }).status, 0)
+  assert.notEqual(bake(['improve', 'propose', '--from-file', path.join(dir, 'none.json')], { env }).status, 4)
+  // --spend lets it run.
+  const ran = bake(['eval', '--spend'], { env })
+  assert.notEqual(ran.status, 4, ran.stderr)
+  // tick is marked but never asks: launchd runs it.
+  assert.notEqual(bake(['tick'], { env }).status, 4)
 })

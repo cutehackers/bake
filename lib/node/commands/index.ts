@@ -7,6 +7,9 @@ import { checkArch } from '../archcheck.ts'
 import { agentCmd } from './launchd.ts'
 import { setup, remove, dev } from './setup.ts'
 import { usageText, type Command } from './types.ts'
+
+// D127: bin/bake.ts takes the spend check from the registry too.
+export { spendStop } from './types.ts'
 import * as diag from './diag.ts'
 import * as stage from './stage.ts'
 import * as spec from './spec.ts'
@@ -42,7 +45,8 @@ export const registry: Command[] = SECTIONS.flat()
 
 const HEADER = `bake: private software factory
 
-  install: claude plugin install bake --marketplace cutehackers/bake`
+  install: claude plugin install bake --marketplace cutehackers/bake
+  [$] runs claude and costs money; eval and improve stop without --spend and say what they would run`
 
 // Each usage line indented by two spaces. A command with an empty usage shares another command's line (route
 // with stage, paths with doctor).

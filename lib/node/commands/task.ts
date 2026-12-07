@@ -832,9 +832,9 @@ export const taskCommand: Command = {
   run: task,
 }
 export const addCommand: Command = { name: 'add', usage: '  bake add <title> [--prompt text] [--source chat|jira|note|monitor]   queue a task', booleans: [], run: add }
-export const tickCommand: Command = { name: 'tick', usage: '  bake tick [--project p]       supervise one project', booleans: [], run: tick }
-export const runTaskCommand: Command = { name: 'run-task', usage: '  bake run-task --project p <task-id> [--reason new|answer|dead] [--answer <item-id>]   run one task', booleans: [], run: runTask }
-export const retryCommand: Command = { name: 'retry', usage: '  bake retry <task>             start a failed task again', booleans: [], run: retry }
+export const tickCommand: Command = { name: 'tick', usage: '  bake tick [--project p]       supervise one project', booleans: [], run: tick, spends: { what: 'starts an unattended claude run of a task; limits.* bound it', ask: false } }
+export const runTaskCommand: Command = { name: 'run-task', usage: '  bake run-task --project p <task-id> [--reason new|answer|dead] [--answer <item-id>]   run one task', booleans: [], run: runTask, spends: { what: 'starts an unattended claude run of a task; limits.* bound it', ask: false } }
+export const retryCommand: Command = { name: 'retry', usage: '  bake retry <task>             start a failed task again', booleans: [], run: retry, spends: { what: 'starts an unattended claude run of a task; limits.* bound it', ask: false } }
 export const tasksCommand: Command = { name: 'tasks', usage: '  bake tasks', booleans: [], run: tasks }
 
 export const commands: Command[] = [taskCommand, addCommand, tickCommand, runTaskCommand, retryCommand, tasksCommand]
