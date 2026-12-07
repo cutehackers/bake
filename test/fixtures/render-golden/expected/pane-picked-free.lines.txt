@@ -1,20 +1,15 @@
 - B - |Bake · demo · bake
-- - - |Task: Fix login redirect
-yellow - - |No session holds it · view only
-- - D |Direct · step 4 of 8
 - - - |
-yellow B - |⏸ YOUR TURN · Implementation
-- - - |  Answer in the other session.
-- - D |  Next: Acceptance
+yellow B - |⏸ Your turn: Answer in the session that holds
+yellow B - |  this task
+- - D |  Then: Acceptance
+- - D |Fix login redirect · step 4 of 8 · view only
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Direct
-blue B - |  ● BUILD
-- - D |    – Plan                    skipped
+green - - |  ✓ Understand
+blue B - |  ● Build
+- - D |    ○ Plan                    skipped
 yellow B - |    ⏸ Implementation
 - - D |    ○ Acceptance
-- - D |  ○ CHECK
-- - D |      Verification, Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
-- - D |  Not on this route: Design
+- - D |  ○ Check
+- - D |  ○ Deliver                   you
+- - D |  Skipped for this change: Design

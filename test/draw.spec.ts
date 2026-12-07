@@ -21,67 +21,59 @@ import { effectiveLayout } from '../lib/speclayout.ts'
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 const text = (s: StageState, skill = 'team-flow') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
 
-test('SPEC §4.6 example: a YOUR TURN card, step count on the route, phases, you marks, off-route summary', () => {
+test('D128: a waiting spec review: the one thing under the title, why, what comes after, phases without name lines', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
   const t = text(s)
-  assert.match(t, /Bake · team-app · team-flow/)
-  assert.match(t, /Design-first · step 5 of 12/)
-  assert.match(t, /⏸ YOUR TURN · Spec review/)
-  assert.match(t, /Read the spec, then answer the question in the chat\./)
-  assert.match(t, /Next: Task breakdown · you will be asked$/m)
-  // Finished and later phases fold into one line each; only the current phase lists its steps.
-  assert.match(t, /^  ✓ UNDERSTAND$/m)
-  assert.match(t, /^      Intake, Triage → Design-first$/m)
-  assert.match(t, /^  ● DESIGN$/m)
-  assert.match(t, /^ {4}– Interview +skipped$/m)
+  assert.match(t, /^Bake · team-app · team-flow\n\n⏸ Your turn: Approve the spec in the chat$/m)
+  assert.match(t, /^ {2}The tasks are written from the approved spec\.$/m)
+  assert.match(t, /^ {2}Then: Task breakdown · you approve it$/m)
+  assert.match(t, /^step 5 of 12 · Design first$/m)
+  // Finished and later phases are one line each; only the current phase lists its steps.
+  assert.match(t, /^ {2}✓ Understand\n {2}● Design\n/m)
+  assert.match(t, /^ {4}○ Interview +skipped$/m)
   assert.match(t, /^ {4}✓ Spec$/m)
   assert.match(t, /^ {4}⏸ Spec review +you$/m)
   assert.match(t, /^ {4}○ Task breakdown +you$/m)
-  assert.match(t, /^  ○ BUILD +you$/m)
-  assert.match(t, /^      Plan, Implementation, Acceptance$/m)
-  assert.match(t, /^  ○ CHECK$/m)
-  assert.match(t, /^  ○ DELIVER +you$/m)
-  assert.doesNotMatch(t, /○ Research/)
-  assert.match(t, /Not on this route: Research$/m)
-  const body = t.slice(t.indexOf('UNDERSTAND'))
-  assert.ok(body.indexOf('DESIGN') < body.indexOf('Spec review') && body.indexOf('Spec review') < body.indexOf('BUILD'))
+  assert.match(t, /^ {2}○ Build +you\n {2}○ Check\n {2}○ Deliver +you$/m)
+  assert.doesNotMatch(t, /Intake, Triage|Plan, Implementation/)
+  assert.match(t, /^ {2}Skipped for this change: Research$/m)
 })
 
-test('while an agent works the card says what is happening and who does it; colour is never the only signal', () => {
+test('D128: while an agent works the card says who does what, without colour; the step marks keep theirs', () => {
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'], actor: 'implementer' })
   const lines = renderLines(paneModel(BAKE_GRAPH, s, 'bake'), 80)
   const t = lines.map((l) => l.text).join('\n')
-  assert.match(t, /Direct · step 4 of 8/)
-  assert.match(t, /● Now · Implementation/)
-  assert.match(t, /Writing code, tests first \(implementer\)/)
-  assert.match(t, /^ {4}– Plan +skipped$/m)
-  assert.match(t, /^      Intake, Triage → Direct$/m)
-  // A phase the route skips entirely is named once, not stage by stage.
-  assert.match(t, /Not on this route: Design$/m)
-  // The card says what comes next.
-  assert.match(t, /Next: Acceptance$/m)
-  assert.match(text(state({ stage: 'triage', route: 'direct', done: ['intake'] })), /Next: Plan · you may be asked$/m)
+  const head = lines.find((l) => l.text.startsWith('● '))!
+  assert.equal(head.text, '● Implementer is writing code, tests first')
+  assert.equal(head.color, undefined)
+  assert.equal(head.bold, true)
+  assert.match(t, /^step 4 of 8 · Direct$/m)
+  assert.match(t, /^ {4}○ Plan +skipped$/m)
+  assert.match(t, /Skipped for this change: Design$/m)
+  assert.match(t, /^ {2}Then: Acceptance$/m)
+  assert.match(text(state({ stage: 'triage', route: 'direct', done: ['intake'] })), /Then: Plan · you may be asked$/m)
+  assert.match(text(state({ stage: 'implement', route: 'direct', actor: 'bake:bake-implementer' })), /^● Implementer is/m)
+  assert.match(text(state({ stage: 'implement', route: 'direct' })), /^● Bake is writing code/m)
   const cur = lines.find((l) => /^ {4}● Implementation/.test(l.text))!
   assert.equal(cur.color, 'blue')
   assert.equal(cur.bold, true)
 })
 
-test('an estimated stage carries ?, and a question outside a gate still asks for the chat', () => {
-  assert.match(text(state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'], uncertain: true })), /● Now · Implementation \?/)
+test('D128: an estimated stage carries ? in the steps, and a question outside a gate asks for the chat', () => {
+  assert.match(text(state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'], uncertain: true })), /● Implementation \?/)
   const t = text(state({ stage: 'intake', waiting: true }))
-  assert.match(t, /⏸ YOUR TURN · Intake/)
-  assert.match(t, /Answer the question in the chat\./)
+  assert.match(t, /^⏸ Your turn: Answer the question in the chat$/m)
 })
 
-test('before a route is chosen: only shared stages, the choices under triage, no step total', () => {
+test('D128: before a route is chosen: only shared stages, the choices under triage, no step total', () => {
   const t = text(state({ stage: 'triage', done: ['intake'] }))
-  assert.match(t, /Route not chosen yet · step 2/)
-  assert.doesNotMatch(t, /Next: Plan/, 'the next stage depends on the route')
-  assert.match(t, /Next: Direct, Design-first or Research-first/)
+  assert.match(t, /^● Bake is choosing how to make this change$/m)
+  assert.match(t, /^step 2$/m)
+  assert.doesNotMatch(t, /Then:/, 'the next stage depends on the route')
+  assert.match(t, /Can go: Direct, Design first or Research first/)
   assert.doesNotMatch(t, /Spec review|Interview|○ Research/)
   assert.match(t, /^ {4}● Triage$/m)
-  assert.match(t, /^      Plan, Implementation, Acceptance$/m)
-  assert.doesNotMatch(t, /Not on this route/)
+  assert.doesNotMatch(t, /Skipped for this change/)
 })
 
 test('a stage reached without a route announcement is still drawn', () => {
@@ -89,88 +81,82 @@ test('a stage reached without a route announcement is still drawn', () => {
   assert.match(t, /● Spec/)
 })
 
-test('not started: says how to start', () => {
+test('D128: not started says how to start, once', () => {
   const t = text(state({}), 'team-flow')
-  assert.equal(t.split('Not started').length - 1, 1, 'said once')
-  assert.match(t, /Run \/team-flow <task> to start\./)
+  assert.equal(t.split('/team-flow').length - 1, 1, 'said once')
+  assert.match(t, /^○ Start with \/team-flow <task>$/m)
 })
 
 test('handoff before the pull request opens: the agent opens it, the merge is marked as yours', () => {
   const t = text(state({ stage: 'handoff', route: 'direct', done: ['intake', 'triage', 'implement', 'accept', 'verify', 'review'] }))
-  assert.match(t, /● Now · Handoff\n {2}Opening the pull request$/m)
+  assert.match(t, /^● Bake is opening the pull request$/m)
   assert.match(t, /● Handoff +you$/m)
 })
 
-test('svg: same content, escaped labels, a card and one marker per step', () => {
+test('svg: same words, escaped labels, a card and one marker per step', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
   const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 360)
   assert.match(svg, /^<svg /)
-  assert.match(svg, /YOUR TURN · Spec review/)
-  assert.match(svg, /step 5 of 12/)
-  assert.match(svg, /Not on this route: Research/)
+  assert.match(svg, /⏸ Your turn: Approve the spec in the chat/)
+  assert.match(svg, /step 5 of 12 · Design first/)
+  assert.match(svg, /Skipped for this change: Research/)
   assert.equal((svg.match(/data-phase=/g) ?? []).length, 5)
   assert.equal((svg.match(/data-step=/g) ?? []).length, 4)
-  assert.match(svg, /Plan, Implementation, Acceptance/)
+  assert.doesNotMatch(svg, /Plan, Implementation, Acceptance/)
   assert.doesNotMatch(svg, />Research</)
   const odd = renderSvg(paneModel({ ...BAKE_GRAPH, nodes: [{ id: 'intake', label: '<x&y>' }] }, state({ stage: 'intake' }), 'team-flow'))
   assert.match(odd, /&lt;x&amp;y&gt;/)
-  // Narrow panes wrap the card text instead of cutting it.
+  // Narrow panes wrap the card lines instead of cutting them.
   const narrow = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 260)
-  assert.match(narrow, /Read the spec, then answer/)
-  assert.match(narrow, /question in the chat\./)
+  assert.match(narrow, />⏸ Your turn: Approve the spec<\/text><text [^>]*>in the chat</)
   const tri = renderSvg(paneModel(BAKE_GRAPH, state({ stage: 'triage', done: ['intake'] }), 'bake'), 260)
-  assert.match(tri, />Next: Direct, Design-first or</)
-  assert.match(tri, />Research-first</)
+  assert.match(tri, />Can go: Direct, Design first</)
+  assert.match(tri, />or Research first</)
 })
 
-// D45 §3.9: what the own-session pane adds when the session points at a task record.
+// D45 §3.9, D128 D4: what the own-session pane adds when the session points at a task record.
 const taskCtx = (over: Partial<PaneTaskContext> = {}): PaneTaskContext => ({ id: 't-1', title: 'Fix login', holder: 'sess-A', mine: true, ended: null, archived: false, ...over })
 const taskText = (s: StageState, ctx?: PaneTaskContext) => renderLines(paneModel(BAKE_GRAPH, s, 'bake', ctx), 80).map((l) => l.text)
 
-test('D45 bound and holding: the task title line under the title, no other-session line', () => {
+test('D128 D4: a bound task is the first part of the context line, under the card', () => {
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
   const m = paneModel(BAKE_GRAPH, s, 'bake', taskCtx())
-  assert.equal(m.task, 'Task: Fix login')
-  assert.equal(m.elsewhere, null)
+  assert.equal(m.context, 'Fix login · step 4 of 8 · Direct')
   const t = taskText(s, taskCtx())
   assert.equal(t[0], 'Bake · team-app · bake')
-  assert.equal(t[1], 'Task: Fix login')
-  assert.doesNotMatch(t.join('\n'), /Continued in session/)
-  assert.match(t.join('\n'), /● Now · Implementation/)
+  assert.equal(t[2], '● Bake is writing code, tests first')
+  assert.ok(t.indexOf('Fix login · step 4 of 8 · Direct') > 2, t.join('\n'))
+  assert.doesNotMatch(t.join('\n'), /Task:|session/)
 })
 
-test('D45 handed over: the other session line with its first 8 characters, and a waiting card points there', () => {
+test('D128 D4: handed over: held by another session, no session id; a waiting card says where to answer', () => {
   const ctx = taskCtx({ holder: 'abcdef0123456789', mine: false })
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
   const t = taskText(s, ctx).join('\n')
-  assert.match(t, /^Task: Fix login$/m)
-  assert.match(t, /^Continued in session abcdef01 · \/bake-floor$/m)
+  assert.match(t, /^Fix login · step 4 of 8 · held by another session$/m)
+  assert.doesNotMatch(t, /abcdef01/)
   const w = taskText(state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true }), ctx).join('\n')
-  assert.match(w, /⏸ YOUR TURN · Spec review/)
-  assert.match(w, /^ {2}Answer in the other session\.$/m)
+  assert.match(w, /^⏸ Your turn: Answer in the session that holds this task$/m)
   // The person's turn in the holding session reads as before.
-  assert.match(taskText(state({ stage: 'spec-review', route: 'design-first', waiting: true }), taskCtx()).join('\n'), /Read the spec, then answer/)
+  assert.match(taskText(state({ stage: 'spec-review', route: 'design-first', waiting: true }), taskCtx()).join('\n'), /Approve the spec in the chat/)
 })
 
-test('D45 without a task the pane is as before: no task line, no other-session line', () => {
+test('D128 D4: without a task the context line has only the step and the route', () => {
   const s = state({ stage: 'implement', route: 'direct' })
   const m = paneModel(BAKE_GRAPH, s, 'bake')
-  assert.equal(m.task, null)
-  assert.equal(m.elsewhere, null)
-  assert.doesNotMatch(renderLines(m, 80).map((l) => l.text).join('\n'), /Task:|Continued in session/)
-  assert.doesNotMatch(renderSvg(m), /Task:|Continued in session/)
+  assert.equal(m.context, 'step 4 of 8 · Direct')
+  assert.equal(paneModel(BAKE_GRAPH, state({}), 'bake').context, null)
 })
 
-test('D45 svg draws the task line and the other-session line', () => {
+test('D128 D4: the svg draws the context line, escaped', () => {
   const s = state({ stage: 'implement', route: 'direct' })
-  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: 'Fix <login>', holder: 'abcdef0123', mine: false })))
-  assert.match(svg, />Task: Fix &lt;login&gt;</)
-  assert.match(svg, />Continued in session abcdef01 · \/bake-floor</)
+  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: 'Fix <login>', holder: 'abcdef0123', mine: false })), 520)
+  assert.match(svg, />Fix &lt;login&gt; · step 4 of 8 · held by another session</)
 })
 
 // A floor row is the task's progress summary (spec 2026-11-11-multi-spec-progress §4.4).
 function floorTask(id: string, title: string, status: string, stage: string, holder: string | null, mode: 'interactive' | 'unattended', turn: 'waiting' | 'stopped' | null, updatedAt: number) {
-  const summary = { id, project: 'p', title, stage, progress: 'Design-first · step 3 of 12', turn, files: null, holder, mode, updatedAt }
+  const summary = { id, project: 'p', title, stage, progress: 'Design first · step 3 of 12', turn, files: null, holder, mode, updatedAt }
   return { id, project: 'p', title, status, stage, holder, mode, waiting: turn !== null, summary }
 }
 
@@ -187,9 +173,9 @@ test('D45 floor: interactive tasks show the holding session and waiting, unatten
   const txt = lines.map((l) => l.text).join('\n')
   assert.match(txt, /^ {2}● Implementation · fix$/m)
   assert.match(txt, /^ {4}.*p\/t1 · session abcdef01 · manual$/m)
-  assert.match(txt, /^ {2}⏸ YOUR TURN · Spec review · ask$/m)
+  assert.match(txt, /^ {2}⏸ Your turn: Spec review · ask$/m)
   assert.match(txt, /^ {4}.*p\/t3 · running · unattended$/m)
-  assert.equal(lines.find((l) => l.text.includes('YOUR TURN'))?.color, 'yellow')
+  assert.equal(lines.find((l) => l.text.includes('Your turn'))?.color, 'yellow')
   // The waiting task comes first; the others by the latest line.
   assert.ok(txt.indexOf('ask') < txt.indexOf('fix') && txt.indexOf('fix') < txt.indexOf('bot'))
   assert.match(renderFloorSvg(f), /session abcdef01/)
@@ -205,7 +191,7 @@ test('floor lists tasks and blocking items first', () => {
   }
   const lines = renderFloorLines(f)
   const txt = lines.map((l) => l.text).join('\n')
-  assert.match(txt, /⏸ YOUR TURN · Spec review · fix/)
+  assert.match(txt, /⏸ Your turn: Spec review · fix/)
   assert.match(txt, /p\/t1 · waiting · unattended/)
   assert.match(txt, /1 blocking, 1 other/)
   assert.ok(txt.indexOf('Approve spec?') < txt.indexOf('PR ready'))
@@ -219,7 +205,11 @@ test('발견1: terminal lines wrap to the pane width with a hanging indent; the 
   const lines = lineSet(state({ stage: 'plan', route: 'direct', done: ['intake', 'triage'], waiting: true }), 40)
   assert.ok(lines.every((l) => [...l.text].length <= 40), lines.map((l) => l.text).join('\n'))
   const t = lines.map((l) => l.text).join('\n')
-  assert.match(t, /Check the files and connection points,\n {2}then answer in the chat\./)
+  assert.match(t, /^⏸ Your turn: Check the plan in the chat$/m)
+  // A heading too long for the width wraps with a hanging indent instead of being cut.
+  const g = { ...BAKE_GRAPH, nodes: BAKE_GRAPH.nodes.map((n) => (n.id === 'handoff' ? { ...n, label: 'Handoff to the release owner' } : n)) }
+  const long = renderLines(paneModel(g, state({ stage: 'handoff', route: 'direct', waiting: true, blocked: 'push failed' }), 'bake'), 30).map((l) => l.text)
+  assert.deepEqual(long.slice(2, 5), ['⏸ Your turn: Handoff to the', '  release owner stopped', '  push failed.'], long.join('\n'))
 })
 
 test('발견2: text that carries state uses the theme colour; colour only marks shapes', () => {
@@ -229,13 +219,13 @@ test('발견2: text that carries state uses the theme colour; colour only marks 
 
 test('발견3: a gate stage that is not waiting does not say it waits for the person', () => {
   const t = text(state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'] }))
-  assert.doesNotMatch(t, /Waiting for your/)
-  assert.match(t, /● Now · Spec review/)
+  assert.doesNotMatch(t, /Your turn/)
+  assert.match(t, /^● Bake is going through the spec and its open decisions$/m)
 })
 
 test('발견4: a stage that ran or runs now is drawn with its mark even off the chosen route', () => {
   const t = text(state({ stage: 'research', route: 'direct', done: ['intake', 'triage'] }))
-  assert.match(t, /^  ● DESIGN$/m)
+  assert.match(t, /^  ● Design$/m)
   assert.match(t, /^ {4}● Research$/m)
   const u = text(state({ stage: 'spec', route: 'design-first', done: ['intake', 'triage', 'research'] }))
   assert.match(u, /^ {4}✓ Research$/m)
@@ -243,22 +233,22 @@ test('발견4: a stage that ran or runs now is drawn with its mark even off the 
 
 test('발见5: after the pull request opens, handoff is the person\'s turn: review and merge', () => {
   const t = text(state({ stage: 'handoff', route: 'direct', done: ['intake', 'triage', 'implement', 'accept', 'verify', 'review'], waiting: true }))
-  assert.match(t, /⏸ YOUR TURN · Handoff/)
-  assert.match(t, /Review and merge the pull request\./)
+  assert.match(t, /^⏸ Your turn: Review and merge the pull request$/m)
+  assert.match(t, /^ {2}The checks and the review passed\.$/m)
 })
 
 test('발견6: a stage missing from the adapter graph is still the current stage', () => {
   const g = { ...BAKE_GRAPH, nodes: BAKE_GRAPH.nodes.filter((n) => n.id !== 'review') }
   const t = renderLines(paneModel(g, state({ stage: 'review', route: 'direct', done: ['intake', 'triage'] }), 'bake')).map((l) => l.text).join('\n')
-  assert.match(t, /● Now · review/)
+  assert.match(t, /^● Bake is reviewing the change$/m)
   assert.doesNotMatch(t, /Not started|step 0/)
 })
 
 test('발견7: going back to an earlier stage shows the later ones as to do again', () => {
   const t = text(state({ stage: 'implement', route: 'direct', done: ['intake', 'triage', 'plan', 'implement', 'accept', 'verify', 'review'] }))
   assert.match(t, /^ {4}○ Acceptance$/m)
-  assert.match(t, /^  ○ CHECK$/m)
-  assert.match(t, /Next: Acceptance$/m)
+  assert.match(t, /^  ○ Check$/m)
+  assert.match(t, /Then: Acceptance$/m)
 })
 
 test('발견8: long names and labels are shortened to fit, never drawn past the edge', () => {
@@ -274,18 +264,18 @@ test('발견8: long names and labels are shortened to fit, never drawn past the 
 })
 
 test('발견9–14: route not announced, triage after the route, you on finished steps, a gap before the right column, graph order, idle colour', () => {
-  assert.match(text(state({ stage: 'plan', done: ['intake', 'triage'], waiting: true })), /Route not announced · step 3/)
-  assert.match(text(state({ stage: 'triage', route: 'direct', done: ['intake'] })), /Route chosen: Direct/)
+  assert.match(text(state({ stage: 'plan', done: ['intake', 'triage'], waiting: true })), /^step 3$/m)
+  assert.match(text(state({ stage: 'triage', route: 'direct', done: ['intake'] })), /^● Bake is going the Direct way$/m)
   assert.match(text(state({ stage: 'implement', route: 'direct', done: ['intake', 'triage', 'plan'] })), /^ {4}✓ Plan$/m)
   const g = { ...BAKE_GRAPH, nodes: BAKE_GRAPH.nodes.map((n) => (n.id === 'slice' ? { ...n, label: 'Task breakdown approval here' } : n)) }
   const long = renderLines(paneModel(g, state({ stage: 'spec', route: 'design-first', done: ['intake', 'triage'] }), 'bake'), 80).map((l) => l.text)
   assert.ok(long.some((l) => /Task breakdown approval here {2,}you$/.test(l)), long.join('\n'))
   const odd = { ...BAKE_GRAPH, nodes: ['intake', 'triage', 'implement', 'verify', 'accept', 'handoff'].map((id) => BAKE_GRAPH.nodes.find((n) => n.id === id)!) }
   const o = renderLines(paneModel(odd, state({ stage: 'accept', route: 'direct', done: ['intake', 'triage', 'implement', 'verify'] }), 'bake')).map((l) => l.text).join('\n')
-  // Phases follow the graph: a graph that checks between two build stages shows BUILD, CHECK, BUILD.
-  assert.ok(o.indexOf('BUILD') < o.indexOf('CHECK') && o.indexOf('CHECK') < o.lastIndexOf('BUILD'), o)
+  // Phases follow the graph: a graph that checks between two build stages shows Build, Check, Build.
+  assert.ok(o.indexOf('Build') < o.indexOf('Check') && o.indexOf('Check') < o.lastIndexOf('Build'), o)
   const idle = renderLines(paneModel(BAKE_GRAPH, state({}), 'bake'))
-  assert.equal(idle.find((l) => l.text.includes('UNDERSTAND'))!.color, undefined)
+  assert.equal(idle.find((l) => l.text.includes('Understand'))!.color, undefined)
 })
 
 test('A-4 resourceChip: the kind picks the badge; the meta is a file or folder name, never a path', () => {
@@ -307,31 +297,17 @@ test('A-4 resourceChip: the kind picks the badge; the meta is a file or folder n
   assert.deepEqual(chip('Notes', 'path', '/h/p/notes/today.txt', 'file'), { badge: 'FILE', tone: 'cyan', title: 'Notes', meta: 'today.txt' })
 })
 
-test('A-6 spec line: right above the Task line, one line cut with …, above Task in svg, absent without ctx.spec', () => {
+test('D128 D4: the spec title is not a line of its own; the context line keeps one line, cut with …', () => {
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
   const t = taskText(s, taskCtx({ spec: 'pane 복사 알림' }))
-  assert.equal(t[0], 'Bake · team-app · bake')
-  assert.equal(t[1], 'Spec: pane 복사 알림')
-  assert.equal(t[2], 'Task: Fix login')
-  const long = 'a very long spec title that goes on and on well past the width of a narrow pane'
-  const narrow = renderLines(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: long })), 40).map((l) => l.text)
-  assert.ok(narrow[1].startsWith('Spec: a very long'), narrow.join('\n'))
-  assert.ok(narrow[1].endsWith('…'), narrow[1])
-  assert.equal([...narrow[1]].length, 40)
-  assert.ok(narrow[2].startsWith('Task: '), narrow.join('\n'))
-  const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: 'Fix <it>' })))
-  const y = (re: RegExp) => Number(re.exec(svg)![1])
-  const specY = y(/<text x="14" y="([\d.]+)"[^>]*>Spec: Fix &lt;it&gt;</)
-  const taskY = y(/<text x="14" y="([\d.]+)"[^>]*>Task: Fix login</)
-  assert.ok(specY < taskY, `${specY} < ${taskY}`)
-  const titleY = y(/<text x="14" y="([\d.]+)"[^>]*>Bake · team-app · bake</)
-  assert.ok(titleY < specY)
-  // No spec, or no task: the output is as before.
-  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: null })).spec, null)
-  assert.equal(paneModel(BAKE_GRAPH, s, 'bake').spec, null)
-  assert.deepEqual(taskText(s, taskCtx({ spec: null })), taskText(s, taskCtx()))
-  assert.doesNotMatch(renderSvg(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ spec: null }))), /Spec:/)
-  assert.doesNotMatch(renderSvg(paneModel(BAKE_GRAPH, s, 'bake')), /Spec:/)
+  assert.doesNotMatch(t.join('\n'), /Spec:|pane 복사 알림/)
+  // No title: the spec title names the task.
+  assert.match(taskText(s, taskCtx({ title: null, spec: 'pane 복사 알림' })).join('\n'), /^pane 복사 알림 · step 4 of 8 · Direct$/m)
+  const long = 'a very long task title that goes on and on well past the width of a narrow pane'
+  const narrow = renderLines(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: long })), 40).map((l) => l.text)
+  const ctxLine = narrow.find((l) => l.startsWith('a very long'))!
+  assert.ok(ctxLine.endsWith('…'), ctxLine)
+  assert.equal([...ctxLine].length, 40)
 })
 
 const summary = (over: Partial<ProgressSummary>): ProgressSummary => ({
@@ -339,23 +315,23 @@ const summary = (over: Partial<ProgressSummary>): ProgressSummary => ({
   files: null, holder: null, mode: 'interactive', updatedAt: 0, ...over,
 })
 
-test('A116 summaryLines: YOUR TURN only on my-turn rows, symbols with colour, the second line drops missing parts', () => {
+test('A116 summaryLines: Your turn only on my-turn rows, symbols with colour, the second line drops missing parts', () => {
   const stop = summaryLines(summary({ stage: 'Review', turn: 'stopped' }), { project: true })
   assert.equal(stop.length, 2)
-  assert.equal(stop[0].text, '⏸ YOUR TURN · Review stopped · Fix login')
+  assert.equal(stop[0].text, '⏸ Your turn: Review stopped · Fix login')
   assert.equal(stop[0].bold, true)
   assert.equal(stop[0].color, 'yellow')
   const wait = summaryLines(summary({ stage: 'Spec review', turn: 'waiting' }), { project: true })
-  assert.equal(wait[0].text, '⏸ YOUR TURN · Spec review · Fix login')
+  assert.equal(wait[0].text, '⏸ Your turn: Spec review · Fix login')
   assert.equal(wait[0].color, 'yellow')
   const now = summaryLines(summary({}), { project: true })
   assert.equal(now[0].text, '● Implementation · Fix login')
   assert.equal(now[0].bold, true)
-  assert.doesNotMatch(now[0].text, /YOUR TURN/)
-  assert.doesNotMatch(now[1].text, /YOUR TURN/)
+  assert.doesNotMatch(now[0].text, /Your turn/)
+  assert.doesNotMatch(now[1].text, /Your turn/)
   const idle = summaryLines(summary({ stage: null, progress: '' }), { project: true })
   assert.equal(idle[0].text, '○ Not started · Fix login')
-  assert.doesNotMatch(idle[0].text, /YOUR TURN/)
+  assert.doesNotMatch(idle[0].text, /Your turn/)
 
   // Second line: progress · tasks · project/id · session, dim.
   const full = summaryLines(summary({ files: { done: 2, total: 5 }, holder: 'abcdef1234567890' }), { project: true })
@@ -492,22 +468,23 @@ test('A158 (D121): the title is Bake · project · skill and the branch is the s
   assert.equal(lines[0].text, 'Bake · team-app · bake')
   assert.equal(lines[1].text, 'feat/html-spec')
   assert.equal(lines[1].dim, true)
-  assert.equal(lines[2].text, 'Task: Fix login')
+  assert.equal(lines[2].text, '')
   const svg = renderSvg(m, 360)
   const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((x) => x[1])
-  assert.deepEqual(texts.slice(0, 3), ['Bake · team-app · bake', 'feat/html-spec', 'Task: Fix login'])
+  assert.deepEqual(texts.slice(0, 3), ['Bake · team-app · bake', 'feat/html-spec', 'Bake is writing code, tests first'])
   const none = paneModel(BAKE_GRAPH, s, 'bake', taskCtx())
   assert.equal(none.branch, null)
-  assert.equal(renderLines(none, 80)[1].text, 'Task: Fix login')
+  assert.equal(renderLines(none, 80)[1].text, '')
   assert.equal(parseGitHead('ref: refs/heads/feat/x\n'), 'feat/x')
   assert.equal(parseGitHead('1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b\n'), 'detached 1a2b3c4')
   assert.equal(parseGitHead(''), null)
 })
 
-test('A159 (D122): the branch line is marked, so the button goes beside it even under a wrapped title', () => {
+test('A159 (D122, D128 I1): the branch line is marked and is the second line: a long title is cut, not wrapped', () => {
   const s = state({ stage: 'implement', route: 'direct', done: ['intake', 'triage'] })
   const lines = renderLines(paneModel(BAKE_GRAPH, { ...s, project: 'a-very-long-project-name-that-wraps' }, 'bake', taskCtx(), 'main'), 24)
   const at = lines.findIndex((l) => l.role === 'branch')
-  assert.ok(at > 1, lines.map((l) => l.text).join('\n'))
+  assert.equal(at, 1, lines.map((l) => l.text).join('\n'))
+  assert.ok(lines[0].text.endsWith('…'))
   assert.equal(lines[at].text, 'main')
 })

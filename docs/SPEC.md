@@ -348,6 +348,18 @@ Pipeline:
 pane은 사람이 세 가지를 바로 알 수 있게 그린다: 지금 무슨 일이 일어나는지, 전체 중 어디인지, 언제 내가 나서야 하는지
 [결정 2026-10-22: pane 개선].
 
+D128(spec `2026-12-07-pane-one-thing`)이 아래 규칙 가운데 카드, 진행, 묶음 접기, 경로 밖 줄, 다음 단계, 재작업, `Spec:`·`Task:` 줄의
+글과 순서를 다시 정했다. 순서는 위에서 아래로 머리 두 줄(D121), 빈 줄, 할 일 카드, 맥락 한 줄, 빈 줄, 단계 목록, Files, 고르기 목록이다.
+카드 첫 줄은 할 일 한 문장이다. 사람 차례면 노란 `⏸ Your turn: <할 일>`, agent 차례면 색 없는 굵은 `● <누가> is <하는 일>`,
+시작 전이면 `○ Start with /<skill> <task>`다. 카드 아래 줄은 이유나 첫 결정, 추천안, spec 버튼(`[HTML] Open the spec at this decision`),
+흐린 `Then: <다음 단계> · you approve it`이다. 맥락 줄은 흐리게 `<작업 제목> · step n of m · <꼬리>`이고, 꼬리는 작업이 끝났거나
+다른 세션이 잡았으면 그것(`PR opened`, `abandoned`, `archived`, `held by another session`, 고른 작업은 `view only`), 아니면
+accept부터 handoff까지는 증명된 수용 조건(`3/7 proven`), 아니면 경로 라벨이다. 접힌 묶음 아래의 단계 이름 줄은 그리지 않고, 묶음 이름은
+`Understand`처럼 첫 글자만 대문자다. 건너뛴 단계는 `○`에 흐린 `skipped`, 다시 하는 단계는 `2nd pass`, 경로 밖 줄은
+`Skipped for this change: Research`다. 단계 목록 위 줄은 48칸에서 8줄(`HEAD_LINES`)을 넘지 않는다. 할 일 문장은 자르지 않고
+줄바꿈하며, 그만큼 카드 아래 줄을 뒤에서부터 뺀다(spec 버튼은 마지막에 뺀다). 아래 항목의 옛 글(`YOUR TURN`, `Now ·`, `Next:`,
+`Not on this route`, `round 2`, `Route not announced`, `Spec:`/`Task:` 줄)은 D128 이전 기록이다.
+
 - **지금 카드**: 맨 위에 지금 단계와 그 단계가 하는 일을 한 문장으로 쓴다(누가 하는지 포함). gate에서 답을 기다리면 같은 자리가
   `YOUR TURN` 카드가 되어 할 일을 쓴다(예: "Answer the question in the chat"). 색만으로 구분하지 않고 글자와 기호를 함께 쓴다.
 - **진행**: 고른 경로 이름과 `step 5 of 12`. 단계 수는 그 경로가 지나는 단계만 센다.
@@ -398,42 +410,42 @@ pane이 끊기지 않고 그려야 하는 흐름이다(D52). 각 흐름은 `test
 
 | id | 흐름 | 이벤트 | pane |
 |---|---|---|---|
-| R1 | verify 실패를 고친다 | verify에서 Edit → `bake verify` | Implementation · rework after Verification, round 1 → 다시 Verification |
-| R2 | review 지적을 고치고 같은 reviewer에게 다시 보낸다 | review에서 Edit → `bake verify` → `bake stage review` → `SendMessage` | Implementation · rework after Code review, round 1 of 3 → Verification → Code review `round 2` |
-| R3 | accept에서 결과를 거절하고 implementer를 다시 부른다 | accept에서 `Agent bake-implementer` | Implementation · rework after Acceptance |
-| R4 | spec gate 답으로 spec을 다시 쓴다 | spec-review에서 `bake stage spec` | Spec · rework after Spec review |
-| R5 | direct로 구현하다 설계가 필요해진다 | implement에서 `bake route design-first` → `bake stage spec` | Design-first, Spec · route changed from Direct |
-| R6 | handoff가 멈춘다(push gate, 검증 부족, 3회 리뷰) | `bake handoff` 출력 `handoff stopped: <이유>` | YOUR TURN · Handoff stopped, 이유. 멈춘 뒤 `bake verify`나 `bake stage review`로 고치면 rework after Handoff |
-| R7 | PR을 연 뒤 CI 실패나 PR 리뷰 지적을 고친다 | handoff에서 Edit → verify → review → `bake handoff`(기존 PR) | Implementation · rework after Handoff → … → YOUR TURN · Handoff |
+| R1 | verify 실패를 고친다 | verify에서 Edit → `bake verify` | `Bake is writing code, tests first` · `Again after Verification.` → 다시 Verification |
+| R2 | review 지적을 고치고 같은 reviewer에게 다시 보낸다 | review에서 Edit → `bake verify` → `bake stage review` → `SendMessage` | `Again after Code review (1 of 3).` → Verification → Code review `2nd pass` |
+| R3 | accept에서 결과를 거절하고 implementer를 다시 부른다 | accept에서 `Agent bake-implementer` | `Implementer is writing code, tests first` · `Again after Acceptance.` |
+| R4 | spec gate 답으로 spec을 다시 쓴다 | spec-review에서 `bake stage spec` | `Bake is writing the spec` · `Again after Spec review.` |
+| R5 | direct로 구현하다 설계가 필요해진다 | implement에서 `bake route design-first` → `bake stage spec` | `step 4 of 12 · Design first`, `The route changed from Direct.` |
+| R6 | handoff가 멈춘다(push gate, 검증 부족, 3회 리뷰) | `bake handoff` 출력 `handoff stopped: <이유>` | `Your turn: Handoff stopped`, 이유. 멈춘 뒤 `bake verify`나 `bake stage review`로 고치면 `Again after Handoff.` |
+| R7 | PR을 연 뒤 CI 실패나 PR 리뷰 지적을 고친다 | handoff에서 Edit → verify → review → `bake handoff`(기존 PR) | `Again after Handoff.` → … → `Your turn: Review and merge the pull request` |
 
 세션 이어받기(D45)와 단계 추정 표시(§9)는 지금 동작 그대로다. `rework`, `rounds`, `blocked`도 `stage` 줄에 실려 이어받는다.
 - 근거: 세로 목록, 상태마다 모양과 글자, 6줄 안팎, 고르지 않은 경로 숨김, gate는 할 일을 쓰는 별도 상태, 강조는 내 차례에만, 진행은
   개수로 [외부: Carbon progress indicator, Atlassian progress tracker, WCAG 1.4.1, NN/g visibility of system status, GitLab manual
   jobs, Buildkite block step, GOV.UK complete multiple tasks, clig.dev].
 
-Example render (design-first route, spec-review gate open; terminal lines, Desktop draws the same as an Svg):
+Example render (design-first route, spec-review gate open, two open decisions in the HTML spec; terminal lines,
+Desktop draws the same words as an Svg and puts the spec button under it, D128):
 
 ```
-  bake · team-app · <skill>
-  Design-first · step 5 of 12
+Bake · team-app · bake
+feat/csv-export
 
-  ⏸ YOUR TURN · Spec review
-    Read the spec, then answer the question in the chat.
+⏸ Your turn: Answer 2 open decisions in the spec
+  First: Where the export button goes
+  Recommended: In the report header
+  [HTML] Open the spec at this decision
+Add CSV export · step 5 of 12 · Design first
 
-  ✓ UNDERSTAND
-      Intake, Triage → Design-first
-  ● DESIGN
-    – Interview               skipped
+  ✓ Understand
+  ● Design
+    ○ Interview               skipped
     ✓ Spec
     ⏸ Spec review             you
     ○ Task breakdown          you
-  ○ BUILD                     you
-      Plan, Implementation, Acceptance
-  ○ CHECK
-      Verification, Code review
-  ○ DELIVER                   you
-      Handoff
-  Not on this route: Research
+  ○ Build                     you
+  ○ Check
+  ○ Deliver                   you
+  Skipped for this change: Research
 ```
 
 ### 4.7 Default workflow: bake skill
@@ -667,6 +679,7 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D125 | 테스트 정직성 | **(1) 구현 지시**: `bake-implementer`와 `/bake`의 구현 단계는 "기존 테스트가 spec이나 요청과 어긋나 보이면 테스트를 고치지 말고 멈추고 보고한다"를 따른다. **(2) 약해진 assertion 찾기**: `bake assertions [--base <ref>]`는 base(adapter `git.base`, 없으면 기본 브랜치)부터 HEAD까지의 diff에서, 이미 있던 테스트 파일의 지워지거나 바뀐 assertion 줄을 `<path>:<line>: <줄>`로 한 줄씩 찍는다. 없으면 `assertions: none`을 찍는다. 이 명령은 아무것도 쓰지 않는다. 테스트 파일은 경로에 `test`, `tests`, `spec`, `__tests__` 폴더가 있거나 이름이 `_test.`, `.test.`, `.spec.`, `Test.`, `Tests.`, `_spec.`을 담은 파일이다. 새로 만든 파일은 보지 않는다. assertion 줄은 `assert`, `expect(`, `XCTAssert`, `assertThat`, `should`, `verify(`, `toBe`, `toEqual`, `toThrow`, `t.is`, `t.deepEqual`, `require.` 같은 검사 호출을 담은 줄이다. 줄 번호는 base 쪽 번호다. **(3) 보이는 곳**: `bake-reviewer`는 테스트 정직성을 볼 때 이 명령을 돌리고, spec이나 요청이 그 변경을 요구하지 않는 줄은 `막음`으로 낸다. `bake handoff`가 만드는 `pr-ready` inbox 항목은 `details.assertions`에 그 줄들을 담고, PR 본문에 개수를 한 줄로 적는다. handoff를 멈추지는 않는다. 판단은 reviewer와 사람이 한다 [결정 2026-12-07: 사람(개선 목표 3번)] [확인: `test/testguard.spec.ts` D125] | `agents/bake-implementer.md`에는 테스트를 맞추려고 테스트를 고치지 말라는 지시가 없었다. 공개 연구(ImpossibleBench, arXiv 2510.20270, 2025-10)에서 에이전트는 spec과 어긋난 테스트를 assertion을 고쳐 통과했고, "테스트가 틀려 보이면 멈춰라" 한 줄로 그 비율이 크게 줄었다 [외부: arXiv 2510.20270]. 같은 모델이 쓴 테스트와 구현을 같은 모델 reviewer가 볼 때, 지워진 assertion 목록은 판단 없이 기계로 뽑을 수 있는 근거다 |
 | D126 | inbox에는 결정만 | D99, D103, D106을 고친다. **(1) 끝난 PR은 묻지 않는다**: `tick`은 대화형 작업의 마지막 줄이 3일보다 오래되면, `pushed`나 `pr` 줄이 없어도 그 작업 브랜치의 PR 상태를 gh에 묻는다. PR이 병합되었으면 지금처럼 보관한다. 닫혔으면 3일 멈춘 대화형 작업도 묻지 않고 보관한다. 아직 움직이는 작업은 D57대로 auto 작업만 닫힌 PR로 보관한다. 그래서 `idle-task` 질문은 PR이 열려 있거나 PR이 없는 작업에만 남는다. 보관할 때 그 작업의 열린 항목도 함께 옮긴다(지금 동작). **(2) 브랜치마다 push 확인 하나**: 바꾸지 않는다. D103에서 `failed`가 아닌 상태 알림의 원인은 종류 자체라서, `push-gate`는 이미 같은 브랜치의 더 새 항목이 생기면 닫힌다. 이 동작을 테스트로 고정한다. **(3) 리뷰 기록은 verify 직후에 본다**: `bake verify`는 통과했을 때 HEAD의 `bake-reviewer` Ready 기록이 있는지 한 줄로 알린다. 없으면 `review: no bake-reviewer Ready record for <sha>: dispatch bake-reviewer on this commit before the handoff`를 찍는다. `/bake`는 이 줄을 보면 handoff 전에 reviewer를 부른다 [결정 2026-12-07: 사람(개선 목표 4번)] [확인: `test/inboxclose.spec.ts` D126, `test/tick-interactive.spec.ts` D126, `test/testguard.spec.ts` D126] | 2026-12-07 열린 inbox 항목 26개가 모두 `idle-task`였다. 프로젝트 스킬 실행은 `pushed`, `pr` 줄을 남기지 않아 `tick`이 PR을 묻지 않았고, 그래서 병합된 작업도 "끝났나요?"로 물었다. push 확인은 같은 브랜치에 두세 번씩 만들어졌지만(`feat/jh/ci-qa` 3개 등) 열린 것은 0개였다. 점검의 19건은 닫힌 항목까지 센 수였다. handoff 실패 18건 중 7건이 "no bake-reviewer Ready record"였다 [확인 2026-12-07: `bake inbox --all`, 점검 보고] |
 | D127 | 돈이 드는 명령 표시 | registry의 명령은 `spends`(선택)로 claude를 띄워 비용이 드는지 적는다. `what`은 무엇을 돌리는지 한 문장, `when`은 그 호출이 비용을 쓰는지 가르는 함수, `ask`는 확인 플래그가 필요한지다. **표시**: `bake help`는 머리에 "`[$]`는 claude를 돌려 비용이 드는 명령"이라는 줄을 두고, `spends`가 있는 명령의 첫 사용법 줄 끝에 `[$]`를 붙인다. 사용법 오류가 찍는 사용법도 같다(D16). **확인**: `ask`가 참이고 `when`이 참인 호출은 `--spend` 없이는 아무것도 돌리지 않고, `bake: <명령> costs money: <what>. Run it again with --spend.`를 찍고 4로 끝난다. 판단은 `bin/bake.ts`가 registry 값만 보고 하므로 명령 이름을 적지 않는다(D117). 확인이 필요한 명령: `bake eval`(회귀·holdout 사례에 `claude plugin eval`), `bake improve propose`(`--from-file` 없이 improver를 `claude -p`로 한 번), `bake improve evaluate`(기준선과 후보에 `claude plugin eval`). 표시만 하는 명령: `bake tick`, `bake run-task`, `bake retry`. 이 셋은 무인 실행을 띄우고 launchd가 부르므로 플래그로 막지 않는다. 비용은 `limits.*`가 묶는다(D28) [결정 2026-12-07: 사람(개선 목표 5번)] [확인: `test/commands.spec.ts` D127] | 2026-12-07 점검에서 서브에이전트가 `bin/bake help`만 보고 `bake eval`을 읽기 명령으로 알고 돌려 $0.24를 썼다. help와 사용법에는 비용을 알릴 표시가 없었다 [확인 2026-12-07: 점검 보고] |
+| D128 | pane은 할 일 하나를 먼저 말한다 | spec `2026-12-07-pane-one-thing`의 D1–D11을 따른다. **(1) 할 일 카드**: 머리 두 줄(D121) 바로 아래 첫 줄은 할 일 한 문장이다. 사람 차례는 노란 `⏸ Your turn: <할 일>`(단계별 할 일: interview `Answer the questions in the chat`, spec-review `Approve the spec in the chat`, slice `Approve the task breakdown in the chat`, plan `Check the plan in the chat`, handoff `Review and merge the pull request`, 그 밖 `Answer the question in the chat`, 멈춤 `<단계> stopped`, 다른 세션이 잡은 작업 `Answer in the session that holds this task`), agent 차례는 색 없는 굵은 `● <누가> is <하는 일>`(누가는 actor에서 플러그인 접두어와 `bake-`를 뗀 이름, 없으면 `Bake`), 시작 전은 `○ Start with /<skill> <task>`다. 아래 줄은 이유 한 줄(사람 차례), 재작업 `Again after <단계> (n of m).`, 경로 변경 `The route changed from <경로>.`이다. **(2) 사람 할 일의 순서**: 채팅 질문, spec 결정, inbox 순으로 1순위만 펼친다. **(3) 색**: 노란색은 사람 차례에만 쓴다(카드 첫 줄, `⏸` 단계 줄, 사람 결정 inbox 항목). **(4) 맥락 한 줄**: `Spec:`·`Task:`·진행 줄을 `<작업 제목> · step n of m · <꼬리>` 한 줄로 합치고 세션 id는 쓰지 않는다. **(5) 쉬운 말**: 묶음 이름 `Understand`, 경로 밖 `Skipped for this change: …`, 다시 하는 단계 `2nd pass`, 다음 단계 `Then: <단계> · you approve it`, 경로 전 `Can go: Direct, Design first or Research first`. 기본 경로 라벨은 `Design first`, `Research first`다. **(6) 단계 목록**: 접힌 묶음 아래 이름 줄을 그리지 않고, 건너뛴 단계는 남은 단계 모양(`○`)에 `skipped`다. **(7) 줄 수**: 48칸 터미널에서 머리부터 맥락 줄까지 8줄(`HEAD_LINES`) 이하다. 할 일 문장만 줄바꿈하고 나머지는 한 줄로 자른다. SVG는 자르지 않고 줄바꿈한다. 나머지(HTML spec 사실, inbox, Files 버튼, 그림)는 같은 spec의 D7–D11이 정한다 [결정 2026-12-07: 사람(spec gate O1–O4 추천안: 머리 두 줄 유지, 8줄, 채팅·spec·inbox 순, 노랑은 사람 차례만)] [확인: `test/pane.spec.ts` D128 A1–A4] | 사람이 pane을 3초 보고 자기 차례인지와 할 일을 알아야 한다. 옛 pane은 할 일이 여섯째 줄에 나왔고 내부 용어(`Route not announced`, `round 2`, 세션 id)를 그대로 보였다 [외부: Toss 제품 원칙 One Thing, Easy to Answer, Weed cutting, Easy to speak] |
 D17은 D6에 합쳤다.
 
 거부한 선택지: 팀 저장소 `.claude/factory/`에 두기(D1 이유), 프로젝트 스킬을 복사해 개인용으로 고치기(D2),

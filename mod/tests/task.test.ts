@@ -172,9 +172,9 @@ test('A24(1) a bound session draws the record\'s last stage and the task line, w
   w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1', stage: null }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const t = await paneText($)
-  expect(t).toMatch(/Task: Fix login/)
-  expect(t).toMatch(/● Now · Spec review/)
-  expect(t).not.toMatch(/Continued in session/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
+  expect(t).toMatch(/● \w+ is going through the spec/)
+  expect(t).not.toMatch(/held by another session/)
   expect(w.everies).toBe(0)
 })
 
@@ -189,14 +189,14 @@ test('A24(2), A25 a handed-over session redraws only on its own event, then show
   const before = w.invalidations
   let t = await paneText($)
   expect(t).toMatch(/Spec review/)
-  expect(t).not.toMatch(/Continued in session/)
+  expect(t).not.toMatch(/held by another session/)
   expect(w.invalidations).toBe(before)
   // A's own event: the record changed, so it is read and drawn again.
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   expect(w.invalidations).toBeGreaterThan(before)
   t = await paneText($)
-  expect(t).toMatch(/● Now · Implementation/)
-  expect(t).toMatch(/Continued in session bbbb2222 · \/bake-floor/)
+  expect(t).toMatch(/● \w+ is writing code/)
+  expect(t).toMatch(/held by another session/)
   // A25: an own event with the record unchanged does not read it and does not redraw.
   const reads = w.log.filter((l) => l === 'read ' + record('repo', 'T1')).length
   const after = w.invalidations
@@ -213,9 +213,8 @@ test('A24(2) a waiting task held by another session points the person there', as
   w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const t = await paneText($)
-  expect(t).toMatch(/YOUR TURN · Spec review/)
-  expect(t).toMatch(/Answer in the other session\./)
-  expect(t).toMatch(/Continued in session bbbb2222/)
+  expect(t).toMatch(/Your turn: Answer in the session that holds this task/)
+  expect(t).toMatch(/held by another session/)
 })
 
 test('Bash results bind and unbind; a new /bake clears the pointer', async ($: any, on: any) => {
@@ -227,7 +226,7 @@ test('Bash results bind and unbind; a new /bake clears the pointer', async ($: a
   w.out.set('bake task new "Fix login"', 'task: T1\n')
   await $.tool.call({ tool: 'Bash', command: 'bake task new "Fix login"' })
   let t = await paneText($)
-  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
   expect(t).toMatch(/Spec review/)
   w.out.set('bake task unbind', 'task: none\n')
   await $.tool.call({ tool: 'Bash', command: 'bake task unbind' })
@@ -236,11 +235,11 @@ test('Bash results bind and unbind; a new /bake clears the pointer', async ($: a
   // Bind again, then a new /bake entry clears it and the pane follows this session's events.
   w.out.set('bake task bind T1', 'task: T1\n')
   await $.tool.call({ tool: 'Bash', command: 'bake task bind T1' })
-  expect(await paneText($)).toMatch(/Task: Fix login/)
+  expect(await paneText($)).toMatch(/(^|\n)Fix login( · |\n|$)/)
   await $.tool.call({ tool: 'Skill', skill: 'bake' })
   t = await paneText($)
   expect(t).not.toMatch(/Task:/)
-  expect(t).toMatch(/Now · Intake/)
+  expect(t).toMatch(/\w+ is reading the request/)
 })
 
 test('an ended task says so; an archived one says archived and then lets go of the pointer', async ($: any, on: any) => {
@@ -250,11 +249,11 @@ test('an ended task says so; an archived one says archived and then lets go of t
   await $.session.start({ source: 'resume', cwd: '/repo' })
   w.append(record('repo', 'T1'), { type: 'ended', reason: 'pr', pr: 'https://github.com/acme/repo/pull/1' })
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-  expect(await paneText($)).toMatch(/Task: Fix login · ended \(PR opened\)/)
+  expect(await paneText($)).toMatch(/Fix login · .*PR opened/)
   w.remove('/h/repo/tasks/T1')
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
   const t = await paneText($)
-  expect(t).toMatch(/Task: Fix login · archived/)
+  expect(t).toMatch(/Fix login · .*archived/)
   expect(t).toMatch(/Spec review/)
   const stats = w.log.filter((l) => l.startsWith('stat /h/repo/tasks/')).length
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't3', reason: 'answer' })
@@ -271,9 +270,9 @@ test('A24(3) an unbound session draws as before and never reads or lists tasks/'
   await $.tool.call({ tool: 'Bash', command: 'bake stage spec' })
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   const t = await paneText($)
-  expect(t).toMatch(/● Now · Spec/)
-  expect(t).toMatch(/Design-first · step 4 of 12/)
-  expect(t).not.toMatch(/Task:|Continued in session/)
+  expect(t).toMatch(/● \w+ is writing the spec/)
+  expect(t).toMatch(/step 4 of 12 · Design first/)
+  expect(t).not.toMatch(/held by another session/)
   expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
   expect(w.everies).toBe(0)
 })
@@ -295,7 +294,7 @@ test('A24(4) an unbound project-skill session draws as before', async ($: any, o
   await $.tool.call({ tool: 'Skill', skill: 'flow' })
   const t = await paneText($)
   expect(t).toMatch(/Bake · team-app · flow/)
-  expect(t).toMatch(/Now · Team intake/)
+  expect(t).toMatch(/\w+ is reading the request/)
   expect(t).not.toMatch(/Task:/)
   expect(w.log.filter((l) => l.includes('/tasks')).length).toBe(0)
 })
@@ -316,7 +315,7 @@ test('A99 a project-skill session finds the task the hook made from its own stat
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T9' }))
   await $.tool.call({ tool: 'Edit', file_path: 'x.ts' })
   const t = await paneText($)
-  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
   expect(t).toMatch(/Files/)
   expect(reads()).toBe(atIntake + 1)
   // Found: the state file is not read again.
@@ -336,7 +335,7 @@ test('A99 a resumed project-skill run that waits for its task finds it on the ne
   w.append(p, stageLine(A, 'implement', { route: null, done: ['intake'] }))
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T9', pending_task: null }))
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-  expect(await paneText($)).toMatch(/Task: Fix login/)
+  expect(await paneText($)).toMatch(/(^|\n)Fix login( · |\n|$)/)
 })
 
 test('D96 a forked session with no state file takes the task its first hook event wrote and starts from its last stage', async ($: any, on: any) => {
@@ -351,8 +350,8 @@ test('D96 a forked session with no state file takes the task its first hook even
   w.write(stateFile('team-app', A), JSON.stringify({ task_id: 'T9', forked_from: 'PARENT' }))
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   const t = await paneText($)
-  expect(t).toMatch(/Task: Fix login/)
-  expect(t).toMatch(/Now · slice/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
+  expect(t).toMatch(/\w+ is splitting the work/)
 })
 
 test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the repo name finds the same tasks/', async ($: any, on: any) => {
@@ -363,7 +362,7 @@ test('A29 adapters come from $BAKE_HOME/adapters: an adapter project unlike the 
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const t = await paneText($)
   expect(t).toMatch(/Bake · team-app · bake/)
-  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
   expect(w.log).toContain('list /h/adapters')
   expect(w.log.some((l) => l.startsWith('list ') && l.endsWith('/adapters') && l !== 'list /h/adapters')).toBe(false)
 })
@@ -398,7 +397,7 @@ test('D4 an unattended pane takes its project from BAKE_PROJECT', async ($: any,
   await $.session.start({ source: 'startup', cwd: '/repo' })
   const t = await paneText($)
   expect(t).toMatch(/Bake · team-app · bake/)
-  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
 })
 
 test('D4 an interactive pane ignores BAKE_PROJECT', async ($: any, on: any) => {
@@ -417,7 +416,7 @@ test('D4 a relative BAKE_HOME resolves against the session cwd', async ($: any, 
   w.append(p, stageLine(A, 'spec-review'))
   w.write('/repo/h2/repo/state/' + A + '.json', JSON.stringify({ task_id: 'T1' }))
   await $.session.start({ source: 'startup', cwd: '/repo' })
-  expect(await paneText($)).toMatch(/Task: Rel home/)
+  expect(await paneText($)).toMatch(/(^|\n)Rel home( · |\n|$)/)
 })
 
 test('D4 the floor does not count the adapters folder as a project', async ($: any, on: any) => {
@@ -490,10 +489,10 @@ test('A26 the floor lists interactive tasks until they end, with stage, holding 
   await $.command.run({ command: 'bake-floor', args: '' })
   expect(w.everies).toBe(1)
   let t = await paneText($)
-  expect(t).toMatch(/● Implementation · Fix login\n {4}Design-first · step 8 of 12 · repo\/T1 · session bbbb2222 · manual/)
-  expect(t).toMatch(/⏸ YOUR TURN · Spec review · Old work\n {4}Design-first · step 5 of 12 · repo\/T2 · session aaaa1111 · manual/)
+  expect(t).toMatch(/● Implementation · Fix login\n {4}Design first · step 8 of 12 · repo\/T1 · session bbbb2222 · manual/)
+  expect(t).toMatch(/⏸ Your turn: Spec review · Old work\n {4}Design first · step 5 of 12 · repo\/T2 · session aaaa1111 · manual/)
   expect(t).not.toMatch(/T3/)
-  expect(t).toMatch(/● Verification · Bot work\n {4}Design-first · step 10 of 12 · repo\/T4 · running · unattended/)
+  expect(t).toMatch(/● Verification · Bot work\n {4}Design first · step 10 of 12 · repo\/T4 · running · unattended/)
   // A line appended to one record changes only that file's mtime; the next 10 s round redraws.
   w.append(record('repo', 'T1'), stageLine(B, 'verify'))
   const before = w.invalidations
@@ -501,7 +500,7 @@ test('A26 the floor lists interactive tasks until they end, with stage, holding 
   await new Promise((r) => setTimeout(r, 20))
   expect(w.invalidations).toBeGreaterThan(before)
   t = await paneText($)
-  expect(t).toMatch(/● Verification · Fix login\n {4}Design-first · step 10 of 12 · repo\/T1 · session bbbb2222 · manual/)
+  expect(t).toMatch(/● Verification · Fix login\n {4}Design first · step 10 of 12 · repo\/T1 · session bbbb2222 · manual/)
   expect(w.everies).toBe(2)
 })
 
@@ -548,10 +547,10 @@ test('A-7 (A117) the floor draws two summary lines per task, stopped and waiting
   await $.command.run({ command: 'bake-floor', args: '' })
   expect(w.everies).toBe(1)
   const t = await paneText($)
-  expect(t).toMatch(/⏸ YOUR TURN · Build stopped · Other spec title\n {4}design-first · step 2 of 3 · other\/T5 · manual/)
-  expect(t).toMatch(/⏸ YOUR TURN · Spec review · Repo spec title\n {4}Design-first · step 5 of 12 · repo\/T2 · session aaaa1111 · manual/)
+  expect(t).toMatch(/⏸ Your turn: Build stopped · Other spec title\n {4}design-first · step 2 of 3 · other\/T5 · manual/)
+  expect(t).toMatch(/⏸ Your turn: Spec review · Repo spec title\n {4}Design first · step 5 of 12 · repo\/T2 · session aaaa1111 · manual/)
   expect(t).toMatch(/● Check · Recent work\n {4}design-first · step 3 of 3 · other\/T6 · manual/)
-  expect(t).toMatch(/● Implementation · Fix login\n {4}Design-first · step 8 of 12 · tasks 1 of 4 · repo\/T1 · session bbbb2222 · manual/)
+  expect(t).toMatch(/● Implementation · Fix login\n {4}Design first · step 8 of 12 · tasks 1 of 4 · repo\/T1 · session bbbb2222 · manual/)
   expect(t).toMatch(/○ Not started · S-gone\n {4}other\/T7 · manual/)
   const at = (s: string) => t.indexOf(s)
   expect(at('other/T5')).toBeLessThan(at('repo/T2'))
@@ -624,12 +623,12 @@ test('A49 (D52) after the task ended, a stage change in this session draws this 
   w.append(p, stageLine(A, 'handoff', { route: 'direct', waiting: true }))
   w.append(p, { type: 'ended', reason: 'pr', pr: 'https://github.com/acme/repo/pull/5' })
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-  expect(await paneText($)).toMatch(/Task: Fix login · ended \(PR opened\)/)
+  expect(await paneText($)).toMatch(/Fix login · .*PR opened/)
   await $.tool.call({ tool: 'Edit', file_path: '/repo/src/login.ts' })
   const t = await paneText($)
-  expect(t).toMatch(/● Now · Implementation/)
-  expect(t).toMatch(/rework after Handoff/)
-  expect(t).toMatch(/Task: Fix login · ended \(PR opened\)/)
+  expect(t).toMatch(/● \w+ is writing code/)
+  expect(t).toMatch(/Again after Handoff/)
+  expect(t).toMatch(/Fix login · .*PR opened/)
 })
 
 // D54: a task with a spec, a pushed branch and a PR. Resources (spec 2026-11-24-pane-workflow-docs D4): 0 Task record,
@@ -684,7 +683,7 @@ test('A-3 (D54) a refused or failed copy toasts why, and the press still ends', 
   expect(w.toasts[1]).toBe(`Could not copy (error). Spec: ${SPEC_MD}`)
   await desk.unmount()
   // The pane still draws after both presses.
-  expect(await paneText($)).toMatch(/Task: Fix login/)
+  expect(await paneText($)).toMatch(/(^|\n)Fix login( · |\n|$)/)
 })
 
 test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what resource-<i> does; the terminal list is unchanged', async ($: any, on: any) => {
@@ -751,20 +750,17 @@ test('A-4 (D54) Desktop resources are spaced round chips; copy-<i> does what res
   await term.unmount()
 })
 
-test('A-7 (D54) the spec line shows the first # title, else the spec id; a task without a spec has none', async ($: any, on: any) => {
+test('A-7 (D54, D128 D4) the spec title is no line of its own: the context line names the task', async ($: any, on: any) => {
   const w = world(on)
   seedSpecTask(w)
   w.write(SPEC_MD, '# Login   fix\n\n## 1. Problem\n')
   await $.session.start({ source: 'resume', cwd: '/repo' })
-  let t = await paneText($)
-  expect(t).toMatch(/Spec: Login fix\n(.*\n)*Task: Fix login/)
-  w.write(SPEC_MD, '## 1. Problem\n')
-  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-  expect(await paneText($)).toMatch(new RegExp(`Spec: ${SPEC_ID}`))
+  const t = await paneText($)
+  expect(t).toMatch(/(^|\n)Fix login · /)
+  expect(t).not.toMatch(/Spec: /)
   w.remove(SPEC_MD)
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
-  t = await paneText($)
-  expect(t).toMatch(new RegExp(`Spec: ${SPEC_ID}`))
+  expect(await paneText($)).toMatch(/(^|\n)Fix login · /)
 })
 
 test('A-7 (D54) a bound task without a spec draws no spec line', async ($: any, on: any) => {
@@ -773,7 +769,7 @@ test('A-7 (D54) a bound task without a spec draws no spec line', async ($: any, 
   w.write(stateFile('repo', A), JSON.stringify({ task_id: 'T1' }))
   await $.session.start({ source: 'resume', cwd: '/repo' })
   const t = await paneText($)
-  expect(t).toMatch(/Task: Fix login/)
+  expect(t).toMatch(/(^|\n)Fix login( · |\n|$)/)
   expect(t).not.toMatch(/Spec:/)
   expect(w.log.filter((l) => l.includes('/specs/')).length).toBe(0)
 })
@@ -787,11 +783,9 @@ test('A-8 (D54) spec.md is read again only when its mtime moves', async ($: any,
   await $.command.run({ command: 'bake-pane', args: '' })
   const reads = () => w.log.filter((l) => l === 'read ' + SPEC_MD).length
   expect(reads()).toBe(1)
-  expect(await paneText($)).toMatch(/Spec: First title/)
   w.write(SPEC_MD, '# Second title\n')
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't4', reason: 'answer' })
   expect(reads()).toBe(2)
-  expect(await paneText($)).toMatch(/Spec: Second title/)
 })
 
 test('A-9 (D54) an unbound session never stats or reads specs/', async ($: any, on: any) => {
@@ -863,7 +857,7 @@ test('A118 the pick list is read only on /bake-pane: other open tasks, my turn f
   expect(listsTasks(w)).toBe(1)
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   expect(await term.find({ type: 'Text', text: /^Other open tasks · read \d\d:\d\d$/ })).toBeDefined()
-  expect(await term.find({ key: 'pick-0', text: /⏸ YOUR TURN · Spec review · Ask spec/ })).toBeDefined()
+  expect(await term.find({ key: 'pick-0', text: /⏸ Your turn: Spec review · Ask spec/ })).toBeDefined()
   expect(await term.find({ key: 'pick-1', text: /● Implementation · Build pane/ })).toBeDefined()
   expect(await term.find({ type: 'Text', text: /tasks 1 of 4 · T2 · session cccc3333/ })).toBeDefined()
   // This session's own task and the ended task are not listed.
@@ -898,10 +892,9 @@ test('A119 picking draws that task view only, writes nothing, keeps the binding;
   await term.press({ key: 'pick-0' })
   await term.unmount()
   let t = await paneText($)
-  expect(t).toMatch(/YOUR TURN · Spec review/)
-  expect(t).toMatch(/Answer in the other session\./)
-  expect(t).toMatch(/Held by session bbbb2222 · view only/)
-  expect(t).toMatch(/Task: Ask spec/)
+  expect(t).toMatch(/Your turn: Answer in the session that holds this task/)
+  expect(t).toMatch(/ · view only/)
+  expect(t).toMatch(/(^|\n)Ask spec( · |\n|$)/)
   expect(t).not.toMatch(/Other open tasks/)
   expect(w.log.filter((l) => l.startsWith('write ') && !l.endsWith('/render.log'))).toEqual([])
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
@@ -910,7 +903,7 @@ test('A119 picking draws that task view only, writes nothing, keeps the binding;
   await desk.unmount()
   t = await paneText($)
   // Back on this session: its own stage, no task line (it is still unbound), and the list again.
-  expect(t).toMatch(/● Now · Triage/)
+  expect(t).toMatch(/● \w+ is choosing how/)
   expect(t).not.toMatch(/Task:/)
   expect(t).toMatch(/Other open tasks/)
 })
@@ -931,7 +924,7 @@ test('A120 a picked task redraws only on this session\'s own events and only whe
   expect(w.invalidations).toBe(before)
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   expect(w.invalidations).toBeGreaterThan(before)
-  expect(await paneText($)).toMatch(/● Now · Task breakdown/)
+  expect(await paneText($)).toMatch(/● \w+ is splitting the work/)
   const reads = w.log.filter((l) => l === 'read ' + record('repo', 'T1')).length
   const after = w.invalidations
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
@@ -949,7 +942,7 @@ test('A121 a picked task that is archived, then bound here', async ($: any, on: 
   let term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
   await term.press({ key: 'pick-1' })
   await term.unmount()
-  expect(await paneText($)).toMatch(/Task: Build pane/)
+  expect(await paneText($)).toMatch(/(^|\n)Build pane( · |\n|$)/)
   // Archived: the folder is gone. The last picture stays, marked archived, and it is not read again.
   w.remove('/h/repo/tasks/T2')
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
@@ -967,7 +960,7 @@ test('A121 a picked task that is archived, then bound here', async ($: any, on: 
   await $.tool.call({ tool: 'Bash', command: 'bake task bind T1' })
   const t = await paneText($)
   expect(t).not.toMatch(/view only/)
-  expect(t).toMatch(/Task: Ask spec/)
+  expect(t).toMatch(/(^|\n)Ask spec( · |\n|$)/)
   // Closing the pane (ui.close forgets the pick) is not covered: the test harness has no way to raise ui.close.
 })
 
@@ -1057,7 +1050,7 @@ test('D109 a task row opens that task, from another project too, with a way back
   await term.press({ key: 'task-other/T5' })
   await term.redraw()
   const shown = (await term.findAll({ type: 'Text' })).map((f: any) => f.text).join('\n')
-  expect(shown).toMatch(/Task: Other work/)
+  expect(shown).toMatch(/(^|\n)Other work( · |\n|$)/)
   expect(await term.find({ key: 'floor-back' })).toBeDefined()
   await term.press({ key: 'floor-back' })
   await term.redraw()
@@ -1134,7 +1127,7 @@ test('spec 2026-11-24-pane-workflow-docs A5 A6 A17: Open, Reveal and Show in Fin
   await desk.press({ key: 'finder-0' })
   expect(w.toasts.at(-1)).toMatch(/^Could not open Task record \(.+\)$/)
   await desk.unmount()
-  expect(await paneText($)).toMatch(/Task: Fix login/)
+  expect(await paneText($)).toMatch(/(^|\n)Fix login( · |\n|$)/)
   // I6, F8: a phone draws no open action, and its name press copies without running anything.
   const before = w.log.filter((l) => l.startsWith('run ')).length
   const phone = await $.ui.mount({ plugin: 'bake', surface: 'mobile', ...PANE })
@@ -1166,18 +1159,18 @@ test('F3 a thrown ui.open or record read does not block the tool call, and the p
   // Opening the pane throws on every redraw; the start goes on and the pane is drawn where it is mounted.
   w.open = () => ({ deny: 'boom' })
   await $.session.start({ source: 'resume', cwd: '/repo' })
-  expect(await paneText($)).toMatch(/● Now · Spec review/)
+  expect(await paneText($)).toMatch(/● \w+ is going through the spec/)
   // The record moves but cannot be read.
   w.append(record('repo', 'T1'), stageLine(A, 'implement'))
   w.unreadable.add(record('repo', 'T1'))
   expect((await $.tool.call({ tool: 'Bash', command: 'ls' }))?.result).toBe('ok')
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-  expect(await paneText($)).toMatch(/● Now · Spec review/)
+  expect(await paneText($)).toMatch(/● \w+ is going through the spec/)
   // Readable again: the next own event reads it.
   w.unreadable.delete(record('repo', 'T1'))
   w.open = () => ({ value: { isPlaced: true } })
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
-  expect(await paneText($)).toMatch(/● Now · Implementation/)
+  expect(await paneText($)).toMatch(/● \w+ is writing code/)
 })
 
 test('review finding 1: a floor round that never ends does not hold up the tool call or the prompt', async ($: any, on: any) => {

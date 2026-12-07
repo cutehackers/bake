@@ -10,21 +10,21 @@ test('the pane follows /bake stage announcements and marks the gate', async ($: 
   await $.tool.call({ tool: 'Bash', command: 'bake route design-first' })
   await $.tool.call({ tool: 'Bash', command: 'bake stage spec' })
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
-  expect(await term.find({ type: 'Text', text: /● Now · Spec/ })).toBeDefined()
-  expect(await term.find({ type: 'Text', text: /Design-first · step 4 of 12/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /● \w+ is writing the spec/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /step 4 of 12 · Design first/ })).toBeDefined()
   await term.unmount()
   const asking = $.tool.call({ tool: 'AskUserQuestion', questions: [] })
   await new Promise((r) => setTimeout(r, 20))
   const desk = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
   const svg = await desk.find({ type: 'Svg' })
   expect(svg).toBeDefined()
-  expect(String(svg?.props?.alt ?? '')).toMatch(/YOUR TURN · Spec/)
+  expect(String(svg?.props?.alt ?? '')).toMatch(/Your turn: Answer the question in the chat/)
   await desk.unmount()
   // Answered: the post call ends the wait.
   answer()
   await asking
   const after = await $.ui.mount({ plugin: 'bake', surface: 'desktop', ...PANE })
-  expect(String((await after.find({ type: 'Svg' }))?.props?.alt ?? '')).not.toMatch(/YOUR TURN/)
+  expect(String((await after.find({ type: 'Svg' }))?.props?.alt ?? '')).not.toMatch(/Your turn/)
   await after.unmount()
 })
 
@@ -34,7 +34,7 @@ test('calls inside a subagent do not move the stage', async ($: any, on: any) =>
   await $.tool.call({ tool: 'Bash', command: 'bake stage implement' })
   await $.tool.call({ tool: 'Bash', command: 'bake stage verify', agentId: 'sub1' })
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
-  expect(await term.find({ type: 'Text', text: /● Now · Implementation/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /● \w+ is writing code/ })).toBeDefined()
   await term.unmount()
 })
 
@@ -50,7 +50,7 @@ test('D52 R6: a stopped bake handoff (an error result) makes the pane your turn 
   await $.tool.call({ tool: 'Bash', command: 'bake stage handoff' })
   await $.tool.call({ tool: 'Bash', command: 'bake handoff --title "feat: x"' })
   const term = await $.ui.mount({ plugin: 'bake', surface: 'terminal', ...PANE })
-  expect(await term.find({ type: 'Text', text: /⏸ YOUR TURN · Handoff stopped/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /⏸ Your turn: Handoff stopped/ })).toBeDefined()
   expect(await term.find({ type: 'Text', text: /no bake-reviewer Ready record for 366bbfd0\./ })).toBeDefined()
   await term.unmount()
 })
@@ -348,9 +348,9 @@ test('R3 an empty floor says no tasks and counts an empty inbox', async ($: any,
 
 const FLOOR_TEXT = [
   '- B - |factory floor',
-  'yellow B - |  ⏸ YOUR TURN · Handoff ? stopped · Stop work',
+  'yellow B - |  ⏸ Your turn: Handoff ? stopped · Stop work',
   '- - D |    Direct · step 8 of 8 · other/T5 · manual',
-  'yellow B - |  ⏸ YOUR TURN · spec-review · Ask work',
+  'yellow B - |  ⏸ Your turn: spec-review · Ask work',
   '- - D |    design-first · repo/T2 · session bbbb2222 · manual',
   '- B - |  ● Build · Fix login',
   '- - D |    design-first · step 2 of 2 · tasks 1 of 4 · repo/T1 · session aaaa1111 · manual',

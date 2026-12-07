@@ -1,14 +1,10 @@
 - B - |Bake · demo · teamflow
-- - D |Route not announced · step 3
 - - - |
-blue B - |● Now · Check ?
-- - - |  Running the project's checks
+- B - |● Bake is running the project's checks
+- - D |step 3
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Team intake
-green - - |  ✓ BUILD
-- - D |      Build
-blue B - |  ● CHECK
+green - - |  ✓ Understand
+green - - |  ✓ Build
+blue B - |  ● Check
 blue B - |    ● Check ?
-- - D |  ○ DELIVER                   you
-- - D |      Ship
+- - D |  ○ Deliver                   you

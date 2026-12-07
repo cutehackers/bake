@@ -1,23 +1,17 @@
 - B - |Bake · demo · bake
-- - - |Spec: Login redirect after SSO
-- - - |Task: Fix login redirect
-- - D |Design-first · step 5 of 12
 - - - |
-yellow B - |⏸ YOUR TURN · Spec review
-- - - |  Read the spec, then answer the question in the chat.
-- - D |  Next: Task breakdown · you will be asked
+yellow B - |⏸ Your turn: Approve the spec in the chat
+- - - |  The tasks are written from the approved spec.
+- - D |  Then: Task breakdown · you approve it
+- - D |Fix login redirect · step 5 of 12 · Design first
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Design-first
-blue B - |  ● DESIGN
-- - D |    – Interview               skipped
+green - - |  ✓ Understand
+blue B - |  ● Design
+- - D |    ○ Interview               skipped
 green - - |    ✓ Spec
 yellow B - |    ⏸ Spec review             you
 - - D |    ○ Task breakdown          you
-- - D |  ○ BUILD                     you
-- - D |      Plan, Implementation, Acceptance
-- - D |  ○ CHECK
-- - D |      Verification, Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
-- - D |  Not on this route: Research
+- - D |  ○ Build                     you
+- - D |  ○ Check
+- - D |  ○ Deliver                   you
+- - D |  Skipped for this change: Research

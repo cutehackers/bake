@@ -228,8 +228,8 @@ function validateRule(r: StageRule, path: string): ValidationError[] {
 export const BAKE_GRAPH: Graph = {
   routes: [
     { id: 'direct', label: 'Direct' },
-    { id: 'design-first', label: 'Design-first' },
-    { id: 'research-first', label: 'Research-first' },
+    { id: 'design-first', label: 'Design first' },
+    { id: 'research-first', label: 'Research first' },
   ],
   branch_after: 'triage',
   nodes: [

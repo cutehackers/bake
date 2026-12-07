@@ -165,7 +165,7 @@ test('the terminal and a phone draw lines; a desktop with Svg draws the Svg; a d
   const s = started().send(skill).send(pre('bake route design-first', 16)).send(pre('bake stage spec', 20)).s
   const term = draw(s, TERM).tree as Node
   assert.equal(term.type, 'Box')
-  assert.ok(texts(term).some((t) => /Now · Spec/.test(t)), texts(term).join('\n'))
+  assert.ok(texts(term).some((t) => /Bake is writing the spec/.test(t)), texts(term).join('\n'))
   assert.ok(all(term).some((n) => n.type === 'Text' && n.props.wrap === 'truncate-end'))
   // main:D122: the terminal has a VS Code button beside the header; a phone draws the same lines without it.
   assert.ok(all(term).some((n) => n.type === 'Button' && n.props.key === 'vscode' && n.props.label === '[VS Code]'))

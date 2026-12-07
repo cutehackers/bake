@@ -1,21 +1,17 @@
 - B - |Bake · demo · bake
-- - D |Research-first · step 4 of 13
 - - - |
-yellow B - |⏸ YOUR TURN · Interview
-- - - |  Answer the questions in the chat.
-- - D |  Next: Spec
+yellow B - |⏸ Your turn: Answer the questions in the chat
+- - - |  Your answers set the purpose, the limits and …
+- - D |  Then: Spec
+- - D |step 4 of 13 · Research first
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Research-first
-blue B - |  ● DESIGN
+green - - |  ✓ Understand
+blue B - |  ● Design
 green - - |    ✓ Research
 yellow B - |    ⏸ Interview               you
 - - D |    ○ Spec
 - - D |    ○ Spec review             you
 - - D |    ○ Task breakdown          you
-- - D |  ○ BUILD                     you
-- - D |      Plan, Implementation, Acceptance
-- - D |  ○ CHECK
-- - D |      Verification, Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
+- - D |  ○ Build                     you
+- - D |  ○ Check
+- - D |  ○ Deliver                   you

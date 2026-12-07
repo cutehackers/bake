@@ -4,7 +4,7 @@
 import type { NodeStatus, PaneModel } from '../view/pane.ts'
 import { offRouteText, YOU_TAG } from '../view/pane.ts'
 import type { FloorModel } from '../view/floor.ts'
-import { clip, renderFloorLines, wrap } from './term.ts'
+import { clip, renderFloorLines, specButtonText, wrap } from './term.ts'
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -33,8 +33,6 @@ function marker(status: NodeStatus, cx: number, cy: number): string {
       return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${C.current}" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="3.2" fill="${C.current}"/>`
     case 'waiting':
       return `<circle cx="${cx}" cy="${cy}" r="${r + 1}" fill="${C.waiting}"/><rect x="${cx - 3}" y="${cy - 3.5}" width="2.2" height="7" rx="0.6" fill="#fff"/><rect x="${cx + 0.8}" y="${cy - 3.5}" width="2.2" height="7" rx="0.6" fill="#fff"/>`
-    case 'skipped':
-      return `<circle cx="${cx}" cy="${cy}" r="${r - 1}" fill="none" stroke="${C.muted}" stroke-dasharray="2 2"/><line x1="${cx - 3}" y1="${cy}" x2="${cx + 3}" y2="${cy}" stroke="${C.muted}" stroke-width="1.4"/>`
     default:
       return `<circle cx="${cx}" cy="${cy}" r="${r - 1}" fill="none" stroke="${C.muted}" stroke-width="1.4"/>`
   }
@@ -54,48 +52,43 @@ export function renderSvg(m: PaneModel, width = 360): string {
     parts.push(text(x, y, 12, fit(m.branch, inner, 12), SOFT))
     y += 16
   }
-  if (m.spec) {
-    parts.push(text(x, y, 12, fit(m.spec, inner, 12)))
-    y += 16
-  }
-  if (m.task) {
-    parts.push(text(x, y, 12, fit(m.task, inner, 12)))
-    y += 16
-  }
-  if (m.elsewhere) {
-    parts.push(text(x, y, 11.5, fit(m.elsewhere, inner, 11.5), `fill="${C.waiting}" font-weight="600"`))
-    y += 15
-  }
-  if (m.progress) {
-    parts.push(text(x, y, 11.5, fit(m.progress, inner, 11.5), SOFT))
-    y += 14
-  } else y -= 4
+  y += 2
 
-  // The card: what is happening now, or what the person must do.
-  const accent = m.card.kind === 'you' ? C.waiting : m.card.kind === 'now' ? C.current : C.muted
+  // D128 D1, D3: the card says the one thing now. Yellow is the person's turn only; the agent's turn is grey.
+  const accent = m.card.kind === 'you' ? C.waiting : C.muted
   const textW = inner - 24
-  const heading = wrap((m.card.kind === 'you' ? '⏸ ' : '') + m.card.heading, Math.floor(textW / (12.5 * CHAR)))
-  const body = wrap(m.card.body, Math.floor(textW / (11.5 * CHAR)))
-  const nextLines = m.card.next ? wrap(m.card.next, Math.floor(textW / (11 * CHAR))) : []
-  const cardH = 14 + heading.length * 16 + body.length * 15 + (nextLines.length ? 6 + nextLines.length * 14 : 0) + 6
-  const tint = m.card.kind === 'you' ? 'rgba(194,120,3,0.14)' : m.card.kind === 'now' ? 'rgba(59,130,246,0.10)' : 'rgba(138,145,156,0.10)'
+  const heading = (m.card.kind === 'you' ? '⏸ ' : '') + m.card.heading
+  const body = [...m.card.lines, ...(m.card.spec ? [specButtonText(m.card.spec)] : [])]
+  const soft = [m.card.check, m.card.next].filter((l): l is string => Boolean(l))
+  // On a picture nothing is cut: the card lines wrap.
+  const head = wrap(heading, Math.floor(textW / (12.5 * CHAR)))
+  const bodyLines = body.flatMap((l) => wrap(l, Math.floor(textW / (11.5 * CHAR))))
+  const softLines = soft.flatMap((l) => wrap(l, Math.floor(textW / (11 * CHAR))))
+  const cardH = 14 + head.length * 16 + bodyLines.length * 15 + (softLines.length ? 4 + softLines.length * 14 : 0) + 6
+  const tint = m.card.kind === 'you' ? 'rgba(194,120,3,0.14)' : 'rgba(138,145,156,0.10)'
   parts.push(`<rect x="${x}" y="${y}" width="${inner}" height="${cardH}" rx="8" fill="${tint}" stroke="${accent}" stroke-opacity="0.6"/>`)
   parts.push(`<rect x="${x}" y="${y}" width="${m.card.kind === 'you' ? 6 : 4}" height="${cardH}" rx="2" fill="${accent}"/>`)
   let cy = y + 19
-  for (const l of heading) {
+  for (const l of head) {
     parts.push(text(x + 16, cy, 12.5, l, 'font-weight="700"'))
     cy += 16
   }
-  for (const l of body) {
+  for (const l of bodyLines) {
     parts.push(text(x + 16, cy + 1, 11.5, l))
     cy += 15
   }
-  cy += 5
-  for (const l of nextLines) {
+  if (softLines.length) cy += 4
+  for (const l of softLines) {
     parts.push(text(x + 16, cy + 1, 11, l, SOFT))
     cy += 14
   }
-  y += cardH + 18
+  y += cardH + 6
+  // D128 D4: the task, where on the route and whose it is, in one line.
+  if (m.context) {
+    y += 12
+    parts.push(text(x, y, 11.5, fit(m.context, inner, 11.5), SOFT))
+  }
+  y += 18
 
   // The stepper: one row per phase, the current phase opened into its steps, one line through every marker.
   const mx = x + 10
@@ -114,14 +107,7 @@ export function renderSvg(m: PaneModel, width = 360): string {
     if (p.you) rows.push(youPill(py, false))
     rows.push('</g>')
     y += 24
-    if (!p.open) {
-      for (const l of wrap(p.summary, Math.floor((width - mx - 16 - x) / (11.5 * CHAR)))) {
-        rows.push(text(mx + 16, y, 11.5, l, SOFT))
-        y += 15
-      }
-      y += 8
-      continue
-    }
+    if (!p.open) continue
     for (const st of p.steps) {
       const sy = y + 6
       const on = st.status === 'current' || st.status === 'waiting'

@@ -1,17 +1,13 @@
 - B - |Bake · demo · bake
-- - D |Direct · step 2 of 8
 - - - |
-blue B - |● Now · Triage
-- - - |  Route chosen: Direct
-- - D |  Next: Plan · you may be asked
+- B - |● Bake is going the Direct way
+- - D |  Then: Plan · you may be asked
+- - D |step 2 of 8 · Direct
 - - - |
-blue B - |  ● UNDERSTAND
+blue B - |  ● Understand
 green - - |    ✓ Intake
 blue B - |    ● Triage → Direct
-- - D |  ○ BUILD                     you
-- - D |      Plan, Implementation, Acceptance
-- - D |  ○ CHECK
-- - D |      Verification, Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
-- - D |  Not on this route: Design
+- - D |  ○ Build                     you
+- - D |  ○ Check
+- - D |  ○ Deliver                   you
+- - D |  Skipped for this change: Design

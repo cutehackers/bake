@@ -1,16 +1,11 @@
 - B - |Bake · demo · bake
-- - D |Route not announced · step 3
 - - - |
-blue B - |● Now · Research
-- - - |  Researching the open questions
+- B - |● Bake is researching the open questions
+- - D |step 3
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage
-blue B - |  ● DESIGN
+green - - |  ✓ Understand
+blue B - |  ● Design
 blue B - |    ● Research
-- - D |  ○ BUILD                     you
-- - D |      Plan, Implementation, Acceptance
-- - D |  ○ CHECK
-- - D |      Verification, Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
+- - D |  ○ Build                     you
+- - D |  ○ Check
+- - D |  ○ Deliver                   you

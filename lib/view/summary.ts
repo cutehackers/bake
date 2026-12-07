@@ -59,9 +59,9 @@ export function summaryText(s: ProgressSummary, opts: { project: boolean }): { h
   const stage = s.stage ?? 'Not started'
   const head =
     s.turn === 'stopped'
-      ? `YOUR TURN · ${stage} stopped · ${s.title}`
+      ? `Your turn: ${stage} stopped · ${s.title}`
       : s.turn === 'waiting'
-        ? `YOUR TURN · ${stage} · ${s.title}`
+        ? `Your turn: ${stage} · ${s.title}`
         : `${stage} · ${s.title}`
   const parts = [
     s.progress,

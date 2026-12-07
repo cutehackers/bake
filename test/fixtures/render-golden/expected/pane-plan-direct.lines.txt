@@ -1,19 +1,15 @@
 - B - |Bake · demo · bake
-- - D |Direct · step 3 of 8
 - - - |
-blue B - |● Now · Plan
-- - - |  Planning the files and connection points
-- - - |  (planner)
-- - D |  Next: Implementation
+- B - |● Planner is planning the files and connection
+- B - |  points
+- - D |  Then: Implementation
+- - D |step 3 of 8 · Direct
 - - - |
-green - - |  ✓ UNDERSTAND
-- - D |      Intake, Triage → Direct
-blue B - |  ● BUILD
+green - - |  ✓ Understand
+blue B - |  ● Build
 blue B - |    ● Plan                    you
 - - D |    ○ Implementation
 - - D |    ○ Acceptance
-- - D |  ○ CHECK
-- - D |      Verification, Code review
-- - D |  ○ DELIVER                   you
-- - D |      Handoff
-- - D |  Not on this route: Design
+- - D |  ○ Check
+- - D |  ○ Deliver                   you
+- - D |  Skipped for this change: Design

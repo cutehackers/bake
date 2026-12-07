@@ -1,10 +1,10 @@
 - B - |factory floor
-yellow B - |  ⏸ YOUR TURN · Build ? stopped · Stop work
-- - D |    Route not announced · step 2 · other/T5 · running
-yellow B - |  ⏸ YOUR TURN · Spec review · Demo spec title
-- - D |    Design-first · step 5 of 12 · demo/T2 · session aaaa1111 · waiting
+yellow B - |  ⏸ Your turn: Build ? stopped · Stop work
+- - D |    step 2 · picking how to make this change · other/T5 · running
+yellow B - |  ⏸ Your turn: Spec review · Demo spec title
+- - D |    Design first · step 5 of 12 · demo/T2 · session aaaa1111 · waiting
 - B - |  ● Implementation · Fix login
-- - D |    Design-first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222 · running
+- - D |    Design first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222 · running
 - B - |  ○ Not started · S-gone
 - - D |    other/T7 · queued · unattended
 - B - |  ○ Not started · Bump the parser & <keep> the tests

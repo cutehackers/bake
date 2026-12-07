@@ -33,13 +33,13 @@ test('node statuses: done, current, waiting, skipped (on route, passed), pending
 // D45 §3.9: what the own-session pane adds when the session points at a task record.
 const taskCtx = (over: Partial<PaneTaskContext> = {}): PaneTaskContext => ({ id: 't-1', title: 'Fix login', holder: 'sess-A', mine: true, ended: null, archived: false, ...over })
 
-test('D45 ended, abandoned and archived tasks say so on the task line', () => {
+test('D45, D128 D4: ended, abandoned and archived tasks say so at the end of the context line', () => {
   const s = state({ stage: 'handoff', route: 'direct' })
-  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'pr' })).task, 'Task: Fix login · ended (PR opened)')
-  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'abandoned' })).task, 'Task: Fix login · abandoned')
-  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'pr', archived: true })).task, 'Task: Fix login · archived')
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'pr' })).context, 'Fix login · step 8 of 8 · PR opened')
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'abandoned' })).context, 'Fix login · step 8 of 8 · abandoned')
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ ended: 'pr', archived: true })).context, 'Fix login · step 8 of 8 · archived')
   // No title: the task id stands in.
-  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: null })).task, 'Task: t-1')
+  assert.equal(paneModel(BAKE_GRAPH, s, 'bake', taskCtx({ title: null })).context, 't-1 · step 8 of 8 · Direct')
 })
 
 // D54 4.1: the copy notice keeps the person's HOME out of the screen.
@@ -96,7 +96,7 @@ test('A115 progressSummary: stage and progress are the paneModel values for the 
   }
   const first = progressSummary(BAKE_GRAPH, view({ state: cases[0] }), sumOpts())
   assert.equal(first.stage, 'Spec review')
-  assert.equal(first.progress, 'Design-first · step 5 of 12')
+  assert.equal(first.progress, 'Design first · step 5 of 12')
   // The uncertain mark stays on the label, the route arrow does not.
   assert.equal(progressSummary(BAKE_GRAPH, view({ state: cases[1] }), sumOpts()).stage, 'Implementation ?')
   assert.equal(progressSummary(BAKE_GRAPH, view({ state: cases[2] }), sumOpts()).stage, 'Triage')
@@ -158,11 +158,11 @@ test('A119 a picked task says who holds it and that it is view only', () => {
   const st = { ...emptyState('s', 'p', 0), stage: 'spec-review' as const, route: 'design-first', waiting: true }
   const ctx = { id: 'T1', title: 'x', holder: 'bbbb2222-session', mine: false, ended: null, archived: false, picked: true }
   const held = paneModel(graph, st, 'bake', ctx)
-  assert.equal(held.elsewhere, 'Held by session bbbb2222 · view only')
-  assert.equal(held.card.body, 'Answer in the other session.')
-  assert.equal(paneModel(graph, st, 'bake', { ...ctx, holder: null }).elsewhere, 'No session holds it · view only')
-  // Without `picked`, another session's task keeps the D45 line.
-  assert.match(String(paneModel(graph, st, 'bake', { ...ctx, picked: false }).elsewhere), /^Continued in session bbbb2222/)
+  assert.match(String(held.context), / · view only$/)
+  assert.equal(held.card.heading, 'Your turn: Answer in the session that holds this task')
+  assert.match(String(paneModel(graph, st, 'bake', { ...ctx, holder: null }).context), / · view only$/)
+  // Without `picked`, another session's task says only who holds it.
+  assert.match(String(paneModel(graph, st, 'bake', { ...ctx, picked: false }).context), / · held by another session$/)
 })
 
 // spec 2026-11-24-pane-workflow-docs A2, A12, A13, A17 (D1, D11, D12, D14): pane Files from workflowDocs.

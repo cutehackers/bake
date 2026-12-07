@@ -1,8 +1,8 @@
 // Terminal drawing (D16, D21, D27; spec 2026-11-24-arch-restructure D10): the view models as styled lines. This file
 // adds marks, indents, colour, width and wrapping; every word comes from lib/view.
 
-import type { NodeStatus, PaneModel } from '../view/pane.ts'
-import { offRouteText, YOU_TAG } from '../view/pane.ts'
+import type { NodeStatus, PaneModel, PaneSpecLink } from '../view/pane.ts'
+import { CARD_LINES, offRouteText, YOU_TAG } from '../view/pane.ts'
 import type { ProgressSummary } from '../view/summary.ts'
 import { summaryText } from '../view/summary.ts'
 import type { FileGroup } from '../view/files.ts'
@@ -16,11 +16,14 @@ export interface TermLine {
   color?: string
   bold?: boolean
   dim?: boolean
-  // main:D122: the branch line, so the mod can put the VS Code button beside it.
-  role?: 'branch'
+  // main:D122: the branch line, so the mod can put the VS Code button beside it. D128 D7: the spec button line, which
+  // the mod draws as a Link.
+  role?: 'branch' | 'spec'
 }
 
-const MARK: Record<NodeStatus, string> = { done: '✓', current: '●', waiting: '⏸', skipped: '–', pending: '○', 'off-route': ' ' }
+// D128 D6: three shapes (past, now, left); the person's turn pauses the now shape, and a skipped step is a left one
+// with `skipped` beside it.
+const MARK: Record<NodeStatus, string> = { done: '✓', current: '●', waiting: '⏸', skipped: '○', pending: '○', 'off-route': ' ' }
 
 const TERM_COLOR: Partial<Record<NodeStatus, string>> = { done: 'green', current: 'blue', waiting: 'yellow' }
 
@@ -59,28 +62,37 @@ function row(left: string, right: string, cols: number): string[] {
 
 export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const lines: TermLine[] = []
-  push(lines, cols, { text: m.title, bold: true })
-  // D121: the branch under the title, cut to the pane width.
-  if (m.branch) lines.push({ text: clip(m.branch, cols), dim: true, role: 'branch' })
-  // D54: the spec line is never wrapped; a long title is cut to the pane width.
-  if (m.spec) lines.push({ text: clip(m.spec, cols) })
-  if (m.task) push(lines, cols, { text: m.task })
-  if (m.elsewhere) push(lines, cols, { text: m.elsewhere, color: 'yellow' })
-  if (m.progress) push(lines, cols, { text: m.progress, dim: true })
+  // D128 I1: every line above the stages is one line, cut to the pane width, so their count is fixed.
+  const one = (line: TermLine) => lines.push({ ...line, text: clip(line.text, cols) })
+  one({ text: m.title, bold: true })
+  // D121: the branch under the title.
+  if (m.branch) one({ text: m.branch, dim: true, role: 'branch' })
   lines.push({ text: '' })
+  // D128 D1, D3: the one thing now. Yellow is the person's turn only.
   const mark = m.card.kind === 'you' ? '⏸' : m.card.kind === 'now' ? '●' : '○'
-  const color = m.card.kind === 'you' ? 'yellow' : m.card.kind === 'now' ? 'blue' : undefined
-  push(lines, cols, { text: `${mark} ${m.card.heading}`, color, bold: true })
-  push(lines, cols, { text: `  ${m.card.body}` })
-  if (m.card.next) push(lines, cols, { text: `  ${m.card.next}`, dim: true })
+  // The one thing is never cut: it wraps, and each extra line it takes drops one card line from the end instead.
+  const heading = wrap(`${mark} ${m.card.heading}`, Math.max(12, cols)).map((l, i) => (i ? '  ' + l : l))
+  for (const l of heading) lines.push({ text: l, bold: true, ...(m.card.kind === 'you' ? { color: 'yellow' } : {}) })
+  const body: TermLine[] = [
+    ...m.card.lines.map((l) => ({ text: `  ${l}` })),
+    ...(m.card.spec ? [{ text: `  ${specButtonText(m.card.spec)}`, role: 'spec' as const }] : []),
+    ...(m.card.check ? [{ text: `  ${m.card.check}`, dim: true }] : []),
+    ...(m.card.next ? [{ text: `  ${m.card.next}`, dim: true }] : []),
+  ]
+  // The spec button is what the person presses, so it is the last to go.
+  const room = Math.max(0, Math.min(body.length, CARD_LINES - heading.length))
+  while (body.length > room) {
+    const at = body.map((l) => l.role !== 'spec').lastIndexOf(true)
+    if (at < 0) break
+    body.splice(at, 1)
+  }
+  for (const l of body) one(l)
+  if (m.context) one({ text: m.context, dim: true })
   lines.push({ text: '' })
   for (const p of m.phases) {
     const active = p.status === 'current'
     for (const t of row(`  ${MARK[p.status]} ${p.label}`, p.you ? YOU_TAG : '', cols)) lines.push({ text: t, color: TERM_COLOR[p.status], bold: active, dim: !active && p.status !== 'done' })
-    if (!p.open) {
-      push(lines, cols, { text: `      ${p.summary}`, dim: true })
-      continue
-    }
+    if (!p.open) continue
     for (const st of p.steps) {
       const on = st.status === 'current' || st.status === 'waiting'
       for (const t of row(`    ${MARK[st.status]} ${st.label}`, st.note || (st.you ? YOU_TAG : ''), cols)) {
@@ -92,6 +104,11 @@ export function renderLines(m: PaneModel, cols = 48): TermLine[] {
   const off = offRouteText(m)
   if (off) push(lines, cols, { text: `  ${off}`, dim: true })
   return lines
+}
+
+// D128 D7: the spec button's text: the file kind as a badge, then what a press does.
+export function specButtonText(s: PaneSpecLink): string {
+  return `[${s.html ? 'HTML' : 'MD'}] ${s.label}`
 }
 
 // Two lines: what stage and whose turn (bold, a mark in front), then where on the route and which task (dim).
