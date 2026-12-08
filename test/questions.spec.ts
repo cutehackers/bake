@@ -43,11 +43,24 @@ test('D131, D136: /bake tries first, deletes the spike code, and writes a short 
   const skill = read('skills/bake/SKILL.md')
   assert.match(skill, /- \*\*spike-first\*\*:/)
   const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first'))
-  for (const part of ['clean working tree', 'git restore', 'git clean', 'bake spec skeleton', '`X` block', '`by: 시험 (X<n>)`', '`M` block', 'from, rel, to, at', 'always ask the plan gate', '`O` blocks', 'spec gate']) {
+  for (const part of ['clean working tree', 'restore .', 'clean -fd', 'bake spec skeleton', '`X` block', '`by: 시험 (X<n>)`', '`M` block', 'from, rel, to, at', 'always ask the plan gate', '`O` blocks', 'spec gate']) {
     assert.ok(spike.includes(part), `spike-first misses "${part}"`)
   }
   for (const gone of ['spike.md', 'bake/spike-<slug>', 'bake route design-first']) assert.ok(!spike.includes(gone), `spike-first still has "${gone}"`)
   assert.match(skill, /`at` of each `M` block/)
+})
+
+test('D136: the spike code goes before the spec folder is made, and the minimap `at` is set before the review', () => {
+  const skill = read('skills/bake/SKILL.md')
+  const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first'))
+  // In project mode `bake spec new` makes an untracked folder in the repository; `git clean -fd` would delete it.
+  assert.ok(spike.indexOf('clean -fd') >= 0 && spike.indexOf('clean -fd') < spike.indexOf('bake spec new'), 'spike-first deletes the spike code before `bake spec new`')
+  assert.match(spike, /git rev-parse --show-toplevel/, 'the spike is deleted from the repository root')
+  // An `at` change is not an evidence-only commit: after the review it leaves HEAD without verify and review records.
+  const deliver = skill.slice(skill.indexOf('`bake stage verify`: run `bake verify` once'), skill.indexOf('`bake stage review`: dispatch'))
+  assert.match(deliver, /`at` of each `M` block/, 'the `at` is set in the commit step, before the review')
+  const handoff = skill.slice(skill.indexOf('`bake stage handoff`: when this change'))
+  assert.ok(!/`at` of each `M` block/.test(handoff.slice(0, handoff.indexOf('bake handoff --title'))), 'handoff no longer edits `at`')
 })
 
 test('D136: the specifier writes the minimap and knows by: 시험', () => {

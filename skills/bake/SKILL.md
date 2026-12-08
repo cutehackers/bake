@@ -140,16 +140,18 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 Try the design before writing about it (D131), then keep only the answer, as a short spec (D136).
 
 1. `bake stage research`. Start only from a clean working tree (`git status --porcelain` empty; commit
-   first otherwise). Run `bake spec new <slug> --task <task-id>` and `bake spec skeleton <spec-id>`
-   (unattended: the folder as in design-first step 2). Write at most three questions the spike must answer.
+   first otherwise). Write at most three questions the spike must answer.
 2. For each question write the smallest code that runs and answers it, on the feature branch; no tests,
    nothing polished, no commit. Note the command you ran and what it printed.
-3. `bake stage spec`. Write the short spec in that file yourself, same form as any spec, other sections left
+3. Delete the spike first, from the repository root: `git -C "$(git rev-parse --show-toplevel)" restore .`
+   and `git -C "$(git rev-parse --show-toplevel)" clean -fd` (the tree was clean before it). In project mode
+   the spec folder is untracked too, so making it before would delete it. Then `bake stage spec`: run
+   `bake spec new <slug> --task <task-id>` and `bake spec skeleton <spec-id>` (unattended: the folder as in
+   design-first step 2), and write the short spec in that file yourself, same form as any spec, other sections left
    empty: in Problem one `X` block per answer (source: the command and its result, never the code, D32); in
    Design one `M` block (fields from, rel, to, at) per concept the change adds or rewires, its title one
    sentence like "주문은 환불 요청을 가진다", `at` where it will live; in Decisions one `D` block per thing the
    spike settled, `by: 시험 (X<n>)` with that `X` in `basis`; in Acceptance criteria `A` blocks covering them.
-   Then delete the spike: `git restore .` and `git clean -fd` (the tree was clean before it).
    `bake spec index <spec-id>`, `bake spec check <spec-id>`, fix until it passes.
 4. List what the spike did not settle: what only the person can choose (scope, behavior they want,
    wording, look) and what the try could not show.
@@ -260,7 +262,9 @@ When an existing test looks wrong against the spec or the request, do not change
 2. `bake stage verify`: run `bake verify` once, here. It runs the adapter's verify command, counts the
    tests that ran, and records the result for this commit. When it fails, run `bake stage implement`, fix,
    then `bake stage verify` and rerun until it passes.
-3. Commit on the feature branch: `git add <paths>` by name, then `git commit -m "<type>(<scope>): <summary>"`
+3. When the spec has `M` blocks, first set the `at` of each `M` block to where the change put it, then run
+   `bake spec index` and `bake spec check` again; a later `at` change would lose this commit's records.
+   Commit on the feature branch: `git add <paths>` by name, then `git commit -m "<type>(<scope>): <summary>"`
    in the style of `git log --oneline -10`. `git status --short` must print nothing. Run `bake verify`
    again after the commit so the record matches HEAD. When it prints `review: no bake-reviewer Ready record`,
    step 4 is due for this commit: do not hand off before it (D126).
@@ -282,8 +286,6 @@ When an existing test looks wrong against the spec or the request, do not change
    line by hand. When the spec file is in the repository, commit only that file. Do not run the review or
    the verification again: `bake handoff` uses the previous commit's review and verify records when the
    new commit changes only `evidence` lines.
-   When the spec has `M` blocks, first set the `at` of each `M` block to where the change put it, then run
-   `bake spec index` and `bake spec check` again.
    Then run `bake handoff --title "<PR title>" --body "<PR body>"` (the body inline, in
    quotes; do not write a body file). When this change has a spec folder and the spec lives in
    `$BAKE_HOME` (user mode, no adapter `specs_dir` or `layout`), the body carries a spec summary so reviewers see
