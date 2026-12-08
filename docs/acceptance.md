@@ -407,3 +407,13 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
 - **아직 사람이 확인할 것(A11, R1)**: 실제 Claude Code 세션은 돌리지 않았다. scratch 저장소에서 `bin/bake dev`로 대화형 세션과 worktree 세션의
   pane 단계, Files, floor가 전과 같은지, 무인 작업 하나가 tick으로 PR까지 가는지, mod의 맥락 git이 세션 cwd에서 도는지(R1, 코드는 `{ cwd }`를
   넘기고 `mod/tests/task.test.ts`가 본다) 확인해야 한다. mod는 pass를 하나씩 돌린다. 다른 pass가 도는 중에 온 prompt, tool call, turn은 자기 pass를 줄에 넣고 기다리지 않고 넘어가며, floor가 열린 동안의 tick은 pass가 돌면 버린다(리뷰 발견1, `mod/tests/task.test.ts`). 자기 pass가 바로 시작한 effect가 멈추면 그 이벤트는 전처럼 기다린다.
+
+## D128 pane 할 일 하나: 실제 claude 확인 (2026-12-08)
+
+- **터미널 pane(실제 `claude`)**: scratch 저장소(remote `example/pane-demo`, adapter 없음)와 임시 `BAKE_HOME`에서 `bin/bake dev`로 세션을 열고
+  `bake task new`, `bake spec new`, HTML spec 복사, `bake spec index`, `bake route design-first && bake stage spec`을 차례로 돌렸다. spec 단계에서
+  pane이 inbox 항목을 `▸ Approve the retry limit for uploads?`로 그렸고, Files에 `HTML Spec`과 `[Open in browser] [Show in Finder]`,
+  폴더에 `[Show in Finder]`가 나왔다. 사람 차례 화면은 세션이 끝나 터미널에서 읽지 못했다.
+- **Desktop pane**: Desktop 앱 세션은 설치된 bake 0.8.0을 싣는다. 그래서 이 checkout의 SVG pane은 앱에 띄우지 않았다. 대신 mod의 `view()`가
+  Desktop surface에 만드는 실제 요소 트리를 HTML로 그려 보았다(agent 차례, 사람 차례에 접힌 inbox, inbox 항목을 눌러 펼친 화면).
+  위 그림, spec 버튼과 inbox, 아래 단계 그림이 터미널과 같은 순서로 나왔다. 앱 안의 실제 모양(버튼 색, 두 그림 사이 간격)은 배포 뒤 사람이 본다.
