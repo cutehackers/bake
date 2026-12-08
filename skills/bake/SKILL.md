@@ -142,7 +142,15 @@ Try the design before writing about it (D131), then keep only the answer, as a s
 1. `bake stage research`. Start only from a clean working tree (`git status --porcelain` empty; commit
    first otherwise). Write at most three questions the spike must answer.
 2. For each question write the smallest code that runs and answers it, on the feature branch; no tests,
-   nothing polished, no commit. Note the command you ran and what it printed.
+   nothing polished, no commit. Note the command you ran and what it printed. There is no time limit:
+   after each question say one line, `시험 <n>/<N>: <질문> → 답: <결과>. 계속` (D137).
+   Switch to design-first without asking when any of these holds: the answer needs a change to a public
+   contract, a module boundary, security, or a dependency; the smallest spike code spans more than one
+   module; the same question gave no answer after trying twice. Then delete the spike code with the two
+   commands of step 3 (`restore .`, `clean -fd`), say in one line which criterion hit and what the spike
+   found, run `bake route design-first`, and continue from design-first step 1 with what it found written in
+   the brief as `[확인]` items. What only the person can choose (look, feel, wording) is not a reason to
+   switch: it becomes an `O` block in step 4.
 3. Delete the spike first, from the repository root: `git -C "$(git rev-parse --show-toplevel)" restore .`
    and `git -C "$(git rev-parse --show-toplevel)" clean -fd` (the tree was clean before it). In project mode
    the spec folder is untracked too, so making it before would delete it. Then `bake stage spec`: run
