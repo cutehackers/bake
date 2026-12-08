@@ -119,9 +119,22 @@ const SECTION_OF: Record<Exclude<BlockKind, 'X'>, number> = { I: 4, M: 4, D: 5, 
 // D136: a minimap relation. `rel` is a lowerCamel verb phrase, `from`/`to` are concept names (not files), `at` lists code
 // places. M blocks are not reference targets: prose such as "M4" in older specs stays plain text.
 const REL = /^[a-z][A-Za-z0-9]*$/
-const FILE_LIKE = /[/\\]|\.[A-Za-z0-9]{1,5}$/
-const CODE_PLACE = /^[^\s,#:@]*[/.][^\s,#:@]*(?:#[A-Za-z_$][\w$.]*|:\d+(?:-\d+)?@[0-9a-f]{7,40})?$/
+// A file path: no space, a slash, and an extension or a trailing slash (`lib/order.ts`, `lib/order/`), or a bare
+// code file name that starts in lower case (`order.ts`). Concept names such as `Node.js`, `CI/CD` or `API v1.2` pass.
+const FILE_LIKE = /^(?=\S+$)(?:.*[/\\].*(?:\.[A-Za-z0-9]{1,5}|[/\\])|[a-z_][\w-]*\.(?:[cm]?[jt]sx?|dart|py|go|rs|java|kts?|swift|rb|php|cs|c|h|cpp|hpp|json|ya?ml|toml|md|html|css|scss|sql|sh))$/
+// A code place: a path with `/` or `.` that does not end in `.` (so `e.g.` is prose), or a build file without an
+// extension; then an optional `#Symbol` or `:lines@sha`.
+const CODE_PLACE = /^(?:[^\s,#:@]*[/.][^\s,#:@]*[^\s,#:@.]|[A-Z][A-Za-z]*file|BUILD(?:\.bazel)?|WORKSPACE)(?:#[A-Za-z_$][\w$.]*|:\d+(?:-\d+)?@[0-9a-f]{7,40})?$/
 const TRIED = /^시험 \((.+)\)$/
+
+// §4.4.2, D85: `check` lists test file paths (no spaces), then optionally `수동: <할 일>` as free text. A shell
+// command (`node --test …`) has spaces in a path item (D138).
+function validCheck(v: string): boolean {
+  const i = v.indexOf('수동:')
+  const paths = (i < 0 ? v : v.slice(0, i)).split(',').map((x) => x.trim()).filter((x) => x !== '')
+  if (i < 0 && paths.length === 0) return false
+  return paths.every((x) => !/\s/.test(x))
+}
 
 // --- 바이트와 해시 ---
 
@@ -599,6 +612,7 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
       if (f.name === 'rel' && f.value && !REL.test(f.value)) err(b.file, f.line, b.id, `모르는 값: rel: ${f.value}`)
       if ((f.name === 'from' || f.name === 'to') && f.value && FILE_LIKE.test(f.value)) err(b.file, f.line, b.id, `개념 이름이 아니다: ${f.name}: ${f.value} (코드 자리는 at에 적는다)`)
       if (f.name === 'at' && f.value && !f.value.split(',').every((x) => CODE_PLACE.test(x.trim()))) err(b.file, f.line, b.id, `모르는 값: at: ${f.value}`)
+      if (f.name === 'check' && f.value && !validCheck(f.value)) err(b.file, f.line, b.id, `check는 테스트 파일 경로나 수동: <할 일>이다: ${f.value}`)
     }
     for (const r of REQUIRED[b.kind]) {
       const f = b.fields.find((x) => x.name === r)
