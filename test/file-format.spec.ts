@@ -116,11 +116,12 @@ const KINDS = [
   'R | risk | What could be wrong | basis | basis',
   'X | fact | a research file of this spec or in Problem | source, basis | source',
   'O | open decision | Open decisions | decides | decides',
+  'M | map relation | Design | from, rel, to, at | from, rel, to',
 ]
 // D85 (spec D8): `units` replaces `acceptance`.
 const FIELDS = ['id', 'title', 'goal', 'units', 'files', 'blockers', 'checks', 'done-when']
 
-test('SPEC §4.4.2 lists the 9 spec sections, the 7 block kinds with their fields, and the 8 task fields', () => {
+test('SPEC §4.4.2 lists the 9 spec sections, the 8 block kinds with their fields, and the 8 task fields', () => {
   const f = specFormat(read('docs/SPEC.md'))
   assert.deepEqual(f.sections, SECTIONS)
   assert.deepEqual(f.kinds, KINDS)

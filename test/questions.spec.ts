@@ -39,13 +39,20 @@ test('A90: SPEC §5 has D56', () => {
   assert.ok(read('docs/SPEC.md').split('\n').some((l) => l.startsWith('| D56 |')))
 })
 
-test('D131: /bake offers spike-first and tries the design on a throwaway branch before any spec', () => {
+test('D131, D136: /bake tries first, deletes the spike code, and writes a short spec with a minimap', () => {
   const skill = read('skills/bake/SKILL.md')
   assert.match(skill, /- \*\*spike-first\*\*:/)
   const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first'))
-  for (const part of ['bake/spike-<slug>', 'Never merge', 'spike.md', 'path:line-range@<spike sha>', 'always ask the plan gate', 'bake route design-first', 'No spec']) {
+  for (const part of ['clean working tree', 'git restore', 'git clean', 'bake spec skeleton', '`X` block', '`by: 시험 (X<n>)`', '`M` block', 'from, rel, to, at', 'always ask the plan gate', '`O` blocks', 'spec gate']) {
     assert.ok(spike.includes(part), `spike-first misses "${part}"`)
   }
+  for (const gone of ['spike.md', 'bake/spike-<slug>', 'bake route design-first']) assert.ok(!spike.includes(gone), `spike-first still has "${gone}"`)
+  assert.match(skill, /`at` of each `M` block/)
+})
+
+test('D136: the specifier writes the minimap and knows by: 시험', () => {
+  const spec = read('agents/bake-specifier.md')
+  for (const part of ['`M` map relation', '시험 (<X ID>)', 'lowerCamel']) assert.ok(spec.includes(part), `specifier misses "${part}"`)
 })
 
 test('D130, D132: /bake asks one decision per question, reads the lint lines, and puts past answers in the brief', () => {

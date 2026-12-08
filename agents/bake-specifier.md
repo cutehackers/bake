@@ -34,16 +34,23 @@ the order below; the fields in "required" must be there. The block kinds, with t
 5. `R` risk, in What could be wrong: basis (required: basis)
 6. `X` fact, in a research file of this spec or in Problem: source, basis (required: source)
 7. `O` open decision, in Open decisions: decides (required: decides)
+8. `M` map relation, in Design: from, rel, to, at (required: from, rel, to)
 
 Field values:
 - `by`: `사람 (<where the person said it>)` for what the person decided, `가정` for what you assumed
-  (add in parentheses what you assumed); list both when a block has both.
+  (add in parentheses what you assumed), `시험 (<X ID>)` for what a spike showed (that `X` also in `basis`);
+  list several when a block has several.
 - `status`: `decided` when the person decided it, `proposed` otherwise.
 - `area`: a list of names. A block with `area: global` goes into every task's slice of the spec: use it
   for what every task must know.
 - `check`: a test file path (several separated by commas), or `수동: <what to run>` for what only a real
   run can check. Never a shell command.
 - `evidence`: leave it empty. The main session fills it after the review.
+- `M` map relation (D136): the minimap of what the change builds, one relation per block, for a reader
+  and for ontology extraction. Title: one sentence with two concepts and a verb ("주문은 환불 요청을 가진다").
+  `from`, `to`: concept names, never file paths. `rel`: a lowerCamel English verb phrase (`hasRefund`).
+  `at`: where it lives in code, `path`, `path#Symbol` or `path:line-range@sha`, comma-separated. M blocks are
+  never referenced. Write one for each concept the change adds or rewires.
 
 Relations live only in five fields:
 - `basis`: the facts, decisions and invariants that must be true for this block to be true.

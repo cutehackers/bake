@@ -228,7 +228,7 @@ function validateRule(r: StageRule, path: string): ValidationError[] {
 export const BAKE_GRAPH: Graph = {
   routes: [
     { id: 'direct', label: 'Direct' },
-    // D131: try the design in throwaway code first; a spec only when decisions remain.
+    // D131, D136: try the design in throwaway code first, then write a short spec; its gate only when decisions remain.
     { id: 'spike-first', label: 'Try first' },
     { id: 'design-first', label: 'Design first' },
     { id: 'research-first', label: 'Research first' },
@@ -239,8 +239,8 @@ export const BAKE_GRAPH: Graph = {
     { id: 'triage', label: 'Triage' },
     { id: 'research', label: 'Research', routes: ['research-first', 'spike-first'] },
     { id: 'interview', label: 'Interview', routes: ['design-first', 'research-first'] },
-    { id: 'spec', label: 'Spec', routes: ['design-first', 'research-first'] },
-    { id: 'spec-review', label: 'Spec review', routes: ['design-first', 'research-first'] },
+    { id: 'spec', label: 'Spec', routes: ['design-first', 'research-first', 'spike-first'] },
+    { id: 'spec-review', label: 'Spec review', routes: ['design-first', 'research-first', 'spike-first'] },
     { id: 'slice', label: 'Task breakdown', routes: ['design-first', 'research-first'] },
     { id: 'plan', label: 'Plan' },
     { id: 'implement', label: 'Implementation' },

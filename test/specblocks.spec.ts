@@ -831,3 +831,47 @@ test('D8 setEvidence writes the value as one line with no HTML comment opener', 
   assert.equal(line, '- evidence: ok &lt;!-- hidden second line --&gt;')
   assert.equal(out.split('\n').length, text.split('\n').length)
 })
+
+// --- D136: 미니맵(M 블록)과 시험이 정한 결정 ---
+
+const MAP = '### M1. 주문은 환불 요청을 가진다\n- from: 주문\n- rel: hasRefund\n- to: 환불 요청\n- at: lib/order.ts#Order, lib/refund.ts:10-30@abc1234\n\n지도 본문.\n'
+const withMap = (m = MAP) => alphaText.replace('불변 본문 GLOBALI.\n', `불변 본문 GLOBALI.\n\n${m}`)
+
+test('D136 an M block in Design with from, rel, to and code places passes and is read as kind M', () => {
+  const r = checkAlpha(withMap())
+  assert.deepEqual(errorsOf(r), [])
+  const m = alpha(withMap()).blocks.find((b) => b.id === 'M1')
+  assert.equal(m?.kind, 'M')
+  assert.equal(m?.section, 4)
+})
+
+test('D136 each M block violation is one error line', () => {
+  const cases: [string, string, RegExp][] = [
+    ['자리', alphaText.replace('D1 본문 BODYD1.\n', `D1 본문 BODYD1.\n\n${MAP}`), /M1: 자리와 맞지 않는 종류: M는 §4/],
+    ['rel 없음', withMap(MAP.replace('- rel: hasRefund\n', '')), /M1: 필수 필드가 없다: rel/],
+    ['rel 꼴', withMap(MAP.replace('hasRefund', 'has refund')), /M1: 모르는 값: rel: has refund/],
+    ['from이 경로', withMap(MAP.replace('- from: 주문', '- from: lib/order.ts')), /M1: 개념 이름이 아니다: from: lib\/order\.ts/],
+    ['to가 파일', withMap(MAP.replace('- to: 환불 요청', '- to: refund.ts')), /M1: 개념 이름이 아니다: to: refund\.ts/],
+    ['at 꼴', withMap(MAP.replace(/- at: .*/, '- at: 코드 어딘가')), /M1: 모르는 값: at: 코드 어딘가/],
+  ]
+  for (const [name, text, re] of cases) {
+    const r = checkAlpha(text)
+    assert.equal(r.errors.length, 1, `${name}:\n${errorsOf(r).join('\n')}`)
+    assert.match(errorsOf(r)[0], re, name)
+  }
+})
+
+test('D136 text on the at line is a code place, not a block reference', () => {
+  assert.deepEqual(errorsOf(checkAlpha(withMap(MAP.replace(/- at: .*/, '- at: src/D9.ts, src/X3.ts#F7')))), [])
+})
+
+test('D136 by: 시험 (X1) needs that fact in basis and must name a fact', () => {
+  const tried = alphaText.replace('### D2. 둘째 결정\n- by: 가정\n- status: proposed\n- basis: D1', '### D2. 둘째 결정\n- by: 시험 (X1)\n- status: decided\n- basis: D1, X1')
+  assert.deepEqual(errorsOf(checkAlpha(tried)), [])
+  const noBasis = checkAlpha(tried.replace('- basis: D1, X1', '- basis: D1'))
+  assert.equal(noBasis.errors.length, 1, errorsOf(noBasis).join('\n'))
+  assert.match(errorsOf(noBasis)[0], /D2: .*X1/)
+  const notFact = checkAlpha(tried.replace('- by: 시험 (X1)', '- by: 시험 (D1)').replace('- basis: D1, X1', '- basis: D1'))
+  assert.equal(notFact.errors.length, 1, errorsOf(notFact).join('\n'))
+  assert.match(errorsOf(notFact)[0], /D2: 시험의 근거가 X 블록이 아니다: D1/)
+})

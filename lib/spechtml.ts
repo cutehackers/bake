@@ -10,7 +10,7 @@
 //   </article>
 // one field per line, the last field line (or the start line when there is none) closing the tag with `>`.
 
-export const BLOCK_START = /^\s*<article\s+class="block"\s+id="([DIAFRXO])(\d+)"(\s*>)?\s*$/
+export const BLOCK_START = /^\s*<article\s+class="block"\s+id="([DIAFRXOM])(\d+)"(\s*>)?\s*$/
 export const FIELD_ATTR = /^\s+data-([a-z][a-z_-]*)="([^"]*)"(\s*>)?\s*$/
 export const BLOCK_END = /^\s*<\/article>\s*$/
 
