@@ -229,6 +229,12 @@ gives the task, `step 5 of 12` and the route. Inbox items waiting on you come ne
 (Understand, Design, Build, Check, Deliver), with only the current phase opened up. `✓` is done, `●` is now, `⏸` is waiting on you, `○` is not
 yet or skipped, and stages where you step in carry `you` ahead of time. When bake is not sure of the stage, it adds `?`.
 
+On Desktop the pane is a picture with the same words. The card's colour says whose turn it is: amber for yours, blue while an agent
+works, grey before the task starts. A matching mark sits in front of the first line. The stages use a green check for done, a blue
+ring for now, an amber pause sign for waiting on you, and a grey ring for not yet. Colour marks only these shapes; the text keeps the
+theme's own colour, so it stays readable in light and dark themes. The inbox item is a plain button with its title. Long lines wrap
+instead of being cut, and Korean text wraps inside the card as well.
+
 ## Features
 
 | Feature                     | How                                         | What it does                                                                                                                                                               |
