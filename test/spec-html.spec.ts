@@ -286,3 +286,14 @@ test('D119 (5): htmlToText keeps a <pre> block as written, in a code fence', () 
   const t = htmlToText('<!DOCTYPE html>\n<body>\n<p>코드:</p>\n<pre><code>  if (a &lt; b) {\n    y()\n  }</code></pre>\n<p>끝.</p>\n</body>\n')
   assert.equal(t, '코드:\n\n```\n  if (a < b) {\n    y()\n  }\n```\n\n끝.\n')
 })
+
+test('D136: an HTML M block in Design reads as kind M with its fields and passes check', () => {
+  const m = '<article class="block" id="M1"\n  data-from="주문"\n  data-rel="hasRefund"\n  data-to="환불 요청"\n  data-at="lib/order.ts#Order">\n<h3>M1. 주문은 환불 요청을 가진다</h3>\n</article>\n'
+  const text = html.replace('<h3>I1. 불변</h3>\n<p>언제나 참.</p>\n</article>\n', (x) => x + m)
+  const s = parse(text, 'html')
+  const b = s.blocks.find((x) => x.id === 'M1')
+  assert.equal(b?.kind, 'M')
+  assert.equal(b?.section, 4)
+  assert.deepEqual(b?.fields.map((f) => f.name), ['from', 'rel', 'to', 'at'])
+  assert.deepEqual(reasons(checkSpec(parse(indexed(text, 'html'), 'html'))), reasons(checkSpec(parse(indexed(html, 'html'), 'html'))))
+})

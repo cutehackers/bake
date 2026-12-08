@@ -257,9 +257,23 @@ test('D131: `bake route spike-first` is captured, and a later design-first repla
   ])
   assert.equal(t.route, 'design-first')
   assert.equal(t.stage, 'spec')
-  // The built-in graph shows research on the spike route, and no spec stages there.
+  // The built-in graph shows research and the short spec (D136) on the spike route, no interview or slice.
   const g = builtinAdapter('p').graph
   assert.deepEqual(g.routes.map((r) => r.id), ['direct', 'spike-first', 'design-first', 'research-first'])
   const on = (id: string) => g.nodes.filter((n) => !n.routes || n.routes.includes(id)).map((n) => n.id)
-  assert.deepEqual(on('spike-first'), ['intake', 'triage', 'research', 'plan', 'implement', 'accept', 'verify', 'review', 'handoff'])
+  assert.deepEqual(on('spike-first'), ['intake', 'triage', 'research', 'spec', 'spec-review', 'plan', 'implement', 'accept', 'verify', 'review', 'handoff'])
+})
+
+test('D136: on spike-first the short spec and its gate are stages of the same route', () => {
+  const nodes = builtinAdapter('p').graph.nodes
+  for (const id of ['research', 'spec', 'spec-review']) assert.ok(nodes.find((n) => n.id === id)?.routes?.includes('spike-first'), id)
+  for (const id of ['interview', 'slice']) assert.ok(!nodes.find((n) => n.id === id)?.routes?.includes('spike-first'), id)
+  const s = run(builtinAdapter('p'), [
+    { kind: 'prompt', text: '/bake try the cache' },
+    pre('Bash', { command: 'bake stage triage && bake route spike-first' }),
+    pre('Bash', { command: 'bake stage research' }),
+    pre('Bash', { command: 'bake stage spec' }),
+  ])
+  assert.equal(s.route, 'spike-first')
+  assert.equal(s.stage, 'spec')
 })

@@ -170,7 +170,7 @@ test('D131: the try-first route says what it does, and triage offers it', () => 
   const s = state({ stage: 'research', route: 'spike-first', done: ['intake', 'triage'] })
   const m = paneModel(BAKE_GRAPH, s, 'bake', mine)
   assert.equal(m.card.heading, 'Bake is trying it out in throwaway code')
-  assert.equal(m.context, 'Add CSV export · step 3 of 9 · Try first')
+  assert.equal(m.context, 'Add CSV export · step 3 of 11 · Try first')
   // Research on its own route still researches.
   assert.equal(paneModel(BAKE_GRAPH, state({ stage: 'research', route: 'research-first', done: ['intake', 'triage'] }), 'bake').card.heading, 'Bake is researching the open questions')
 })

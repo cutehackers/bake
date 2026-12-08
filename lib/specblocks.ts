@@ -5,7 +5,7 @@
 
 import { BLOCK_END, BLOCK_START, FIELD_ATTR, bodyLine, escapeHtml, evidenceAttr, htmlToText, inlineText, isHtmlSpec, unescapeHtml, visibleLines } from './spechtml.ts'
 
-export type BlockKind = 'D' | 'I' | 'A' | 'F' | 'R' | 'X' | 'O'
+export type BlockKind = 'D' | 'I' | 'A' | 'F' | 'R' | 'X' | 'O' | 'M'
 export type SpecFormat = 'blocks' | 'sections'
 
 export interface SourceFile { path: string; text: string }
@@ -106,15 +106,22 @@ export const FIELD_ORDER: Record<BlockKind, readonly string[]> = {
   R: ['basis'],
   X: ['source', 'basis'],
   O: ['decides'],
+  M: ['from', 'rel', 'to', 'at'],
 }
 export const REQUIRED: Record<BlockKind, readonly string[]> = {
-  D: ['by', 'status'], I: ['by'], A: ['covers', 'check'], F: ['basis'], R: ['basis'], X: ['source'], O: ['decides'],
+  D: ['by', 'status'], I: ['by'], A: ['covers', 'check'], F: ['basis'], R: ['basis'], X: ['source'], O: ['decides'], M: ['from', 'rel', 'to'],
 }
 export const RELATION_FIELDS: readonly string[] = ['basis', 'depends', 'covers', 'replaces', 'decides']
 const FOLLOW = ['basis', 'depends']
 const STATUSES = ['proposed', 'decided']
 /** 종류마다 놓이는 `## <n>.` 절 번호. X는 research 파일이나 §1. */
-const SECTION_OF: Record<Exclude<BlockKind, 'X'>, number> = { I: 4, D: 5, F: 6, R: 7, A: 8, O: 9 }
+const SECTION_OF: Record<Exclude<BlockKind, 'X'>, number> = { I: 4, M: 4, D: 5, F: 6, R: 7, A: 8, O: 9 }
+// D136: a minimap relation. `rel` is a lowerCamel verb phrase, `from`/`to` are concept names (not files), `at` lists code
+// places. M blocks are not reference targets: prose such as "M4" in older specs stays plain text.
+const REL = /^[a-z][A-Za-z0-9]*$/
+const FILE_LIKE = /[/\\]|\.[A-Za-z0-9]{1,5}$/
+const CODE_PLACE = /^[^\s,#:@]*[/.][^\s,#:@]*(?:#[A-Za-z_$][\w$.]*|:\d+(?:-\d+)?@[0-9a-f]{7,40})?$/
+const TRIED = /^시험 \((.+)\)$/
 
 // --- 바이트와 해시 ---
 
@@ -221,7 +228,7 @@ function scan(text: string): Scan {
   return { lines, fence }
 }
 
-const BLOCK_HEAD = /^###\s+([DIAFRXO])(\d+)\.\s*(.*)$/
+const BLOCK_HEAD = /^###\s+([DIAFRXOM])(\d+)\.\s*(.*)$/
 const TABLE_ROW = /^\|\s*([DIAFRXO]\d+)\s*\|([^|]*)/
 const FIELD_LINE = /^- ([a-z][a-z_-]*):[ \t]?(.*)$/
 const isBoundary = (l: string) => /^#{1,3}(\s|$)/.test(l)
@@ -543,7 +550,7 @@ function splitTop(s: string): string[] {
   return out.map((x) => x.trim()).filter(Boolean)
 }
 
-const validBy = (v: string) => splitTop(v).every((p) => /^사람 \(.+\)$/.test(p) || /^가정( \(.+\))?$/.test(p))
+const validBy = (v: string) => splitTop(v).every((p) => /^사람 \(.+\)$/.test(p) || /^가정( \(.+\))?$/.test(p) || TRIED.test(p))
 
 export function formatIssue(i: Issue): string {
   return `${i.file}:${i.line}: ${i.id}: ${i.reason}`
@@ -589,6 +596,9 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
       last = Math.max(last, at)
       if (f.name === 'status' && f.value && !STATUSES.includes(f.value)) err(b.file, f.line, b.id, `모르는 값: status: ${f.value}`)
       if (f.name === 'by' && f.value && !validBy(f.value)) err(b.file, f.line, b.id, `모르는 값: by: ${f.value}`)
+      if (f.name === 'rel' && f.value && !REL.test(f.value)) err(b.file, f.line, b.id, `모르는 값: rel: ${f.value}`)
+      if ((f.name === 'from' || f.name === 'to') && f.value && FILE_LIKE.test(f.value)) err(b.file, f.line, b.id, `개념 이름이 아니다: ${f.name}: ${f.value} (코드 자리는 at에 적는다)`)
+      if (f.name === 'at' && f.value && !f.value.split(',').every((x) => CODE_PLACE.test(x.trim()))) err(b.file, f.line, b.id, `모르는 값: at: ${f.value}`)
     }
     for (const r of REQUIRED[b.kind]) {
       const f = b.fields.find((x) => x.name === r)
@@ -607,7 +617,17 @@ export function checkSpec(spec: ParsedSpec, opts: CheckOptions = {}): CheckResul
     }
     // (1)(2) 관계 필드 줄 밖의 참조. A 블록의 `evidence` 줄은 관계가 아니라 근거 글이라 세지 않는다. 해시도 그 줄을
     // 빼므로(D5), 근거 줄만 바꾼 변경은 check 결과를 바꿀 수 없다(D8).
-    const relLines = new Set(b.fields.filter((f) => RELATION_FIELDS.includes(f.name) || (b.kind === 'A' && f.name === 'evidence')).map((f) => f.line))
+    // D136: `by: 시험 (X<n>)` names a fact that is also in basis (the by line is then a relation line, below).
+    const byField = b.fields.find((f) => f.name === 'by')
+    for (const part of byField?.value ? splitTop(byField.value) : []) {
+      const m = TRIED.exec(part)
+      if (!m) continue
+      for (const { ref } of findRefs(m[1])) {
+        const t = resolveRef(all, b.spec, ref)
+        if (t && t.kind !== 'X') err(b.file, byField!.line, b.id, `시험의 근거가 X 블록이 아니다: ${ref}`)
+      }
+    }
+    const relLines = new Set(b.fields.filter((f) => RELATION_FIELDS.includes(f.name) || (b.kind === 'A' && f.name === 'evidence') || f.name === 'at').map((f) => f.line))
     const byLine = b.fields.find((f) => f.name === 'by')?.line
     const fileLines = refsOf(b.file)
     const lines = fileLines.slice(b.line - 1, b.end)

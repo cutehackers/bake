@@ -134,8 +134,9 @@ New to bake? Start with scenario 1. In each request, state the task, when it is 
 ```
 
 - A new boundary or contract sends it **design first**. bake writes a spec and asks the open decisions as questions.
-- When the design is open but trying it would tell, bake goes **try first**: it writes the smallest throwaway code on a
-  separate branch, then shows you what it learned in one plan question. It writes a spec only for the decisions that remain.
+- When the design is open but trying it would tell, bake goes **try first**: it runs the smallest throwaway code, deletes it,
+  and keeps what it learned as a short spec: the same format as any spec, with a minimap of the change (concepts, relations,
+  where they live in code). It asks a spec question only for the decisions that remain; otherwise one plan question.
 - **You**: read the spec and answer. Approve the task breakdown. bake then implements it task by task.
 
 ### 3. Choose a technology first
@@ -194,7 +195,7 @@ sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft
 
 1. **One task.** `/bake` moves through the stages while bake shows and records them in the pane. Triage picks a route. **Direct** is a
    change that follows an existing pattern in one area, so it skips DESIGN. **Try first** tries the open design in throwaway code and
-   writes a spec only if decisions remain. **Design first** is a change that adds a new boundary or contract.
+   keeps the answer as a short spec, asking about it only if decisions remain. **Design first** is a change that adds a new boundary or contract.
    **Research first** is a change that needs an outside technology chosen first.
 2. **When it needs you.** A gate asks you right in an interactive session. In an unattended run it arrives in the inbox with a notification,
    and the stopped run continues once you answer.
