@@ -269,15 +269,25 @@ function inboxRows(s: State, el: El, dispatch: Dispatch, line: unknown, surface:
   return [button, ...(s.floorOpen === key ? itemDetail(s, el, dispatch, item, surface) : [])]
 }
 
-// D128 D8, D10: under a picture the inbox lines are the same as the terminal's, drawn as text and one button.
+// D128 D8, D10: under a picture the inbox has the terminal's lines, as a theme would draw them: the header in bold,
+// the first item as a real button with its title (a yellow line on a light theme is hard to read), and the count of
+// more in a softer tone.
 function inboxTree(s: State, el: El, dispatch: Dispatch, lines: TermLine[], surface: string): unknown[] {
   if (!lines.length) return []
   const rows: unknown[] = []
   for (const l of lines) {
-    const t = textLines(el.Text, [l])[0]
-    rows.push(...(l.role === 'inbox' ? inboxRows(s, el, dispatch, t, surface) : [t]))
+    if (l.role !== 'inbox') {
+      rows.push(el.Text({ children: [l.text.trim()], ...(l.bold ? { bold: true } : {}), ...(l.dim ? { dimColor: true } : {}) }))
+      continue
+    }
+    const item = firstInboxItem(s)
+    if (!item) continue
+    const key = floorItemKey(item)
+    const label = l.text.trim().replace(/^▸ /, '')
+    rows.push(el.Button({ key: `inbox-${key}`, label, onPress: () => dispatch({ kind: 'floor-item', key }) }))
+    if (s.floorOpen === key) rows.push(...itemDetail(s, el, dispatch, item, surface))
   }
-  return [el.Box({ key: 'inbox', flexDirection: 'column', marginTop: 'xs', children: rows })]
+  return [el.Box({ key: 'inbox', flexDirection: 'column', alignItems: 'flex-start', gap: 'xs', marginTop: 'sm', children: rows })]
 }
 
 // D109: the floor as Box/Text/Button on every screen, drawn from the floor lines. A task row opens that task; an

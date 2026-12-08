@@ -16,7 +16,7 @@ bake never edits your team's skills or settings, and it writes its data only to 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="Desktop pane on the person's turn: the card says to answer 2 open decisions in the spec, with the first decision, the recommended option and a button that opens the HTML spec at that decision"></td>
-    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane while the implementer writes code: a grey card, and under it the inbox item that waits on you as a yellow button"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane while the implementer writes code: a blue card, and under it the inbox item that waits on you as a button"></td>
   </tr>
   <tr>
     <td valign="top"><b>Your turn.</b> The first line says the one thing to do. Here the spec has 2 open decisions: the card shows the first one and the recommended option, and the button opens the spec at that decision.</td>

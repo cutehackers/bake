@@ -8,7 +8,7 @@ import { filesModel, paneResources } from '../lib/view/files.ts'
 import type { FileItem } from '../lib/view/files.ts'
 import type { ProgressSummary } from '../lib/view/summary.ts'
 import { renderFilesLines, renderFloorLines, renderLines, summaryLines } from '../lib/draw/term.ts'
-import { renderFloorSvg, renderSvg } from '../lib/draw/svg.ts'
+import { measure, renderFloorSvg, renderSvg } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
 import { BAKE_GRAPH } from '../lib/adapter.ts'
 import { emptyState } from '../lib/types.ts'
@@ -17,6 +17,9 @@ import { foldRecord } from '../lib/record/fold.ts'
 import type { TaskEvent } from '../lib/record/fold.ts'
 import type { DocRoots } from '../lib/record/docs.ts'
 import { effectiveLayout } from '../lib/speclayout.ts'
+
+// The words an svg shows, its text elements joined by spaces (a wrapped line reads as one).
+const svgWords = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((x) => x[1]).join(' ')
 
 const state = (over: Partial<StageState>): StageState => ({ ...emptyState('s', 'team-app', 0), ...over })
 const text = (s: StageState, skill = 'team-flow') => renderLines(paneModel(BAKE_GRAPH, s, skill), 80).map((l) => l.text).join('\n')
@@ -97,7 +100,9 @@ test('svg: same words, escaped labels, a card and one marker per step', () => {
   const s = state({ stage: 'spec-review', route: 'design-first', done: ['intake', 'triage', 'spec'], waiting: true })
   const svg = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 360)
   assert.match(svg, /^<svg /)
-  assert.match(svg, /⏸ Your turn: Approve the spec in the chat/)
+  // The card heading may wrap over two text lines; the marker icon replaces the ⏸ glyph.
+  assert.match(svgWords(svg), /Your turn: Approve the spec in the chat/)
+  assert.doesNotMatch(svg, /⏸/)
   assert.match(svg, /step 5 of 12 · Design first/)
   assert.match(svg, /Skipped for this change: Research/)
   assert.equal((svg.match(/data-phase=/g) ?? []).length, 5)
@@ -108,10 +113,10 @@ test('svg: same words, escaped labels, a card and one marker per step', () => {
   assert.match(odd, /&lt;x&amp;y&gt;/)
   // Narrow panes wrap the card lines instead of cutting them.
   const narrow = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 260)
-  assert.match(narrow, />⏸ Your turn: Approve the spec<\/text><text [^>]*>in the chat</)
+  assert.match(svgWords(narrow), /Your turn: Approve the spec in the chat/)
   const tri = renderSvg(paneModel(BAKE_GRAPH, state({ stage: 'triage', done: ['intake'] }), 'bake'), 260)
-  assert.match(tri, />Can go: Direct, Design first</)
-  assert.match(tri, />or Research first</)
+  assert.match(svgWords(tri), /Can go: Direct, Design first or Research first/)
+  assert.ok(((tri.match(/>[^<]*Can go:[^<]*</g) ?? [])[0] ?? '').length < 40, 'the routes line wraps')
 })
 
 // D45 §3.9, D128 D4: what the own-session pane adds when the session points at a task record.
@@ -258,9 +263,21 @@ test('발견8: long names and labels are shortened to fit, never drawn past the 
   for (const m of svg.matchAll(/<text x="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/g)) {
     const [x, size, body] = [Number(m[1]), Number(m[2]), m[3].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')]
     if (/text-anchor="(end|middle)"/.test(m[0])) continue
-    assert.ok(x + body.length * size * 0.56 <= 260, `${body} at x=${x} runs past 260`)
+    // The renderer's own glyph widths, with 5% for bold.
+    assert.ok(x + measure(body, size) * 1.05 <= 260, `${body} at x=${x} runs past 260`)
   }
   assert.match(svg, /…/)
+  // Hangul takes a full em, so a Korean line wraps about twice as soon as an English one of the same length.
+  assert.equal(measure('사람 할 일', 10), 10 * 4 + 3 * 2)
+  assert.ok(measure('abcdefghij', 10) < 60)
+  const ko = paneModel(BAKE_GRAPH, state({ stage: 'spec-review', route: 'design-first', waiting: true }), 'bake', undefined, null, {
+    path: '/w/s/spec.html', html: true, criteria: { proven: 0, total: 1 }, problems: 0,
+    open: [{ id: 'O1', title: '사람 할 일이 여럿이면 어떤 순서로 1순위를 고를까', recommended: '채팅 질문(gate), spec 결정, inbox 순.' }],
+  })
+  for (const m of renderSvg(ko, 300).matchAll(/<text x="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/g)) {
+    if (/text-anchor="(end|middle)"/.test(m[0])) continue
+    assert.ok(Number(m[1]) + measure(m[3], Number(m[2])) * 1.05 <= 300, `${m[3]} runs past 300`)
+  }
 })
 
 test('발견9–14: route not announced, triage after the route, you on finished steps, a gap before the right column, graph order, idle colour', () => {
@@ -471,7 +488,8 @@ test('A158 (D121): the title is Bake · project · skill and the branch is the s
   assert.equal(lines[2].text, '')
   const svg = renderSvg(m, 360)
   const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((x) => x[1])
-  assert.deepEqual(texts.slice(0, 3), ['Bake · team-app · bake', 'feat/html-spec', 'Bake is writing code, tests first'])
+  assert.deepEqual(texts.slice(0, 2), ['Bake · team-app · bake', 'feat/html-spec'])
+  assert.ok(svgWords(svg).startsWith('Bake · team-app · bake feat/html-spec Bake is writing code, tests first'), svgWords(svg))
   const none = paneModel(BAKE_GRAPH, s, 'bake', taskCtx())
   assert.equal(none.branch, null)
   assert.equal(renderLines(none, 80)[1].text, '')

@@ -22,24 +22,29 @@ function state(stage: StageId, route: string, done: StageId[], over: Partial<Sta
 }
 
 // D128 D7, D8, D10: the picture has no buttons, so the mod draws the spec button and the inbox under it. The README
-// draws them the same way: the spec button as a bordered button, the inbox as the terminal's lines (yellow item).
-const SANS = 'font-family="-apple-system, system-ui, sans-serif"'
+// draws them the same way: the spec button and the waiting item as bordered buttons, the inbox header in bold and
+// the count of more in a softer tone.
+const SANS = 'font-family="-apple-system, BlinkMacSystemFont, system-ui, sans-serif"'
 function betweenHalves(m: PaneModel, w: number): { svg: string; h: number } {
   const parts: string[] = []
   // The picture's own left edge (its card starts there).
-  const x = 14
-  let y = 2
-  if (m.card.spec) {
-    const label = specButtonText(m.card.spec)
+  const x = 16
+  let y = 4
+  const button = (label: string) => {
     const bw = Math.min(w - 2 * x, Math.ceil(label.length * 7.1) + 28)
-    parts.push(`<rect x="${x}" y="${y}" width="${bw}" height="28" rx="7" fill="#f6f8fa" stroke="#d0d7de"/>`)
-    parts.push(`<text x="${x + 14}" y="${y + 18.5}" ${SANS} font-size="13" font-weight="600" fill="${INK}">${esc(label)}</text>`)
+    parts.push(`<rect x="${x}" y="${y}" width="${bw}" height="30" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>`)
+    parts.push(`<text x="${x + 14}" y="${y + 19.5}" ${SANS} font-size="13" font-weight="600" fill="${INK}">${esc(label)}</text>`)
     y += 38
   }
+  if (m.card.spec) button(specButtonText(m.card.spec))
   for (const l of renderInboxLines(m.inbox)) {
-    const fill = l.color === 'yellow' ? '#9a6700' : l.dim ? '#6e7781' : INK
-    parts.push(`<text x="${x}" y="${y + 14}" ${SANS} font-size="13"${l.bold ? ' font-weight="600"' : ''} fill="${fill}" xml:space="preserve">${esc(l.text)}</text>`)
-    y += 22
+    if (l.role === 'inbox') {
+      button(l.text.trim().replace(/^▸ /, ''))
+      continue
+    }
+    const fill = l.dim ? '#57606a' : INK
+    parts.push(`<text x="${x}" y="${y + 14}" ${SANS} font-size="13"${l.bold ? ' font-weight="600"' : ''} fill="${fill}">${esc(l.text.trim())}</text>`)
+    y += 24
   }
   return parts.length ? { svg: parts.join('\n'), h: y + 4 } : { svg: '', h: 0 }
 }
