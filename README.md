@@ -2,14 +2,18 @@
 
 English · [한국어](README-ko.md)
 
-A software factory. Bake is a Claude Code plugin that does three things for your work:
+Bake is a Claude Code plugin that takes a coding task from your request to a pull request, and shows you at every
+moment who is working and whether something is waiting on you.
 
-1. **Shows where you are.** A pane draws which stage of the workflow the task is in, which route it took, and what is waiting on you.
-2. **Runs without you.** Queue a task and bake takes it to a pull request on its own, collecting only the decisions that need you in an inbox.
-3. **Turns corrections into rules.** Record each time you correct an agent, and a retrospective turns those corrections into lint rules, standards or prompts for the next run.
+- **You ask once.** Type `/bake <what you want done>`. bake picks how to approach it, writes tests first, implements,
+  verifies, reviews, and opens a pull request.
+- **You only step in where it matters.** When a decision is yours (a design choice, a task breakdown, the final merge),
+  bake asks you a short question. Everything else it does on its own.
+- **You can see where it is.** A pane next to the chat says, in one line, what is happening now or what you need to do.
+- **It learns from your corrections.** When you correct the agent, record it with `/bake-note`. A retrospective turns
+  those corrections into rules for the next tasks.
 
-bake never edits your team's skills or settings, and it writes its data only to `~/.bake`. The design and decisions are in
-[docs/SPEC.md](docs/SPEC.md) (Korean).
+bake never edits your team's skills or settings, and it writes its own data only to `~/.bake`.
 
 ## What it looks like
 
@@ -19,8 +23,8 @@ bake never edits your team's skills or settings, and it writes its data only to 
     <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="Desktop pane while the implementer writes code: a blue card, and under it the inbox item that waits on you as a button"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Your turn.</b> The first line says the one thing to do. Here the spec has 2 open decisions: the card shows the first one and the recommended option, and the button opens the spec at that decision.</td>
-    <td valign="top"><b>Working.</b> The card says who is doing what. Anything waiting on you in the inbox shows under it, and you can answer it right there.</td>
+    <td valign="top"><b>Your turn.</b> The first line says the one thing to do. Here the spec has 2 open decisions: the card shows the first one with the recommended option, and the button opens the spec at that decision.</td>
+    <td valign="top"><b>Working.</b> The card says who is doing what. Anything waiting on you shows under it, and you can answer it right there.</td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/images/pane-stopped.svg" alt="Desktop pane after handoff stopped: the card gives the reason, and one line points at the inbox item"></td>
@@ -30,249 +34,235 @@ bake never edits your team's skills or settings, and it writes its data only to 
     <td valign="top"><b>Stopped.</b> The card says what stopped and why. The details wait in the inbox, one press away.</td>
     <td valign="top"><b>Pull request opened.</b> All checks passed, and the last step is yours: review and merge.</td>
   </tr>
-  <tr>
-    <td valign="top"><img src="docs/images/pane-terminal.svg" alt="Terminal pane, the same screen drawn as text"></td>
-    <td valign="top"><img src="docs/images/pane-floor.svg" alt="Factory floor, every task and the inbox"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Terminal.</b> The same pane, drawn as text in the Claude Code terminal, in the same order.</td>
-    <td valign="top"><b>Factory floor</b> (<code>/bake-floor</code>). Every unattended task and the inbox items waiting on you.</td>
-  </tr>
 </table>
 
-The pane opens by itself in a Claude Code session. Reopen it with `/bake-pane`. The images are drawn by the pane's own renderer
-([docs/images/render-pane.ts](docs/images/render-pane.ts)).
+The pane opens by itself in a Claude Code session, in the Desktop app and in the terminal. Reopen it with `/bake-pane`.
+
+## Before you start
+
+| You need          | Check with          |
+| ----------------- | ------------------- |
+| macOS             |                     |
+| Claude Code       | `claude --version`  |
+| Node 24 or later  | `node --version`    |
+| A git repository to work in, ideally with a test command | `git status` |
+
+bake's hooks and commands run on your Node, so `node --version` must print v24 or later in the shell Claude Code starts from.
 
 ## Install
 
-bake needs macOS and Node 24 or later.
-
-1. Install the plugin. This turns bake on in every project. To use it in one project only, run it in that repository with `--scope local`.
-
-   ```bash
-   claude plugin install bake --marketplace cutehackers/bake
-   ```
-
-2. In a Claude Code session inside your repository, run `/bake-setup` once. It creates the terminal command `bake`
-   (`~/.local/bin/bake`) and prepares unattended runs (launchd) for that repository.
-3. Start your first task: `/bake <what you want done>`. The first run in a repository asks you to approve its settings
-   (see [Project Configuration](#project-configuration)).
-
-| To                      | Run                               |
-| ----------------------- | --------------------------------- |
-| Update                  | `claude plugin update bake@bake`  |
-| Turn it off for now     | `claude plugin disable bake@bake` |
-| Remove it               | `bake remove`                     |
-| Remove it with its data | `bake remove --purge`             |
-
-`bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in `~/.bake` are deleted only with `--purge`. Before deleting, `--purge` lists your own files there (adapters, specs, corrections and the like) with their counts.
-
-### Project Configuration
-
-bake drives each repository through one adapter file, `~/.bake/adapters/<project>.json`. It holds the verify command, the base branch,
-the paths the push gate blocks, the tools allowed in unattended runs, and where specs go. Nothing is written into the repository.
-
-1. The first `/bake` in a repository (or `/bake-setup` run inside it) drafts the adapter and asks three questions:
-
-   | Question         | Answers                                                                                               |
-   | ---------------- | ----------------------------------------------------------------------------------------------------- |
-   | Verify command   | the detected command is right, or type the command that runs the tests                                |
-   | Spec location    | **user** (default): `~/.bake/<project>/specs/`, never committed. **project**: `docs/specs/` in the repository, so specs go into the pull request with the change. In a team repository, agree on this with the team first |
-   | Unattended runs  | turn them on (launchd runs queued tasks for this repository), or not now                             |
-
-   bake writes the answers into the adapter and, when you turn unattended runs on, installs the launchd agent. You do not edit JSON.
-   Unattended runs push and open a pull request only with an approved verify command. Without one they stop at the commit and ask in the inbox.
-
-2. The same from the terminal:
-
-   ```bash
-   cd ~/work/my-app
-   bake adapter infer        # writes the draft to ~/.bake/adapters/my-app.json
-   bake adapter show         # review the draft
-   bake adapter approve --verify --specs user --unattended
-   ```
-
-   | Flag                       | Meaning                                                    |
-   | -------------------------- | ---------------------------------------------------------- |
-   | `--verify`                 | the detected verify command really runs the tests          |
-   | `--verify-command "<cmd>"` | use this verify command instead, and approve it            |
-   | `--specs user\|project`    | spec location; project uses `docs/specs`                   |
-   | `--specs-dir <path>`       | project scope with another folder, relative to the repository root |
-   | `--unattended`             | also run `bake agent install`                              |
-
-   Run `bake adapter approve` again with other answers to change them.
-
-3. Each spec is one folder, `specs/<YYYY-MM-DD>-<slug>/`, holding `spec.html` (one HTML page you open in a browser; specs from before stay `spec.md`), `research/` and `tasks/`. `bake spec list` shows each spec
-   with its status (draft, approved, implemented, abandoned). The status is always kept in `~/.bake`, even in project scope.
-
-4. `bake doctor` shows how the project is connected, and `bake paths` prints the folders in use.
-
-The adapter lives outside the plugin, so it survives updates. Without one, corrections and the pane still work. Other fields are in
-[SPEC §4.9](docs/SPEC.md) (Korean); after editing the file by hand, run `bake adapter validate`.
-Advanced: if a project already has its own workflow skill, register it with `bake adapter approve --skill <name>` (also to rename it).
-The command writes only the entry rules, a verify rule and the default graph. Write the skill's other stages into the adapter's
-`stage_map` and `graph` by hand so the pane follows them. bake does not work out another skill's flow on its own.
-
-## Scenarios
-
-New to bake? Start with scenario 1. In each request, state the task, when it is done, what still has to be decided, and what is out of scope.
-
-### 1. Hand over one small feature
-
-```text
-/bake Add CSV export. Done when: an export button on the list screen, UTF-8 with BOM, unit tests
-```
-
-- bake reads the request and the repository's rules and picks a route. A change that follows an existing pattern goes **direct**.
-- It writes tests first, implements, runs the verify command and a review, then opens a pull request.
-- **You**: the first time in a repository, answer the three setup questions. At the end, review and merge the pull request.
-
-### 2. Build a feature that needs design
-
-```text
-/bake Add a favorite mark to cells. Store the state on the server; how to handle offline is still open. Done when: long press toggles it, it survives a reload, tests pass
-```
-
-- A new boundary or contract sends it **design first**. bake writes a spec and asks the open decisions as questions.
-- When the design is open but trying it would tell, bake goes **try first**: it runs the smallest throwaway code, deletes it,
-  and keeps what it learned as a short spec: the same format as any spec, with a minimap of the change (concepts, relations,
-  where they live in code). It asks a spec question only for the decisions that remain; otherwise one plan question.
-  It starts only from a clean working tree and never commits or deletes your own uncommitted files (`bake spike`).
-  After each question it shows one line, such as `시험 1/3: <question> → 답: <result>. 계속`. When the answer would
-  change a public contract, a module boundary, security or an existing dependency, when the try spans more than one
-  module, or when two tries give no answer, it deletes the try and switches to design first without asking.
-- **You**: read the spec and answer. Approve the task breakdown. bake then implements it task by task.
-
-### 3. Choose a technology first
-
-```text
-/bake Generate receipt PDFs. Compare candidate libraries by license, size and CJK font support first
-```
-
-- This goes **research-first**. The research is saved next to the spec, and the spec questions settle the choice.
-- **You**: read the comparison and pick one. The rest is the same as scenario 2.
-
-### 4. Queue work and do something else
+One command, in any terminal:
 
 ```bash
-bake add "Button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens. Update the test's expected text too"
+claude plugin install bake --marketplace cutehackers/bake
 ```
 
-- In a repository with unattended runs on, bake takes each task to a pull request in its own worktree. Queue as many as you like.
-- When it needs you, a macOS notification arrives. Review with `bake inbox --long` and answer with `bake answer <item>`, and the stopped task continues.
-- When a task hits something an unattended run cannot do, continue it interactively with `bake open <task>`. `/bake-floor` shows every task.
-- **You**: answer notifications and merge pull requests.
+This adds the bake marketplace and turns bake on for every project. To turn it on for one repository only, run the same
+command inside that repository with `--scope local` at the end. Restart open Claude Code sessions (or run `/reload-plugins`) so they pick it up.
 
-### 5. You just corrected the agent
+## Quick start
+
+1. **Open Claude Code in your repository** and give bake a small task:
+
+   ```text
+   /bake Add a CSV export button to the orders list. Done when: it downloads UTF-8 with BOM and has a unit test
+   ```
+
+   Say what to do, when it is done, and anything that is out of scope. That is all bake needs.
+
+2. **Answer the three setup questions.** The first `/bake` in a repository asks them once:
+
+   | Question        | What to answer                                                                                     |
+   | --------------- | -------------------------------------------------------------------------------------------------- |
+   | Verify command  | Confirm the test command bake found, or type the one you use (`npm test`, `./gradlew test`, ...)   |
+   | Spec location   | **user** keeps specs in `~/.bake`, out of the repository. **project** puts them in `docs/specs/` so they go into the pull request. In a team repository, agree on this with the team first |
+   | Unattended runs | Turn them on if you want to queue tasks and let bake work while you are away. You can do this later |
+
+3. **Watch the pane.** It says who is working. When the first line turns into `⏸ Your turn:`, bake is waiting for you,
+   and the question is in the chat.
+
+4. **Review and merge the pull request.** bake opens it after the tests and its own review pass. It never merges.
+
+That is the whole loop. The sections below explain what happens in between and how to do more.
+
+### Optional: the terminal command
+
+Run `/bake-setup` once in a Claude Code session. It creates the `bake` command (`~/.local/bin/bake`) so you can
+queue tasks, read the inbox and check your setup from any terminal. If it says `~/.local/bin` is not on your PATH, add
+this line to your shell profile (`~/.zshrc`):
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Then `bake doctor` shows what bake sees: the plugin, your Node, the project and its settings.
+
+## How bake handles a task
+
+bake reads your request and picks one of four routes. You do not choose it; the pane shows which one it took and why.
+
+| Route             | When                                                          | What you do                                       |
+| ----------------- | ------------------------------------------------------------- | ------------------------------------------------- |
+| **Direct**        | The change follows a pattern the code already has             | Merge the pull request                            |
+| **Try first**     | The design is open, but trying it in code would tell          | Answer the questions the try could not settle, then merge |
+| **Design first**  | The change adds a new boundary or a public contract           | Read the spec and answer its questions, approve the task breakdown, merge |
+| **Research first**| A library or outside technology has to be chosen first        | Pick from the comparison, then as design first    |
+
+**Try first** is the default when the design is open. bake writes the smallest throwaway code that answers each
+question, runs it, and then deletes it. What it learned stays as a short spec with a minimap of the change (which
+concepts it adds and where they live in the code).
+
+- After each question it shows one line, such as `시험 1/3: <question> → 답: <result>. 계속`.
+- It starts only from a clean working tree. It never commits or deletes your own uncommitted files; if the tree is
+  not clean, it tells you which files and uses design first instead.
+- It switches to design first without asking when the answer would change a public contract, a module boundary,
+  security or an existing dependency, when the try spans more than one module, or when two tries give no answer.
+  A new library to choose sends it to research first.
+
+Every route then goes the same way: tests first, implementation, the verify command, a review by a separate reviewer
+agent (up to three rounds of fixes), and a pull request.
+
+## When bake needs you
+
+- **In a session:** the question appears in the chat, and the pane's first line says `⏸ Your turn:` and what to do.
+  Questions are short and decide one thing each, with a recommended option.
+- **Away from the session:** questions from unattended runs go to the inbox with a macOS notification. Open the pane,
+  run `/bake-floor`, or use `bake inbox --long` and `bake answer <item>` in a terminal. The stopped task continues once you answer.
+
+What you do at each stage:
+
+| Stage                     | Who works                       | What you do                                                                          |
+| ------------------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
+| intake, triage            | agent                           | Nothing. The pane shows the chosen route                                             |
+| interview                 | agent                           | **Answer the questions**, only when purpose, limits or success are still open        |
+| research                  | agent                           | Nothing                                                                              |
+| spec → spec review        | specifier agent                 | **Read the spec and answer.** Decisions on a new boundary or contract always come to you |
+| slice                     | tasker agent                    | **Approve, merge or split the task breakdown**                                       |
+| plan                      | agent                           | **Check the files and connection points**, when the change touches a contract, a boundary, security or dependencies (always on try first) |
+| implement, verify         | implementer, the verify command | Nothing. A failed verification is fixed and run again                                |
+| review                    | reviewer agent                  | Nothing, unless three rounds fail; then it becomes an inbox item                     |
+| handoff                   | agent                           | **Review and merge the pull request**                                                |
+
+## More things you can do
+
+### Queue tasks and do something else
+
+Turn on unattended runs (the third setup question, or `bake agent install` in the repository), then:
+
+```bash
+bake add "Login button text" --prompt "Change the login button text to 'Get started'. Do not touch other screens"
+```
+
+bake takes each queued task to a pull request in its own worktree, inside a sandbox, up to two at a time. It pushes
+only after verification and a secret scan pass. A notification arrives when it needs you. `/bake-floor` (or `bake tasks`)
+shows every task. When a task needs something an unattended run may not do, continue it with `bake open <task>`.
+
+### Teach bake from your corrections
+
+Right after you correct the agent, run:
 
 ```text
 /bake-note
 ```
 
-- Run it right where you made the correction. One correction at a time, with a one-line reason.
-- When five corrections pile up, bake reminds you to run a retrospective. Approve the `/bake-retro` proposals one by one and they apply
-  from the next task. To make sure one is looked at, name it: `/bake-retro Make sure to look at this week's enum naming one`.
+One correction at a time, with a one-line reason. After five, bake reminds you to run `/bake-retro`, which proposes
+rules, checks or prompt changes for you to approve one by one. Rules that belong to the project go to that repository as a draft pull request.
 
-### 6. Continue a /bake task in another session
+### Continue a task in another session
 
-```text
-bake task: <task-id>
-Run `bake task bind <task-id>` first, then announce each stage with `bake stage <id>`.
+Ask the old session to hand the task over. It writes a short brief whose first line is `bake task: <task-id>`. Paste it
+into a new session, and bake continues the same task from its last stage. The old pane shows `Continued in session <id>`.
+
+## Commands at a glance
+
+| What                         | Where                                     |
+| ---------------------------- | ----------------------------------------- |
+| Start a task                 | `/bake <request>`                         |
+| Reopen the pane              | `/bake-pane`                              |
+| See every task and the inbox | `/bake-floor`, `bake tasks`               |
+| Record a correction          | `/bake-note`                              |
+| Turn corrections into rules  | `/bake-retro`                             |
+| Set up the terminal command  | `/bake-setup`                             |
+| Queue a task                 | `bake add "<title>" --prompt "<task>"`    |
+| Read and answer the inbox    | `bake inbox --long`, `bake answer <item>` |
+| Continue a stuck task        | `bake open <task>`                        |
+| Check the setup              | `bake doctor`                             |
+| Every command                | `bake help`                               |
+
+## Project settings
+
+bake keeps one settings file per repository, `~/.bake/adapters/<project>.json`, outside the repository. It holds the
+verify command, the base branch, the paths a push must not touch, the tools allowed in unattended runs, and where specs go.
+The three setup questions write it for you; you do not edit JSON. To set it up or change an answer from a terminal:
+
+```bash
+cd ~/work/my-app
+bake adapter infer        # draft the settings from the repository
+bake adapter show         # review the draft
+bake adapter approve --verify --specs user --unattended
 ```
 
-- Ask the old session to hand the work over. It writes a brief like this, with the task id on the first line.
-- Paste it into a new session. After `bake task bind`, the new session writes to the same task record from its last stage.
-- The old session's pane shows `Continued in session <id>`. `/bake-floor` in any session shows every task and which session holds it.
-- **You**: paste the brief, then answer the gates in the new session.
+| Flag                       | Meaning                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `--verify`                 | the verify command bake found really runs the tests        |
+| `--verify-command "<cmd>"` | use this verify command instead                            |
+| `--specs user\|project`    | where specs go; project uses `docs/specs`                  |
+| `--specs-dir <path>`       | project location in another folder, relative to the repository root |
+| `--unattended`             | also turn on unattended runs (`bake agent install`)        |
 
-## Architecture
+Run `bake adapter approve` again with other flags to change an answer.
+
+Unattended runs push and open a pull request only with an approved verify command; without one they stop at the commit
+and ask you in the inbox. Each spec is one folder, `specs/<YYYY-MM-DD>-<slug>/`, with `spec.html` (open it in a browser),
+`research/` and `tasks/`. `bake spec list` shows each spec and its status.
+
+If the repository already has its own workflow skill, register it with `bake adapter approve --skill <name>`, then map its
+stages in the adapter's `stage_map` and `graph` so the pane can follow it. The other fields are in
+[SPEC §4.9](docs/SPEC.md) (Korean); after editing the file by hand, run `bake adapter validate`.
+
+## Update and remove
+
+| To                       | Run                               |
+| ------------------------ | --------------------------------- |
+| Update                   | `claude plugin update bake@bake`, then restart Claude Code |
+| Turn it off for now      | `claude plugin disable bake@bake` |
+| Remove it                | `bake remove`                     |
+| Remove it with its data  | `bake remove --purge`             |
+
+`bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in
+`~/.bake` stay unless you add `--purge`, which first lists the files of yours it would delete. Without the terminal
+command, run `/bake-setup` and ask it to remove bake.
+
+## Troubleshooting
+
+| You see                                       | Do this                                                                 |
+| --------------------------------------------- | ----------------------------------------------------------------------- |
+| `/bake` is not a known command                | Restart Claude Code or run `/reload-plugins`. `claude plugin list` should show `bake@bake` enabled |
+| `bake: command not found` in a terminal       | Run `/bake-setup`, then add `~/.local/bin` to PATH as shown above       |
+| The pane does not show                        | Run `/bake-pane`                                                        |
+| `bake doctor` says `enabled NO`               | Run the command on its `fix` line, then `/reload-plugins`               |
+| An unattended task stopped                    | `bake inbox --long` says why; answer it or continue with `bake open <task>` |
+
+## How it is built
 
 ![bake architecture: you, bake inside a Claude Code session, unattended runs, the ~/.bake data, and the project repository](docs/bake-architecture.svg)
 
-In an interactive session, `/bake` does the work, and bake's hooks read every tool call to draw the stage in
-the pane. For unattended runs, launchd picks up tasks queued with `bake add` and runs each one with `claude -p` in its own worktree, inside a
-sandbox. Every record stays in `~/.bake`. Only branches, pull requests and draft PRs for rules you approved reach the project repository.
-
-## Workflow
+In a session, the `/bake` skill does the work, and bake's hooks read each tool call to draw the stage in the pane.
+Unattended runs are started by launchd: each queued task runs with `claude -p` in its own worktree, inside a sandbox.
+Every record stays in `~/.bake`. Only branches, pull requests, and draft pull requests for rules you approved reach the repository.
 
 ![bake workflow: one task from start to merge, when it needs you, and learning from corrections](docs/bake-flow.svg)
 
-1. **One task.** `/bake` moves through the stages while bake shows and records them in the pane. Triage picks a route. **Direct** is a
-   change that follows an existing pattern in one area, so it skips DESIGN. **Try first** tries the open design in throwaway code and
-   keeps the answer as a short spec, asking about it only if decisions remain. **Design first** is a change that adds a new boundary or contract.
-   **Research first** is a change that needs an outside technology chosen first.
-2. **When it needs you.** A gate asks you right in an interactive session. In an unattended run it arrives in the inbox with a notification,
-   and the stopped run continues once you answer.
-3. **Learning from corrections.** Record a correction with `/bake-note`, and `/bake-retro` turns it into a rule for the next tasks.
-
-### Skills, step by step
-
-![bake skills step by step: /bake, /bake-note, /bake-retro, /bake-setup and bake remove](docs/bake-skills.svg)
-
-### What you do at each stage
-
-| Stage                     | Who works                       | What you do                                                                                                                                        |
-| ------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| intake, triage            | agent                           | Nothing. The pane shows the chosen route                                                                                                           |
-| interview                 | agent                           | **[You] Answer the questions.** Asked only when purpose, limits or success are still open                                                          |
-| research                  | research agent                  | Nothing                                                                                                                                            |
-| spec → spec-review        | specifier                       | **[You] Read the spec and answer.** Questions that set a new boundary or public contract always come to you                                        |
-| slice                     | tasker                          | **[You] Approve, merge or split the task breakdown**                                                                                               |
-| plan                      | agent                           | **[You] Check the files and connection points.** Asked only when the change touches a public contract, a module boundary, security or dependencies |
-| implement, accept, verify | implementer, the verify command | Nothing. If verification fails, the agent fixes it and runs it again                                                                               |
-| review                    | reviewer                        | Record it with `/bake-note` when you overrule a finding or add a missing one. After three failed rounds it becomes an **[You]** inbox item         |
-| handoff                   | agent                           | **[You] Review and merge the pull request**                                                                                                        |
-
-**How bake tells you it needs you**
-
-- Interactive session: the question appears in the chat, and the pane's first line turns into `⏸ Your turn:` and what to do. It goes back once you answer.
-- Unattended run: questions and blocked work become inbox items with a macOS notification. An opened PR also sends one. Review them with
-  `bake inbox --long` and answer with `bake answer <item>`, and the stopped run continues. Work the run is not allowed to do continues
-  interactively with `bake open <task>`.
-
-**The pane**: the first line under the title says the one thing now: who is doing what (`● Implementer is writing code, tests first`)
-or what you do (`⏸ Your turn: Answer 2 open decisions in the spec`). Yellow is only for your turn. When the spec is an HTML spec with open
-decisions, the card shows the first one with the recommended option and a button that opens the spec at that decision. One line under the card
-gives the task, `step 5 of 12` and the route. Inbox items waiting on you come next, and you answer them in place. Below come five phases
-(Understand, Design, Build, Check, Deliver), with only the current phase opened up. `✓` is done, `●` is now, `⏸` is waiting on you, `○` is not
-yet or skipped, and stages where you step in carry `you` ahead of time. When bake is not sure of the stage, it adds `?`.
-
-On Desktop the pane is a picture with the same words. The card's colour says whose turn it is: amber for yours, blue while an agent
-works, grey before the task starts. A matching mark sits in front of the first line. The stages use a green check for done, a blue
-ring for now, an amber pause sign for waiting on you, and a grey ring for not yet. Colour marks only these shapes; the text keeps the
-theme's own colour, so it stays readable in light and dark themes. The inbox item is a plain button with its title. Long lines wrap
-instead of being cut, and Korean text wraps inside the card as well.
-
-## Features
-
-| Feature                     | How                                         | What it does                                                                                                                                                               |
-| --------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workflow pane               | Automatic (reopen with `/bake-pane`)        | Shows what is happening now, the route and the step count, and any gate waiting on you                                                                                     |
-| Workflow                    | `/bake`                                     | Takes a request through spec, task breakdown, implementation, verification, review and a PR                                                                                |
-| Correction record           | `/bake-note`                                | Records what you just corrected as one entry. Secrets are masked, and code is kept only as references                                                                      |
-| Retrospective and promotion | `/bake-retro`                               | Proposes improvements from the collected corrections for you to approve one by one. bake's own layer changes right away; project rules go to that repository as a draft PR |
-| Unattended runs             | `bake add "<title>" --prompt "<task>"`      | Runs each task in its own worktree inside a sandbox. Pushes and opens a PR only after verification and the secret scan pass. Runs up to two at a time                      |
-| Inbox                       | `bake inbox --long`, `bake answer <item>`   | Collects gates to answer, blocked tasks, PRs waiting to merge and promotion proposals. Answering continues the stopped run. Blocked work sends a macOS notification        |
-| Factory floor               | `/bake-floor`, `bake tasks`                 | Shows every project's tasks and inbox on one screen                                                                                                                        |
-| Hand off to interactive     | `bake open <task>`                          | Continues a task that hit something an unattended run cannot do (a tool outside its allow-list, a question for you) in an interactive session                              |
-| Proof of improvement        | `bake eval`, `bake metrics`, `bake improve` | Checks each promoted change with regression cases, and uses metrics to find improvements to bake itself and gates to remove                                                |
-| Operating signals           | `bake collect`, `bake monitor`              | Turns CI failures, reverts and regressions after release into corrections or tasks                                                                                         |
-
-`bin/bake help` lists every command. `bin/bake doctor` shows what bake sees on this machine.
+The design and every decision behind it are in [docs/SPEC.md](docs/SPEC.md) (Korean).
 
 ## Development
 
 ```bash
 npm install
-```
-
-```bash
 npm run check
 ```
 
-`check` runs the type check, the node tests, the mod tests (`claude plugin test`) and the core check (no project names in core).
+`check` runs the type check, the node tests, the mod tests (`claude plugin test`) and the core and architecture checks.
 To try a changed bake right away, open Claude Code with `bin/bake dev`, which loads this checkout instead of the installed copy.
-Versioning rules, git tags, and the release and post-release checks are in [docs/PUBLISH.md](docs/PUBLISH.md) (Korean).
-
-Working rules are in [CLAUDE.md](CLAUDE.md), the acceptance record in [docs/acceptance.md](docs/acceptance.md), and past records in
-[docs/history/](docs/history/) (all in Korean).
+Versioning and releases are in [docs/PUBLISH.md](docs/PUBLISH.md), working rules in [CLAUDE.md](CLAUDE.md), and the
+acceptance record in [docs/acceptance.md](docs/acceptance.md) (all in Korean).
