@@ -75,7 +75,7 @@ command inside that repository with `--scope local` at the end. Restart open Cla
    | Question        | What to answer                                                                                     |
    | --------------- | -------------------------------------------------------------------------------------------------- |
    | Verify command  | Confirm the test command bake found, or type the one you use (`npm test`, `./gradlew test`, ...)   |
-   | Spec location   | **user** keeps specs in `~/.bake`, out of the repository. **project** puts them in `docs/specs/` so they go into the pull request. In a team repository, agree on this with the team first |
+   | Spec location   | **user** keeps specs in `~/.bake`, out of the repository. **project** puts them in `docs/specs/` so they go into the pull request. If the repository already keeps specs and tasks somewhere, bake offers **adopt the layout** to use that place. In a team repository, agree on this with the team first |
    | Unattended runs | Turn them on if you want to queue tasks and let bake work while you are away. You can do this later |
 
 3. **Watch the pane.** It says who is working. When the first line turns into `⏸ Your turn:`, bake is waiting for you,
@@ -136,7 +136,7 @@ What you do at each stage:
 | intake, triage            | agent                           | Nothing. The pane shows the chosen route                                             |
 | interview                 | agent                           | **Answer the questions**, only when purpose, limits or success are still open        |
 | research                  | agent                           | Nothing                                                                              |
-| spec → spec review        | specifier agent                 | **Read the spec and answer.** Decisions on a new boundary or contract always come to you |
+| spec → spec review        | specifier agent (on try first, the session itself writes the short spec) | **Read the spec and answer.** Decisions on a new boundary or contract always come to you. On try first, only the decisions the try left open |
 | slice                     | tasker agent                    | **Approve, merge or split the task breakdown**                                       |
 | plan                      | agent                           | **Check the files and connection points**, when the change touches a contract, a boundary, security or dependencies (always on try first) |
 | implement, verify         | implementer, the verify command | Nothing. A failed verification is fixed and run again                                |
@@ -171,7 +171,8 @@ rules, checks or prompt changes for you to approve one by one. Rules that belong
 ### Continue a task in another session
 
 Ask the old session to hand the task over. It writes a short brief whose first line is `bake task: <task-id>`. Paste it
-into a new session, and bake continues the same task from its last stage. The old pane shows `Continued in session <id>`.
+into a new session, and bake continues the same task from its last stage. The old session's pane then ends its context line
+with `held by another session`, and when the task waits on you it says `⏸ Your turn: Answer in the session that holds this task`.
 
 ## Commands at a glance
 
@@ -230,7 +231,8 @@ stages in the adapter's `stage_map` and `graph` so the pane can follow it. The o
 | Remove it with its data  | `bake remove --purge`             |
 
 `bake remove` deletes the launchd agents, the terminal command and the plugin. Your corrections and task history in
-`~/.bake` stay unless you add `--purge`, which first lists the files of yours it would delete. Without the terminal
+`~/.bake` stay unless you add `--purge`. To see which of your files `--purge` would delete without deleting anything, run
+`bake remove --purge --dry-run` first. Without the terminal
 command, run `/bake-setup` and ask it to remove bake.
 
 ## Troubleshooting
