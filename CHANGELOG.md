@@ -2,6 +2,19 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.9.0 (2026-12-08)
+
+- 추가: `/bake`가 작은 설계는 먼저 버릴 코드로 해 본다(Try first). 질문을 3개까지 적고 질문마다 판정한 뒤, 기준에 걸리면 설계부터 하는 경로로 바꾼다. 결정이 남을 때만 짧은 spec을 쓴다.
+- 추가: 새 명령 `bake spike start`와 `bake spike drop <sha>`. 작업 트리가 깨끗할 때만 시험을 시작하고, 끝나면 시험 코드를 저장소 루트부터 지운다. 시험 중에 commit이 생겼으면 아무것도 지우지 않는다.
+- 추가: pane 머리 아래 첫 줄이 지금 할 일 하나를 보인다. 기다리는 inbox 항목에 pane에서 바로 답할 수 있다.
+- 추가: pane이 HTML spec의 남은 결정과 추천안을 보이고, 그 블록을 바로 연다. Files 버튼은 늘 보이고, 누르면 할 일을 이름으로 쓴다(Open in browser, Show in Finder, Copy path).
+- 추가: 기존 테스트에서 지워지거나 바뀐 assertion을 `bake assertions`가 찍고, reviewer와 PR 본문에 보인다.
+- 추가: `bake metrics`가 spec gate 답의 합의율과 질문 실패율을 낸다. `bake gates check`가 묶인 질문, 긴 질문, 뜻 없는 코드를 찾는다.
+- 수정: 끝난 PR은 더 묻지 않고, 3일 멈춘 대화형 작업도 PR이 병합되거나 닫혔으면 보관한다.
+- 수정: 내 시간은 답 하나에 5분까지만 더하고, 단계 교정률은 그 단계에 이른 세션 기준으로 잰다.
+- 바뀜: 돈이 드는 명령(`bake eval`, `bake improve propose`, `bake improve evaluate`)은 `--spend`를 붙여야 claude를 띄운다. 없으면 무엇을 돌릴지만 알린다.
+- 바뀜: adapter가 없는 폴더에서는 교정 후보를 모으지 않는다. 부정어 키워드로 후보를 잡던 동작은 adapter의 `candidates.prompt_signals`로 켤 때만 돈다.
+
 ## 0.8.0 (2026-12-04)
 
 - 추가: `/bake`가 새 명세를 `spec.html` 파일 하나로 쓴다. 브라우저로 바로 열 수 있고, 요약과 용어 풀이, 정해야 할 질문과 권장안이 맨 앞에 나온다. 뼈대는 새 명령 `bake spec skeleton <spec-id>`가 쓰고, agent는 새 명령 `bake spec text <spec>`로 태그 없는 글을 받는다.
