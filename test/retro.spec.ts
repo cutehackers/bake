@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import type { Correction } from '../lib/types.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -425,4 +426,26 @@ test('A-25: retro candidates returns the recent chain problem -> correction -> p
   const v2 = JSON.parse(c.run(['retro', 'candidates']).stdout)
   assert.equal(v2.recent[1].correction_status, 'missing')
   assert.ok(!('promoted_to' in v2.recent[1]))
+})
+
+test('D134: the packet carries the prompt layer size; over budget, a prompt proposal must name what it deletes', async () => {
+  const { promptLayer, validateProposals, PROMPT_BUDGET_BYTES } = await import('../lib/retro.ts')
+  const layer = promptLayer([{ path: 'skills/bake/SKILL.md', bytes: 50_000 }, { path: 'agents/a.md', bytes: 20_000 }])
+  assert.deepEqual(layer, { total: 70_000, budget: PROMPT_BUDGET_BYTES, over: true, files: [{ path: 'skills/bake/SKILL.md', bytes: 50_000 }, { path: 'agents/a.md', bytes: 20_000 }] })
+  const corr: Correction = { id: 'c1', created_at: '2026-10-21T00:00:00Z', project: 'p', stage: 'implement', target: 'implementer', source: 'human', severity: 'blocker', status: 'open', refs: [], produced: 'a', corrected_to: 'b', reason: 'c' }
+  const ctx = { corrections: [corr], nominated: new Set<string>(), projectProposalPaths: [], forbiddenNames: [], promptOver: true }
+  const add = { id: 'p', correction_ids: ['c1'], layer: 'personal' as const, rung: 'prompt' as const, target_path: 'agents/bake-implementer.md', summary: 's', change: 'add a line' }
+  assert.match(validateProposals([add], ctx).rejected[0]?.reason ?? '', /prompt layer is over its budget/)
+  assert.equal(validateProposals([{ ...add, deletes: ['the old enum line'] }], ctx).accepted.length, 1)
+  assert.equal(validateProposals([{ ...add, rung: 'check' as const, target_path: 'lib/x.ts' }], ctx).accepted.length, 1)
+  assert.equal(validateProposals([add], { ...ctx, promptOver: false }).accepted.length, 1)
+  const c = clone()
+  const packet = JSON.parse(c.run(['retro', 'prepare']).stdout)
+  const real = ['skills', 'agents'].flatMap((d) => fs.readdirSync(path.join(c.bake, d)).flatMap((n) => {
+    const f = d === 'skills' ? path.join(c.bake, d, n, 'SKILL.md') : path.join(c.bake, d, n)
+    return d === 'agents' && !n.endsWith('.md') ? [] : fs.existsSync(f) ? [fs.statSync(f).size] : []
+  }))
+  assert.equal(packet.prompt_layer.total, real.reduce((a, b) => a + b, 0))
+  assert.equal(packet.prompt_layer.budget, PROMPT_BUDGET_BYTES)
+  assert.ok(packet.rules.some((r: string) => /§4\.10/.test(r)))
 })

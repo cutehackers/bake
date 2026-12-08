@@ -13,7 +13,8 @@ mistake next time: check (a lint, hook, or CI check) before rule (repo rules or 
 decision (an ADR) before prompt (a skill or agent prompt). A rule about one project's code is
 layer "project", with a target inside project_proposal_paths. A project-agnostic change to how bake or
 its agents work is layer "personal", with a target inside personal_paths, and it must not name any
-project. Also propose deleting rules nothing uses.
+project. Also propose deleting rules nothing uses. Every prompt and rule line costs tokens on every run: when
+`prompt_layer.over` is true, a prompt or rule proposal must name in `deletes` what it removes (D134).
 
 Reply with one JSON array and nothing else:
 

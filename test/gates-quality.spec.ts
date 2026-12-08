@@ -158,3 +158,15 @@ test('D130, D133 CLI: check prints lint lines and the audit; history prints the 
   const stats = JSON.parse(c.run(['gates', 'stats']).stdout)
   assert.equal(stats.stats[0].agreement, 0.5)
 })
+
+test('D129: metrics carry the spec gate agreement and question failure, and a fall is a regression', async () => {
+  const { computeMetrics, regressed } = await import('../lib/metrics.ts')
+  const base = { since: 0, runs: [], corrections: [], candidates: [], tasks: [], stageLog: [], answerLatencyMs: [] }
+  const m = computeMetrics({ ...base, gates: [gate('In the header (Recommended)'), gate('In the menu'), gate(MSG), gate('In the header (Recommended)', { kind: 'slice', stage: 'slice' })] })
+  assert.deepEqual(m.specGate, { total: 3, agreement: 0.5, questionFailure: 1 / 3 })
+  const empty = computeMetrics({ ...base, gates: [] })
+  assert.deepEqual(empty.specGate, { total: 0, agreement: null, questionFailure: null })
+  assert.ok(empty.unmeasured.specGate)
+  assert.deepEqual(regressed(m, { ...m, specGate: { total: 3, agreement: 0.2, questionFailure: 1 / 3 } }), ['spec gate agreement fell'])
+  assert.deepEqual(regressed(m, { ...m, specGate: { total: 3, agreement: 0.5, questionFailure: 0.6 } }), ['spec gate question failure rose'])
+})

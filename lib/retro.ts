@@ -34,6 +34,23 @@ export interface RetroContext {
   projectProposalPaths: string[]
   // Names that must not appear in personal-layer changes (A7): project names, team skills, project paths.
   forbiddenNames: string[]
+  // D134: the prompt layer is over its budget, so a prompt or rule proposal must delete something.
+  promptOver?: boolean
+}
+
+// D134: the personal prompt files (skills/*/SKILL.md, agents/*.md) are loaded on every run.
+export const PROMPT_BUDGET_BYTES = 65_536
+
+export interface PromptLayer {
+  total: number
+  budget: number
+  over: boolean
+  files: { path: string; bytes: number }[]
+}
+
+export function promptLayer(files: { path: string; bytes: number }[], budget = PROMPT_BUDGET_BYTES): PromptLayer {
+  const total = files.reduce((a, f) => a + f.bytes, 0)
+  return { total, budget, over: total > budget, files }
 }
 
 // D9: a proposal is allowed when it cites 2+ corrections, any blocker, or a correction the person nominated.
@@ -77,6 +94,9 @@ function rejectReason(p: Proposal, ctx: RetroContext, open: Set<string>): string
     const text = `${p.target_path}\n${p.change}`
     const hit = ctx.forbiddenNames.find((n) => n && text.toLowerCase().includes(n.toLowerCase()))
     if (hit) return `personal-layer change names "${hit}"; project rules go to the project (D3, A7)`
+    if (ctx.promptOver && (p.rung === 'prompt' || p.rung === 'rule') && !(p.deletes ?? []).length) {
+      return 'prompt layer is over its budget (D134): name the rules this removes in deletes, or make it a check'
+    }
     return null
   }
   return `unknown layer "${p.layer as string}"`
