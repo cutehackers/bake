@@ -15,7 +15,7 @@ import { listItems, readAnswer, createItem, closedByPerson, closeDecidedItems } 
 import { headSha, run } from '../git.ts'
 import { computeMetrics, regressed } from '../../metrics.ts'
 import type { Metrics, RunRecord, StageLogRecord } from '../../metrics.ts'
-import { NEVER_AUTO, gateProposals, gateStats, isFloorSpecGate } from '../../gates.ts'
+import { LINT_TEXT, NEVER_AUTO, auditDue, auditRevert, gateHistory, gateProposals, gateStats, isFloorSpecGate, lintQuestion } from '../../gates.ts'
 import type { GateRecord } from '../../gates.ts'
 import type { Adapter, Correction, GateKind } from '../../types.ts'
 import { PERSONAL_PATHS } from '../../retro.ts'
@@ -88,15 +88,41 @@ export async function gatesCmd(a: Args): Promise<number> {
     // A spec gate without its question text is treated as a floor gate: never automatic by omission.
     const text = flag(a, 'text')
     const floor = kind === 'spec-review' && (has(a, 'boundary') || !text || isFloorSpecGate(text))
-    const isAuto = !floor && !FLOOR_KINDS.has(kind) && auto.includes(kind)
-    out(isAuto ? 'auto' : 'ask')
+    let isAuto = !floor && !FLOOR_KINDS.has(kind) && auto.includes(kind)
+    const lines: string[] = []
+    // D133: every fifth check of an auto kind since it was enabled asks anyway, so agreement keeps being measured.
+    if (isAuto) {
+      const enabledAt = readJson<Record<string, number>>(path.join(p.dirs.root, 'gates-enabled.json'))?.[kind] ?? 0
+      const before = readJsonl<{ at: number; kind: string }>(p.dirs.gateChecks).filter((c) => c.kind === kind && c.at >= enabledAt).length
+      const audit = auditDue(before)
+      ensureDir(p.dirs.root)
+      appendJsonl(p.dirs.gateChecks, { at: Date.now(), kind, result: audit ? 'audit' : 'auto' })
+      if (audit) {
+        isAuto = false
+        lines.push('audit: 1 in 5')
+      }
+    }
+    // D130: the question itself, checked whether or not it is asked.
+    if (text) for (const r of lintQuestion(text)) lines.push(`lint: ${r}: ${LINT_TEXT[r]}`)
+    out([isAuto ? 'auto' : 'ask', ...lines].join('\n'))
     return isAuto ? 0 : 1
+  }
+  if (sub === 'history') {
+    const kinds = flag(a, 'kind') ? [flag(a, 'kind')!] : ['spec-review', 'interview']
+    const limit = Number(flag(a, 'limit') ?? 20)
+    const lines = gateHistory(records, { kinds, limit: Number.isFinite(limit) && limit > 0 ? limit : 20 })
+    out(lines.length ? lines.join('\n') : 'gates: no answers that differ from the recommendation')
+    return 0
   }
   if (sub === 'propose') {
     const enabledAt = readJson<Record<string, number>>(path.join(p.dirs.root, 'gates-enabled.json')) ?? {}
     const firstEnabled = Math.min(...Object.values(enabledAt), Date.now())
     const escaped = { before: await escapedRate(p, 0, firstEnabled), after: await escapedRate(p, firstEnabled, Date.now()) }
     const proposals = gateProposals(gateStats(records), auto, escaped)
+    // D133: an auto kind whose audit sample disagrees goes back to asking (once per kind).
+    for (const r of auditRevert(records, Object.fromEntries(Object.entries(enabledAt).filter(([k]) => auto.includes(k as GateKind))))) {
+      if (!proposals.some((x) => x.action === 'revert' && x.kind === r.kind)) proposals.push(r)
+    }
     for (const pr of proposals) {
       createItem(p.key, { id: `gate-${pr.action}-${pr.kind}-${new Date().toISOString().slice(0, 10)}`, kind: 'gate-reduction', task_id: null, title: `${pr.action === 'auto-approve' ? 'auto-approve' : 'stop auto-approving'} the ${pr.kind} gate`, body: `${pr.evidence}\nApply with: bake gates ${pr.action === 'auto-approve' ? 'accept' : 'revert'} ${pr.kind}`, created_by: 'gates' })
     }
@@ -457,7 +483,7 @@ export const metricsCommand: Command = {
 
 export const gatesCommand: Command = {
   name: 'gates',
-  usage: 'bake gates stats | check <kind> [--boundary] [--text t] | propose | accept <kind> | revert <kind>   gate reduction (D29)',
+  usage: 'bake gates stats | check <kind> [--boundary] [--text t] | history [--kind k] [--limit n] | propose | accept <kind> | revert <kind>   gate reduction and gate quality (D29, D129–D133)',
   booleans: ['boundary'],
   run: gatesCmd,
 }
