@@ -46,7 +46,7 @@ test('D131, D136: /bake tries first, deletes the spike code, and writes a short 
   for (const part of ['clean working tree', 'restore .', 'clean -fd', 'bake spec skeleton', '`X` block', '`by: 시험 (X<n>)`', '`M` block', 'from, rel, to, at', 'always ask the plan gate', '`O` blocks', 'spec gate']) {
     assert.ok(spike.includes(part), `spike-first misses "${part}"`)
   }
-  for (const gone of ['spike.md', 'bake/spike-<slug>', 'bake route design-first']) assert.ok(!spike.includes(gone), `spike-first still has "${gone}"`)
+  for (const gone of ['spike.md', 'bake/spike-<slug>']) assert.ok(!spike.includes(gone), `spike-first still has "${gone}"`)
   assert.match(skill, /`at` of each `M` block/)
 })
 
@@ -61,6 +61,18 @@ test('D136: the spike code goes before the spec folder is made, and the minimap 
   assert.match(deliver, /`at` of each `M` block/, 'the `at` is set in the commit step, before the review')
   const handoff = skill.slice(skill.indexOf('`bake stage handoff`: when this change'))
   assert.ok(!/`at` of each `M` block/.test(handoff.slice(0, handoff.indexOf('bake handoff --title'))), 'handoff no longer edits `at`')
+})
+
+test('D137: /bake judges each spike question in one line and switches to design-first on a fixed criterion', () => {
+  const skill = read('skills/bake/SKILL.md')
+  const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first')).replace(/\s+/g, ' ')
+  for (const part of ['`시험 <n>/<N>: <질문> → 답: <결과>. 계속`', 'without asking', 'public contract, a module boundary, security, or a dependency', 'more than one module', 'twice', '`bake route design-first`', '`[확인]`', 'no time limit']) {
+    assert.ok(spike.includes(part), `spike-first misses "${part}"`)
+  }
+  // The spike code goes before the switch is announced.
+  const sw = spike.slice(spike.indexOf('without asking'))
+  assert.ok(sw.indexOf('clean -fd') >= 0 && sw.indexOf('clean -fd') < sw.indexOf('`bake route design-first`'), 'the switch deletes the spike code first')
+  assert.match(spike, /not a reason to switch/, 'what the person chooses stays an `O` block')
 })
 
 test('D136: the specifier writes the minimap and knows by: 시험', () => {
