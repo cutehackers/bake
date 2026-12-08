@@ -57,6 +57,7 @@ export interface ProjectDirs {
   runs: string
   stageLog: string
   gates: string
+  gateChecks: string
   candidates: string
   candidateTriage: string
   reads: string
@@ -171,6 +172,7 @@ export function projectDirs(key: string, home: string): ProjectDirs {
     runs: j('runs.jsonl'),
     stageLog: j('stage-log.jsonl'),
     gates: j('gates.jsonl'),
+    gateChecks: j('gate-checks.jsonl'),
     candidates: j('candidates.jsonl'),
     candidateTriage: j('candidate-triage.jsonl'),
     reads: j('reads.jsonl'),
