@@ -112,6 +112,6 @@ test('D135: SPEC §4.10 lists each mechanism with the weakness it covers and the
   const spec = read('docs/SPEC.md')
   const ledger = spec.slice(spec.indexOf('### 4.10 Mechanism ledger'), spec.indexOf('## 5. Decisions'))
   assert.match(ledger, /\| 장치 \| 메우는 약점 \| 뺄 때 볼 신호 \|/)
-  for (const d of ['D59', 'D120', 'D125', 'D130', 'D131', 'D132', 'D133', 'D134']) assert.ok(ledger.includes(d), `ledger misses ${d}`)
+  for (const d of ['D59', 'D120', 'D125', 'D130', 'D131', 'D132', 'D133', 'D134', 'D136', 'D137', 'D138']) assert.ok(ledger.includes(d), `ledger misses ${d}`)
   assert.ok(spec.split('\n').some((l) => l.startsWith('| D135 |')))
 })

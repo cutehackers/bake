@@ -3,11 +3,12 @@
 
 import { CliError, err, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
-import { changedFiles, git, headSha, isClean, run } from '../git.ts'
+import { headSha, isClean, run } from '../git.ts'
 import { topLevel } from '../probe.ts'
 import type { Command } from './types.ts'
 
 const USAGE = 'bake spike start | drop <sha>'
+const SHA = /^[0-9a-f]{40}$/
 
 function root(): string {
   const top = topLevel(process.cwd())
@@ -15,36 +16,66 @@ function root(): string {
   return top
 }
 
+// Changed and untracked paths; a rename or copy names both its old and its new path.
+function changed(top: string): string[] {
+  const r = run('git', ['status', '--porcelain', '-z', '--untracked-files=all'], { cwd: top })
+  if (r.code !== 0) return []
+  const paths: string[] = []
+  const parts = r.stdout.split('\0')
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]
+    if (entry.length < 4) continue
+    paths.push(entry.slice(3))
+    if (entry[0] === 'R' || entry[0] === 'C') paths.push(parts[++i])
+  }
+  return paths
+}
+
+function list(write: (s: string) => void, paths: string[], max = paths.length): void {
+  for (const p of paths.slice(0, max)) write(`  ${p}`)
+  if (paths.length > max) write(`  … ${paths.length - max} more`)
+}
+
 function start(): number {
   const top = root()
+  const head = headSha(top)
+  if (!head) {
+    err('bake spike start: the repository has no commit yet, so there is nothing to go back to.')
+    return 1
+  }
   if (!isClean(top)) {
-    const paths = changedFiles(top)
+    const paths = changed(top)
     err(`bake spike start: the working tree is not clean (${paths.length} paths):`)
-    for (const p of paths.slice(0, 5)) err(`  ${p}`)
-    if (paths.length > 5) err(`  … ${paths.length - 5} more`)
+    list(err, paths, 5)
     err('A spike starts from a clean tree. Leave the person\'s work to them; do not commit it for them.')
     return 1
   }
-  out(`spike: from ${headSha(top)}`)
+  out(`spike: from ${head}`)
   return 0
 }
 
 function drop(sha: string | undefined): number {
-  if (!sha) throw new CliError('usage: bake spike drop <sha> (the sha that bake spike start printed)')
+  if (!sha || !SHA.test(sha)) throw new CliError('usage: bake spike drop <sha> (the 40-character sha that bake spike start printed)')
   const top = root()
   const head = headSha(top)
-  const want = git(top, 'rev-parse', '--verify', '--quiet', `${sha}^{commit}`)
-  if (!head || !want || head !== want) {
+  if (head !== sha) {
     err(`bake spike drop: HEAD is ${head ?? 'unknown'}, not the spike's start ${sha}. A commit was made during the spike; nothing was deleted.`)
     return 1
   }
-  const paths = changedFiles(top)
+  const paths = changed(top)
   const restore = run('git', ['restore', '--source=HEAD', '--staged', '--worktree', '--', ':/'], { cwd: top })
   if (restore.code !== 0) throw new CliError(`bake spike drop: git restore failed: ${restore.stderr.trim()}`)
-  const clean = run('git', ['clean', '-fd', '--', ':/'], { cwd: top })
+  // -ff: a repository the spike made (its own .git) goes too. The tree was clean at start, so it is the spike's.
+  const clean = run('git', ['clean', '-ffd', '--', ':/'], { cwd: top })
   if (clean.code !== 0) throw new CliError(`bake spike drop: git clean failed: ${clean.stderr.trim()}`)
+  const left = changed(top)
+  if (left.length) {
+    err(`bake spike drop: ${left.length} paths are still there:`)
+    list(err, left)
+    return 1
+  }
   out(`spike: dropped ${paths.length} paths`)
-  for (const p of paths) out(`  ${p}`)
+  list(out, paths)
   return 0
 }
 
