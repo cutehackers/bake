@@ -1,7 +1,7 @@
 // D138: `bake spike start` refuses a dirty tree; `bake spike drop <sha>` deletes the spike from the repository
 // root only while HEAD is still the start commit.
 
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -9,6 +9,15 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
+
+// Every temp folder a test makes, removed when the file is done.
+const homes: string[] = []
+after(() => { for (const h of homes) fs.rmSync(h, { recursive: true, force: true }) })
+function tempHome(): string {
+  const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-spike-')))
+  homes.push(h)
+  return h
+}
 
 function bake(args: string[], cwd: string, home: string) {
   return spawnSync(process.execPath, [path.join(ROOT, 'bin', 'bake.ts'), 'spike', ...args], {
@@ -25,7 +34,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function repo(): { dir: string; home: string; sha: string } {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-spike-')))
+  const home = tempHome()
   const dir = path.join(home, 'repo')
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true })
   git(dir, 'init', '-q', '-b', 'main')
@@ -104,7 +113,7 @@ test('D138: spike drop takes only the 40-character sha that start printed, not a
 })
 
 test('D138: spike start stops in a repository with no commit', () => {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-spike-')))
+  const home = tempHome()
   const dir = path.join(home, 'empty')
   fs.mkdirSync(dir)
   git(dir, 'init', '-q', '-b', 'main')
@@ -136,7 +145,7 @@ test('D138: an unattended run may call bake spike start and drop, nothing else u
 })
 
 test('D138: spike drop works in a SHA-256 repository, whose sha has 64 characters', (t) => {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-spike-')))
+  const home = tempHome()
   const dir = path.join(home, 'sha256')
   fs.mkdirSync(dir)
   const init = spawnSync('git', ['init', '-q', '--object-format=sha256', '-b', 'main'], { cwd: dir, encoding: 'utf8' })
