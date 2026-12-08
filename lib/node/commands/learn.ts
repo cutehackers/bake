@@ -13,7 +13,7 @@ import type { DraftInput } from '../../correction.ts'
 import { changedFiles, defaultBranch, git, headSha, run } from '../git.ts'
 import { createWorktree } from '../worktree.ts'
 import type { Correction } from '../../types.ts'
-import { validateProposals, PERSONAL_PATHS, RUNG_ORDER } from '../../retro.ts'
+import { promptLayer, validateProposals, PERSONAL_PATHS, RUNG_ORDER } from '../../retro.ts'
 import type { Proposal } from '../../retro.ts'
 import { matchesAny, parseDiff, scan, formatFindings } from '../../pushgate.ts'
 import { sanitize } from '../../mask.ts'
@@ -97,16 +97,34 @@ export function retroPrepare(p: Project, nominated: string[]): Record<string, un
     personal_files: ['skills', 'agents', 'hooks', 'lib', 'mod'].flatMap((d) => listRel(path.join(BAKE_ROOT, d))),
     open_corrections: open,
     review_again: promoted.filter((c) => basisChanged(p, c)).map((c) => ({ id: c.id, basis: c.basis, promoted_to: c.promoted_to })),
+    prompt_layer: promptLayer(promptFiles()),
     rules: [
       'Propose only for 2+ corrections with the same pattern, a blocker, or a nominated correction (D9).',
       'Pick the most mechanical rung first: check (lint/hook/CI) > rule (repo rules) > decision (ADR) > prompt.',
       'A rule that names a project goes to the project (layer "project"); the personal layer is project-agnostic (D3).',
       'Cite correction ids in every proposal. Propose deleting rules nothing uses.',
+      'Every prompt and rule line is read on every run and costs tokens (D134). When prompt_layer.over is true, a prompt or rule proposal must list what it removes in deletes.',
+      'SPEC §4.10 lists each mechanism, the model weakness it covers and the signal to remove it (D135). Propose removing a mechanism whose signal points that way.',
     ],
   }
   ensureDir(retroDir(p))
   writeJsonAtomic(path.join(retroDir(p), 'packet.json'), packet)
   return packet
+}
+
+// D134: the personal prompt files and their sizes.
+function promptFiles(): { path: string; bytes: number }[] {
+  const out: { path: string; bytes: number }[] = []
+  const skills = path.join(BAKE_ROOT, 'skills')
+  for (const n of fs.existsSync(skills) ? fs.readdirSync(skills).sort() : []) {
+    const f = path.join(skills, n, 'SKILL.md')
+    if (fs.existsSync(f)) out.push({ path: `skills/${n}/SKILL.md`, bytes: fs.statSync(f).size })
+  }
+  const agents = path.join(BAKE_ROOT, 'agents')
+  for (const n of fs.existsSync(agents) ? fs.readdirSync(agents).sort() : []) {
+    if (n.endsWith('.md')) out.push({ path: `agents/${n}`, bytes: fs.statSync(path.join(agents, n)).size })
+  }
+  return out
 }
 
 function listRel(dir: string): string[] {
@@ -144,6 +162,7 @@ function retroContext(p: Project, nominated: string[]) {
     nominated: new Set(nominated),
     projectProposalPaths: p.adapter.project_layer?.proposal_paths ?? [],
     forbiddenNames: forbiddenNames(),
+    promptOver: readJson<{ prompt_layer?: { over?: boolean } }>(path.join(retroDir(p), 'packet.json'))?.prompt_layer?.over ?? false,
   }
 }
 

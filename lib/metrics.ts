@@ -3,6 +3,7 @@
 
 import type { Correction } from './types.ts'
 import type { GateRecord } from './gates.ts'
+import { gateStats } from './gates.ts'
 import type { TaskRecord } from './record/record.ts'
 
 export interface RunRecord {
@@ -59,6 +60,8 @@ export interface Metrics {
   revertRate: number | null
   // D124: later corrections with the target of a promoted correction.
   recurrence: number
+  // D129: the spec gate, split into agreement over answered decisions and questions the person could not answer.
+  specGate: { total: number; agreement: number | null; questionFailure: number | null }
   // D124: why each null value could not be measured.
   unmeasured: Record<string, string>
 }
@@ -133,6 +136,9 @@ export function computeMetrics(i: MetricsInput): Metrics {
   for (const p of i.corrections.filter((c) => c.status === 'promoted')) {
     recurrence += corrections.filter((c) => c.id !== p.id && c.target === p.target && Date.parse(c.created_at) > Date.parse(p.created_at)).length
   }
+  const sg = gateStats(gates.filter((g) => g.kind === 'spec-review'))[0]
+  if (!sg) unmeasured.specGate = '기간 안에 spec-review gate 기록이 없다'
+  const specGate = sg ? { total: sg.total, agreement: sg.agreement, questionFailure: sg.questionFailure } : { total: 0, agreement: null, questionFailure: null }
   return {
     since: new Date(i.since).toISOString(),
     shippedPrs: shipped,
@@ -151,6 +157,7 @@ export function computeMetrics(i: MetricsInput): Metrics {
     tokens: ran ? tokens : null,
     revertRate: merged ? reverts / merged : null,
     recurrence,
+    specGate,
     unmeasured,
   }
 }
@@ -164,5 +171,9 @@ export function regressed(before: Metrics, after: Metrics, margin = 0.1): string
     out.push('first verify pass rate fell')
   }
   if (after.uncertainRate > before.uncertainRate + margin) out.push("stage '?' rate rose")
+  const b = before.specGate
+  const a = after.specGate
+  if (b && a && b.agreement !== null && a.agreement !== null && a.agreement < b.agreement - margin) out.push('spec gate agreement fell')
+  if (b && a && b.questionFailure !== null && a.questionFailure !== null && a.questionFailure > b.questionFailure + margin) out.push('spec gate question failure rose')
   return out
 }

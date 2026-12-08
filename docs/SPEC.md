@@ -552,6 +552,23 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | `gates.auto_approve` | 자동 승인으로 바꾼 gate 종류. `bake gates accept`로만 바뀐다(D29) | F3 |
 | `monitor.sources` | 운영 신호 출처: `{kind: "ci", branch?}` 또는 `{kind: "command", name, command}`(JSON 배열을 출력하는 명령) | F4 |
 
+### 4.10 Mechanism ledger (장치 장부)
+
+bake가 모델의 약점을 메우려고 넣은 장치와 뺄 때 볼 신호다(D135). 신호는 `bake metrics`, `bake gates stats`, `bake assertions`로 잰다.
+
+| 장치 | 메우는 약점 | 뺄 때 볼 신호 |
+| --- | --- | --- |
+| 단계 추정 규칙(`lib/stage.ts`, stage map) | 모델이 자기 단계를 빠짐없이 알리지 않는다 | `/bake` 세션에서 `bake stage` 알림이 모든 단계에 있고 `uncertainRate`가 0이면 추정 규칙을 줄인다 |
+| 위임 기준(D59, D62) | 작은 일에도 subagent를 띄워 맥락을 다시 모은다 | 메인 세션 구현과 implementer 구현의 첫 verify 통과율이 같으면 기준을 뺀다 |
+| interview 상한(D120) | 코드를 읽지 않고 사람에게 묻는다 | interview gate의 질문 실패율이 0.1 밑이면 상한을 푼다 |
+| gate 질문 형식과 검사(D56, D130) | 묶음 질문, 긴 질문, 뜻 없는 코드를 쓴다 | `questionFailure`가 석 달 동안 0.1 밑이면 형식 지시를 줄이고 검사만 둔다 |
+| 테스트 정직성 지시(D125) | 기존 테스트를 고쳐 통과시킨다 | 지시를 빼고 돌린 holdout에서 `bake assertions`가 찾는 줄이 늘지 않으면 뺀다 |
+| 별도 reviewer(D60) | 작성한 맥락 안에서는 자기 결함을 못 본다 | reviewer의 `막음` 지적이 석 달 동안 없고 빠져나간 결함이 늘지 않으면 리뷰를 가볍게 한다 |
+| 해 보고 쓰는 경로(D131) | 해 보면 알 일을 문서로 추측한다 | design-first spec gate의 `agreement`가 spike 없이도 0.8을 넘으면 기본 경로에서 뺀다 |
+| 확인 먼저와 지난 답(D132) | 확인하지 않은 사실과 사람의 방향을 모른 채 추천한다 | spec gate의 clarify 비율과 `agreement`가 지시 없이도 같으면 뺀다 |
+| 자동 승인 하한과 감사(D133) | 사람이 읽지 않고 추천안을 고른다 | 없음. 사람의 판단을 지키는 하한이다 |
+| 프롬프트 층 예산(D134) | 규칙이 쌓여 실행마다 비용이 는다 | 없음. 다른 장치를 빼는 근거다 |
+
 ## 5. Decisions (결정 사항)
 
 | # | 질문 | 결정 | 이유 |
@@ -689,6 +706,8 @@ adapter 필드는 이 표에만 정의한다. 다른 절은 필드 이름으로�
 | D131 | 해 보고 쓰는 경로 | 경로 `spike-first`(표시 `Try first`)를 더한다. **고르는 기준**: 맞는 설계가 여럿이거나, 코드나 라이브러리가 어떻게 동작할지 몰라 설계가 갈리는데, 해 보면 답이 나오는 변경이다. design-first는 새 경계나 모듈 사이·공개 계약을 코드보다 먼저 사람과 맞춰야 할 때, 또는 사람이 spec을 원할 때만 고른다. **흐름**: `bake stage research`로 시험 구현(spike)을 한다. 질문은 세 개 이하이고, 각 질문에 답하는 가장 작은 코드를 버릴 branch `bake/spike-<slug>`에 commit한다. 기능 branch에는 시험 코드를 넣지 않는다. 결과는 `bake spec new`가 만든 research 폴더의 `spike.md`에 X 블록으로 적고, 코드는 `path:line-range@sha` 참조로만 가리킨다(D32). 그 다음 해 보고도 남은 결정이 없으면 경로를 그대로 두고 plan gate로 간다. plan gate는 이 경로에서 늘 묻고, 시험으로 확인한 것과 그 참조를 보인다. spec은 쓰지 않는다. 남은 결정이 있으면 `bake route design-first`로 바꾸고 interview나 spec부터 잇는다. 이때 brief는 시험으로 정해진 것을 `[확인]`으로 적고, specifier는 남은 결정만 O 블록으로 쓴다. 시험 branch는 병합하지 않고 handoff 뒤에도 지우지 않는다(사람이 지운다). 기본 그래프에서 research 단계는 `research-first`와 `spike-first`에 나온다 [결정 2026-12-08: 사람(전제3: 짧게 해 본 뒤 결정이 남을 때만 spec)] [확인: `test/stage.spec.ts` D131, `test/pane.spec.ts` D131, `test/questions.spec.ts` D131·D130·D132] | spec 추천안이 셋 중 둘 꼴로 사람 판단과 어긋났다(D129 전). 확인하지 않은 사실로 추천한 경우가 여럿이었다("확인해볼래?", "피그마에서 직접 확인"). spec부터 쓰면 해 보면 알 일을 문서로 추측한다 [외부: spec-kit, Kiro의 폭포수 비판] |
 | D132 | 지난 답을 spec 초안에 쓴다 | `bake gates history [--kind k] [--limit n]`(기본 spec-review·interview, 20개)는 사람이 추천안과 다르게 답한 gate(`other`, `edited`, `own`, D129)를 새것부터 한 줄씩 찍는다: `<날짜> <kind> Q: <질문 앞 120자> → A: <답 앞 200자>`. 비밀값은 가린다. 아무것도 쓰지 않는다. `/bake`는 brief를 쓰기 전에 이 명령을 돌리고, 사람이 되풀이해 고른 방향(범위를 넓힘, 이전 구현을 참고, 더 풍부한 화면)을 brief의 `지난 답` 절에 사람의 말로 적는다. specifier는 추천안을 고를 때 그 절을 따르고, 따랐으면 선택지에 그렇게 적는다. specifier는 코드, 이전 구현, 디자인 파일로 답이 나오는 질문을 O 블록으로 쓰지 않는다. 확인해서 X 블록과 참조로 적는다. O 블록의 선택지마다 무엇을 확인했는지 한 줄 적는다 [결정 2026-12-08: 사람(발견6, 전제1)] [확인: `test/gates-quality.spec.ts` D132] | 교정은 드물지만 gate 답은 많다. sgp-981-app에서 사람이 추천안과 다르게 답한 spec·interview gate는 60개가 넘었고, 그중 여럿이 같은 방향(범위를 넓힘, 2.0이나 archive 화면 참고)이었다 [확인 2026-12-08: `gates.jsonl`]. 이 답을 버리면 같은 추천이 다시 어긋난다 |
 | D133 | 자동 승인의 하한 | D29를 고친다. **(1) 제안 기준**: 자동 승인 제안은 `agreement`(D129)로 판단한다. 추천안을 5초 안에 고른 답은 읽지 않고 고른 것으로 보고 분자에서 뺀다(`waited_ms`가 0이면 잰 값이 없으므로 센다). `questionFailure`가 0.2를 넘는 종류는 제안하지 않는다. **(2) 감사 표본**: 자동 승인된 종류를 검사할 때마다 `bake gates check`는 `gate-checks.jsonl`에 한 줄(`at`, `kind`, `result`)을 덧붙인다(쓰는 쪽은 이 명령 하나). 켠 뒤 그 종류의 검사 가운데 다섯 번째마다 `auto` 대신 `ask`를 찍고 `audit: 1 in 5` 줄을 더한다. 자동 승인된 gate는 묻지 않아 `gates.jsonl`에 남지 않으므로 이 파일로 센다. **(3) 되돌리기**: 켠 뒤 그 종류로 기록된 gate 답(감사로 물은 답)이 5개 이상이고 그 합의율이 0.9 밑이면 `bake gates propose`가 되돌리기를 제안한다. 빠져나간 결함이 늘 때의 되돌리기(D29)는 그대로다 [결정 2026-12-08: 사람(전제5)] [확인: `test/gates-quality.spec.ts` D133] | 높은 채택률이 도장 찍기에서 나올 수 있다. 자동 승인을 켜면 사람의 답이 더 쌓이지 않아 잘못 켠 것을 알 길이 없다 |
+| D134 | 프롬프트 층 예산 | 내 층의 프롬프트 파일(`skills/*/SKILL.md`, `agents/*.md`)은 실행마다 맥락에 실린다. 합계 예산을 64KB(65,536바이트)로 둔다. `bake retro prepare`의 packet은 `prompt_layer`(파일별 바이트, 합계, 예산, `over`)를 담는다. `over`가 참이면 내 층의 `prompt`·`rule` 단 제안은 `deletes`에 지우는 규칙을 하나 이상 적어야 하고, 없으면 `bake retro validate`가 "prompt layer is over its budget"으로 거절한다. check 단(lint, hook, CI)은 맥락을 먹지 않으므로 이 제한이 없다 [결정 2026-12-08: 사람(전제2)] [확인: `test/retro.spec.ts` D134] | 규칙과 프롬프트 층은 쌓이기만 했다. LLM이 쓴 AGENTS.md는 성공률을 낮췄고, 사람이 쓴 파일도 성공률을 약 4% 올리는 데 비용은 20% 넘게 늘렸다 [외부: ETH 2026-02]. 2026-12-08 합계는 61,323바이트였다 [확인: `wc -c skills/*/SKILL.md agents/*.md`] |
+| D135 | 장치 장부 | bake가 모델의 약점을 메우려고 넣은 장치마다 §4.10 표 한 줄에 메우는 약점과 뺄 때 볼 신호를 적는다. 새 장치(단계 규칙, 프롬프트 지시, 검사, gate)를 더하는 결정은 이 표에 줄을 더한다. `/bake-retro`의 packet 규칙은 "신호가 뺄 쪽을 가리키는 장치는 지우자고 제안한다"를 담는다 [결정 2026-12-08: 사람(전제7)] [확인: `test/questions.spec.ts` D135] | 모델이 좋아지면 단계 추정, 위임 기준 같은 보정은 강한 모델을 묶는 제약이 된다. 무엇을 메우는지 적지 않으면 뺄지 판단할 기준이 없다 |
 D17은 D6에 합쳤다.
 
 거부한 선택지: 팀 저장소 `.claude/factory/`에 두기(D1 이유), 프로젝트 스킬을 복사해 개인용으로 고치기(D2),
