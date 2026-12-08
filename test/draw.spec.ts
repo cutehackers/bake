@@ -73,7 +73,7 @@ test('D128: before a route is chosen: only shared stages, the choices under tria
   assert.match(t, /^● Bake is choosing how to make this change$/m)
   assert.match(t, /^step 2$/m)
   assert.doesNotMatch(t, /Then:/, 'the next stage depends on the route')
-  assert.match(t, /Can go: Direct, Design first or Research first/)
+  assert.match(t, /Can go: Direct, Try first, Design first or Research first/)
   assert.doesNotMatch(t, /Spec review|Interview|○ Research/)
   assert.match(t, /^ {4}● Triage$/m)
   assert.doesNotMatch(t, /Skipped for this change/)
@@ -115,7 +115,7 @@ test('svg: same words, escaped labels, a card and one marker per step', () => {
   const narrow = renderSvg(paneModel(BAKE_GRAPH, s, 'team-flow'), 260)
   assert.match(svgWords(narrow), /Your turn: Approve the spec in the chat/)
   const tri = renderSvg(paneModel(BAKE_GRAPH, state({ stage: 'triage', done: ['intake'] }), 'bake'), 260)
-  assert.match(svgWords(tri), /Can go: Direct, Design first or Research first/)
+  assert.match(svgWords(tri), /Can go: Direct, Try first, Design first or Research first/)
   assert.ok(((tri.match(/>[^<]*Can go:[^<]*</g) ?? [])[0] ?? '').length < 40, 'the routes line wraps')
 })
 

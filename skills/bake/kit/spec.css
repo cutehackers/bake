@@ -116,6 +116,9 @@ article.block::after {
 .option { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
 .option.recommended { border-color: var(--k-a); }
 .loses { color: var(--k-f); }
+/* D132: what the specifier checked for an option, with its reference. */
+.checked { font-size: 0.92rem; color: var(--muted, inherit); }
+.checked::before { content: "확인: "; font-weight: 600; }
 .example { background: var(--panel); border-radius: 6px; padding: 0.4rem 0.75rem; font-size: 0.92rem; }
 
 /* Figures: inline SVG only, drawn with currentColor so both colour schemes work. */

@@ -341,7 +341,8 @@ export function paneModel(
       card = { kind: 'you', heading: `Your turn: ${info?.you ?? ASK_IN_CHAT}`, lines, spec: state.stage === 'spec-review' ? specLink(null, 'Open the spec') : null, check, next }
     }
   } else {
-    const doing = state.stage === 'triage' && routeLabel ? `going the ${routeLabel} way` : (info?.doing ?? 'working')
+    // D131: research on the try-first route is a spike in throwaway code.
+    const doing = state.stage === 'triage' && routeLabel ? `going the ${routeLabel} way` : state.stage === 'research' && state.route === 'spike-first' ? 'trying it out in throwaway code' : (info?.doing ?? 'working')
     const lines = again ? [again] : openDecisions.length ? [`${openDecisions.length} open decision${openDecisions.length === 1 ? '' : 's'} so far`] : []
     card = { kind: 'now', heading: `${who(state.actor)} is ${doing}`, lines, spec: state.stage === 'spec' ? specLink(null, 'Open the spec') : null, check, next }
   }

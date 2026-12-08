@@ -228,6 +228,8 @@ function validateRule(r: StageRule, path: string): ValidationError[] {
 export const BAKE_GRAPH: Graph = {
   routes: [
     { id: 'direct', label: 'Direct' },
+    // D131: try the design in throwaway code first; a spec only when decisions remain.
+    { id: 'spike-first', label: 'Try first' },
     { id: 'design-first', label: 'Design first' },
     { id: 'research-first', label: 'Research first' },
   ],
@@ -235,7 +237,7 @@ export const BAKE_GRAPH: Graph = {
   nodes: [
     { id: 'intake', label: 'Intake' },
     { id: 'triage', label: 'Triage' },
-    { id: 'research', label: 'Research', routes: ['research-first'] },
+    { id: 'research', label: 'Research', routes: ['research-first', 'spike-first'] },
     { id: 'interview', label: 'Interview', routes: ['design-first', 'research-first'] },
     { id: 'spec', label: 'Spec', routes: ['design-first', 'research-first'] },
     { id: 'spec-review', label: 'Spec review', routes: ['design-first', 'research-first'] },
@@ -303,7 +305,7 @@ export const BAKE_STAGE_MAP: StageRule[] = [
       stage: id,
     }),
   ),
-  { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}route (direct|design-first|research-first)(?:\\s|$)`, route: '$1', force_route: true },
+  { on: 'pre', tool: 'Bash', field: 'command', match: `${BAKE_CMD}route (direct|spike-first|design-first|research-first)(?:\\s|$)`, route: '$1', force_route: true },
   ...BAKE_AGENT_RULES,
   // Actions that prove a stage even when its announcement was skipped.
   { on: 'pre', tool: 'Edit|Write|MultiEdit|NotebookEdit', when: ['intake', 'triage', 'plan'], stage: 'implement', passes: ['triage'] },

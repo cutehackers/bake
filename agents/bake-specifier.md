@@ -129,6 +129,22 @@ Save as you go, so a session that ends keeps the finished work:
 You may read your spec as text with `bake spec text <spec-id>` when the main session gives you its output;
 it shows each block as `### <ID>. <title>` and its `- <field>: <value>` lines.
 
+## Check before you ask
+
+An `O` block is for what only the person can decide. Before you write one (D132):
+
+1. If the code, an earlier implementation in this repository, or a design file the brief names can answer it,
+   it is not a question. Look it up with Read, Grep or Glob, write the answer as an `X` block with its
+   reference (`path:line-range`) and cite it in `basis`.
+2. Each option of an `O` block says in one `<p class="checked">` what you checked for it, with the reference,
+   or "확인하지 못함" and why.
+3. The brief's `지난 답` section holds the person's past answers that differed from a recommendation. When one
+   of their directions applies (a wider scope, following an earlier implementation, a richer screen), make the
+   option that follows it the recommended one, and say so in its `checked` line ("지난 답과 같은 방향: …").
+4. The brief's `[확인]` items from a spike (D131) are settled: write them as decisions with the spike's `X`
+   blocks in `basis`, not as `O` blocks.
+5. One `O` block per decision. Never write an `O` block that approves other decisions together.
+
 ## Interview answers
 
 The brief holds the person's interview answers in their words. An answered item becomes what the person
