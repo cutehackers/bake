@@ -137,6 +137,10 @@ New to bake? Start with scenario 1. In each request, state the task, when it is 
 - When the design is open but trying it would tell, bake goes **try first**: it runs the smallest throwaway code, deletes it,
   and keeps what it learned as a short spec: the same format as any spec, with a minimap of the change (concepts, relations,
   where they live in code). It asks a spec question only for the decisions that remain; otherwise one plan question.
+  It starts only from a clean working tree and never commits or deletes your own uncommitted files (`bake spike`).
+  After each question it shows one line, such as `시험 1/3: <question> → 답: <result>. 계속`. When the answer would
+  change a public contract, a module boundary, security or an existing dependency, when the try spans more than one
+  module, or when two tries give no answer, it deletes the try and switches to design first without asking.
 - **You**: read the spec and answer. Approve the task breakdown. bake then implements it task by task.
 
 ### 3. Choose a technology first
