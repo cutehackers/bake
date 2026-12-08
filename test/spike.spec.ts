@@ -92,3 +92,45 @@ test('D138: spike drop needs the start commit', () => {
   assert.notEqual(r.status, 0)
   assert.match(r.stderr, /bake spike drop <sha>/)
 })
+
+test('D138: spike drop takes only the 40-character sha that start printed, not a ref', () => {
+  const { dir, home } = repo()
+  fs.writeFileSync(path.join(dir, 'new.ts'), 'new\n')
+  for (const ref of ['HEAD', 'main']) {
+    const r = bake(['drop', ref], dir, home)
+    assert.notEqual(r.status, 0, ref)
+    assert.ok(fs.existsSync(path.join(dir, 'new.ts')), `${ref}: nothing was deleted`)
+  }
+})
+
+test('D138: spike start stops in a repository with no commit', () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bake-spike-')))
+  const dir = path.join(home, 'empty')
+  fs.mkdirSync(dir)
+  git(dir, 'init', '-q', '-b', 'main')
+  const r = bake(['start'], dir, home)
+  assert.equal(r.status, 1)
+  assert.doesNotMatch(r.stdout, /null/)
+})
+
+test('D138: spike drop removes a nested repository the spike made and names a renamed file\'s old path', () => {
+  const { dir, home, sha } = repo()
+  git(dir, 'mv', 'b.ts', 'renamed.ts')
+  fs.mkdirSync(path.join(dir, 'nested'))
+  git(path.join(dir, 'nested'), 'init', '-q')
+  fs.writeFileSync(path.join(dir, 'nested', 'x.ts'), 'x\n')
+  const r = bake(['drop', sha], dir, home)
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(git(dir, 'status', '--porcelain'), '')
+  assert.ok(!fs.existsSync(path.join(dir, 'nested')))
+  assert.match(r.stdout, /b\.ts/)
+  assert.match(r.stdout, /renamed\.ts/)
+})
+
+test('D138: an unattended run may call bake spike start and drop, nothing else under spike', async () => {
+  const { headlessBakeAllowed } = await import('../lib/headless.ts')
+  assert.equal(headlessBakeAllowed('spike', 'start'), true)
+  assert.equal(headlessBakeAllowed('spike', 'drop'), true)
+  assert.equal(headlessBakeAllowed('spike', 'nuke'), false)
+  assert.equal(headlessBakeAllowed('spike', undefined), false)
+})
