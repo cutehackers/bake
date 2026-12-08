@@ -43,7 +43,9 @@ AskUserQuestion does not exist: run `bake ask --question "<question>" --option "
 question ..."); record it and continue from the gate. Before each gate run
 `bake gates check <kind> --text "<question>"` (kind: triage, spec-review, slice, plan; add
 `--boundary` for a spec gate that sets a new boundary or public contract). If it prints `auto`, take the recommended
-option, say so in one line, and continue. Otherwise ask. Pass the question with `--text "<question>"`;
+option, say so in one line, and continue. Otherwise ask. When it prints `lint:` lines (a bundle of decisions, over 400
+characters, a code without its meaning), rewrite the question and check it again before you ask (D130). When it
+prints `audit: 1 in 5`, ask even though the gate kind is automatic (D133). Pass the question with `--text "<question>"`;
 for a spec gate, bake keeps asking whenever the question sets a boundary or public contract. Write every answer into the spec or task file
 before you continue.
 
@@ -58,7 +60,8 @@ location choices, and implementation start. Each question follows this order.
 4. Risks stated as consequences ("session records may not be saved"), not causes.
 5. Options, each saying what will be done if picked and what is lost.
 
-Each question carries exactly one decision. Split several decisions into separate questions. Leave out
+Each question carries exactly one decision. Split several decisions into separate questions, up to four in one
+AskUserQuestion call. Never ask to approve several decisions "all as recommended" (D130). Leave out
 internal labels (contract, risk, or group codes) and command or flag names unless the decision needs
 them, and explain each on first use. Write one fact per line and do not chain facts with parentheses
 and commas. Point to spec sections by location ("spec §4") instead of copying them in.
@@ -110,10 +113,14 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
 `bake stage triage`, then pick one route and announce it with `bake route <route>`:
 
 - **direct**: existing pattern, one area, no new contract or boundary.
-- **design-first**: a new boundary, a cross-module contract, or several valid designs.
+- **spike-first**: several valid designs, or the design depends on how code or a library behaves, and trying
+  it answers that (D131). This is the default for a change that is not direct.
+- **design-first**: a new boundary or a cross-module or public contract that the person must agree on before
+  any code, or the person asks for a spec.
 - **research-first**: an external technology or dependency choice.
 
-A design gap promotes direct to design-first; an external choice promotes to research-first. The same
+A design gap promotes direct to spike-first (design-first when it is a new boundary or contract); an external
+choice promotes to research-first. The same
 holds when the gap shows up later, in plan or implement: run `bake route design-first` (or
 `research-first`), then continue that route from its first stage with `bake stage <id>`. Ask with
 a triage gate only when the case is genuinely unclear. Report `route: <route> — <one-line reason>`.
@@ -127,6 +134,25 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 2. `bake stage implement`: run the TDD loop yourself (section 4). You already hold the context a fresh
    subagent would have to gather again (D59).
 3. Continue with section 5. This route has no task files: do not run `bake task files`.
+
+### spike-first
+
+Try the design before writing about it (D131). A spec comes only when decisions remain after the try.
+
+1. `bake stage research`. Run `bake spec new <slug> --task <task-id>` for the research folder (unattended: the
+   folder as in design-first step 2). Write at most three questions the spike must answer.
+2. Make a throwaway branch from the feature branch: `git switch -c bake/spike-<slug>`. For each question write
+   the smallest code that runs and answers it; no tests needed, nothing polished. Commit it there. Never merge
+   this branch and never copy its code into the feature branch; delete nothing (the person deletes it).
+3. Switch back to the feature branch. Write `<research>/spike.md` with one `X` block per answer: what you tried,
+   what happened, and the code as references `path:line-range@<spike sha>`, never the code itself (D32).
+4. List the decisions the spike did not settle: what only the person can choose (scope, behavior they want,
+   wording, look) and what the try could not show.
+   - None left: stay on spike-first. `bake stage plan` and always ask the plan gate: Files, Symbols, Connects
+     to, Rejected, and "Tried:" with each spike answer and its reference. No spec. Then `bake stage implement`
+     and the TDD loop (section 4), from the feature branch; the spike code is only a reference.
+   - Some left: `bake route design-first` and continue at design-first step 1. The brief lists each spike
+     answer as `[확인]` with its `X` block, and the specifier writes `O` blocks only for the decisions left.
 
 ### design-first
 
@@ -144,6 +170,10 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
    `bake spec new` and `bake spec mark` are not available (`show`, `check`, `impact`, `index` and
    `evidence` are): use the folder `<specs>/<YYYY-MM-DD>-<slug>/` (`specs` from `bake paths`) and skip
    every `bake spec mark`.
+   Before the brief, run `bake gates history` (D132): the person's past answers that differed from the
+   recommendation. Read them and write a `지난 답` section in the brief: the directions the person chose more
+   than once (a wider scope, follow an earlier implementation, a richer screen), in their words, with the
+   dates. Write "없음" when it prints none.
    Before any dispatch, Write the brief at the `brief` path (always under `$BAKE_HOME`, even when the spec
    folder is in the repository; unattended: `<spec_status>/<spec-id>/brief.md` from `bake paths`): the task
    id, the targets, the rules you read as references, the person's answers in their words, and your

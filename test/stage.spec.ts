@@ -239,3 +239,27 @@ test('D45: bake task new|bind|unbind output binds or unbinds the session (postIn
   assert.equal(pr._pr_opened, 'https://github.com/acme/tool/pull/12')
   assert.equal(pr._task, undefined)
 })
+
+test('D131: `bake route spike-first` is captured, and a later design-first replaces it', () => {
+  const a = builtinAdapter('p')
+  const s = run(a, [
+    { kind: 'prompt', text: '/bake try the cache' },
+    pre('Bash', { command: 'bake stage triage && bake route spike-first' }),
+    pre('Bash', { command: 'bake stage research' }),
+  ])
+  assert.equal(s.route, 'spike-first')
+  assert.equal(s.stage, 'research')
+  const t = run(a, [
+    { kind: 'prompt', text: '/bake try the cache' },
+    pre('Bash', { command: 'bake stage triage && bake route spike-first' }),
+    pre('Bash', { command: 'bake stage research' }),
+    pre('Bash', { command: 'bake route design-first && bake stage spec' }),
+  ])
+  assert.equal(t.route, 'design-first')
+  assert.equal(t.stage, 'spec')
+  // The built-in graph shows research on the spike route, and no spec stages there.
+  const g = builtinAdapter('p').graph
+  assert.deepEqual(g.routes.map((r) => r.id), ['direct', 'spike-first', 'design-first', 'research-first'])
+  const on = (id: string) => g.nodes.filter((n) => !n.routes || n.routes.includes(id)).map((n) => n.id)
+  assert.deepEqual(on('spike-first'), ['intake', 'triage', 'research', 'plan', 'implement', 'accept', 'verify', 'review', 'handoff'])
+})

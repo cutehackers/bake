@@ -163,3 +163,14 @@ test('D128 D8: a stopped stage no longer points at the inbox in words once the i
   assert.ok(paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx).card.lines.includes('The inbox item has the details.'))
   assert.ok(!paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx, null, null, inbox(1)).card.lines.includes('The inbox item has the details.'))
 })
+
+test('D131: the try-first route says what it does, and triage offers it', () => {
+  const tri = paneModel(BAKE_GRAPH, state({ stage: 'triage', done: ['intake'] }), 'bake')
+  assert.equal(tri.choices, 'Can go: Direct, Try first, Design first or Research first')
+  const s = state({ stage: 'research', route: 'spike-first', done: ['intake', 'triage'] })
+  const m = paneModel(BAKE_GRAPH, s, 'bake', mine)
+  assert.equal(m.card.heading, 'Bake is trying it out in throwaway code')
+  assert.equal(m.context, 'Add CSV export · step 3 of 9 · Try first')
+  // Research on its own route still researches.
+  assert.equal(paneModel(BAKE_GRAPH, state({ stage: 'research', route: 'research-first', done: ['intake', 'triage'] }), 'bake').card.heading, 'Bake is researching the open questions')
+})

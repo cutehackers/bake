@@ -38,3 +38,27 @@ test('A89: the specifier and SPEC §4.4.2 ask each open decision for background 
 test('A90: SPEC §5 has D56', () => {
   assert.ok(read('docs/SPEC.md').split('\n').some((l) => l.startsWith('| D56 |')))
 })
+
+test('D131: /bake offers spike-first and tries the design on a throwaway branch before any spec', () => {
+  const skill = read('skills/bake/SKILL.md')
+  assert.match(skill, /- \*\*spike-first\*\*:/)
+  const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first'))
+  for (const part of ['bake/spike-<slug>', 'Never merge', 'spike.md', 'path:line-range@<spike sha>', 'always ask the plan gate', 'bake route design-first', 'No spec']) {
+    assert.ok(spike.includes(part), `spike-first misses "${part}"`)
+  }
+})
+
+test('D130, D132: /bake asks one decision per question, reads the lint lines, and puts past answers in the brief', () => {
+  const skill = read('skills/bake/SKILL.md')
+  assert.match(skill, /Never ask to approve several decisions "all as recommended"/)
+  assert.match(skill, /`lint:` lines/)
+  assert.match(skill, /`bake gates history`/)
+  assert.match(skill, /`지난 답` section/)
+})
+
+test('D132: the specifier checks before it asks, notes what it checked, and follows past answers', () => {
+  const check = section(read('agents/bake-specifier.md'), 'Check before you ask')
+  for (const part of ['not a question', '`X` block', 'class="checked"', '지난 답', 'One `O` block per decision']) {
+    assert.ok(check.includes(part), `specifier misses "${part}"`)
+  }
+})

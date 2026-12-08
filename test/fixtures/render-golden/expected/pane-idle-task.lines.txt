@@ -6,8 +6,8 @@
 - - D |  ○ Understand
 - - D |    ○ Intake
 - - D |    ○ Triage
-- - D |      Can go: Direct, Design first or Research
-- - D |      first
+- - D |      Can go: Direct, Try first, Design first or
+- - D |      Research first
 - - D |  ○ Build                     you
 - - D |  ○ Check
 - - D |  ○ Deliver                   you

@@ -16,7 +16,7 @@ export function stage(a: Args): number {
 
 export function route(a: Args): number {
   const id = a._[0]
-  if (!['direct', 'design-first', 'research-first'].includes(id ?? '')) throw new CliError('bake route: direct | design-first | research-first')
+  if (!['direct', 'spike-first', 'design-first', 'research-first'].includes(id ?? '')) throw new CliError('bake route: direct | spike-first | design-first | research-first')
   out(`route: ${id}`)
   return 0
 }
