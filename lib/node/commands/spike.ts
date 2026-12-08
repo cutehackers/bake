@@ -8,7 +8,7 @@ import { topLevel } from '../probe.ts'
 import type { Command } from './types.ts'
 
 const USAGE = 'bake spike start | drop <sha>'
-const SHA = /^[0-9a-f]{40}$/
+const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 
 function root(): string {
   const top = topLevel(process.cwd())
@@ -55,7 +55,7 @@ function start(): number {
 }
 
 function drop(sha: string | undefined): number {
-  if (!sha || !SHA.test(sha)) throw new CliError('usage: bake spike drop <sha> (the 40-character sha that bake spike start printed)')
+  if (!sha || !SHA.test(sha)) throw new CliError('usage: bake spike drop <sha> (the sha that bake spike start printed)')
   const top = root()
   const head = headSha(top)
   if (head !== sha) {
