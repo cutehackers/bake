@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="420" height="84" viewBox="0 0 420 84" font-family="-apple-system, system-ui, sans-serif">
-<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
-<text x="12" y="22" font-size="12" fill="currentColor" font-weight="600">factory floor</text>
-<text x="12" y="40" font-size="12" fill="#8a919c">  no tasks</text>
-<text x="12" y="58" font-size="12" fill="currentColor" font-weight="600">inbox: 0 blocking, 0 other</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="94" viewBox="0 0 420 94" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif" text-rendering="optimizeLegibility">
+<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e8eaed}}</style>
+<text x="16" y="31" font-size="13.5" fill="currentColor" font-weight="600">factory floor</text>
+<text x="16" y="50" font-size="12.5" fill="currentColor" fill-opacity="0.68">no tasks</text>
+<text x="16" y="80" font-size="13.5" fill="currentColor" font-weight="600">inbox: 0 blocking, 0 other</text>
 </svg>

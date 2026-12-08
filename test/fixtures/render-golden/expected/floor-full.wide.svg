@@ -1,19 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="318" viewBox="0 0 640 318" font-family="-apple-system, system-ui, sans-serif">
-<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e6e6e6}}</style>
-<text x="12" y="22" font-size="12" fill="currentColor" font-weight="600">factory floor</text>
-<text x="12" y="40" font-size="12" fill="#d98a1c" font-weight="600">  ⏸ Your turn: Build ? stopped · Stop work</text>
-<text x="12" y="58" font-size="12" fill="#8a919c">    step 2 · picking how to make this change · other/T5 · running</text>
-<text x="12" y="76" font-size="12" fill="#d98a1c" font-weight="600">  ⏸ Your turn: Spec review · Demo spec title</text>
-<text x="12" y="94" font-size="12" fill="#8a919c">    Design first · step 5 of 12 · demo/T2 · session aaaa1111 · waiting</text>
-<text x="12" y="112" font-size="12" fill="currentColor" font-weight="600">  ● Implementation · Fix login</text>
-<text x="12" y="130" font-size="12" fill="#8a919c">    Design first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222 · running</text>
-<text x="12" y="148" font-size="12" fill="currentColor" font-weight="600">  ○ Not started · S-gone</text>
-<text x="12" y="166" font-size="12" fill="#8a919c">    other/T7 · queued · unattended</text>
-<text x="12" y="184" font-size="12" fill="currentColor" font-weight="600">  ○ Not started · Bump the parser &amp; &lt;keep&gt; the tests</text>
-<text x="12" y="202" font-size="12" fill="#8a919c">    other/T8 · running · unattended</text>
-<text x="12" y="220" font-size="12" fill="currentColor" font-weight="600">inbox: 2 blocking, 2 other</text>
-<text x="12" y="238" font-size="12" fill="#d98a1c" font-weight="600">  ! other/b-1  blocked: Review stopped &lt;needs you&gt;</text>
-<text x="12" y="256" font-size="12" fill="#d98a1c" font-weight="600">  ! demo/b-2  needs_interactive: Run in a session</text>
-<text x="12" y="274" font-size="12" fill="currentColor">  · demo/q-1  question: Which cache key?</text>
-<text x="12" y="292" font-size="12" fill="currentColor">  · demo/p-1  proposal: Add a rule &amp; a check</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="377" viewBox="0 0 640 377" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif" text-rendering="optimizeLegibility">
+<style>svg{color:#1f2328}@media (prefers-color-scheme: dark){svg{color:#e8eaed}}</style>
+<text x="16" y="31" font-size="13.5" fill="currentColor" font-weight="600">factory floor</text>
+<text x="16" y="54" font-size="13.5" fill="currentColor" font-weight="600">
+<tspan fill="#d97706" fill-opacity="1" font-weight="700">⏸</tspan> Your turn: Build ? stopped · Stop work</text>
+<text x="34" y="73" font-size="12.5" fill="currentColor" fill-opacity="0.68">step 2 · picking how to make this change · other/T5 · running</text>
+<text x="16" y="96" font-size="13.5" fill="currentColor" font-weight="600">
+<tspan fill="#d97706" fill-opacity="1" font-weight="700">⏸</tspan> Your turn: Spec review · Demo spec title</text>
+<text x="34" y="115" font-size="12.5" fill="currentColor" fill-opacity="0.68">Design first · step 5 of 12 · demo/T2 · session aaaa1111 · waiting</text>
+<text x="16" y="138" font-size="13.5" fill="currentColor" font-weight="600">● Implementation · Fix login</text>
+<text x="34" y="157" font-size="12.5" fill="currentColor" fill-opacity="0.68">Design first · step 8 of 12 · tasks 1 of 4 · demo/T1 · session bbbb2222 · running</text>
+<text x="16" y="180" font-size="13.5" fill="currentColor" font-weight="600">○ Not started · S-gone</text>
+<text x="34" y="199" font-size="12.5" fill="currentColor" fill-opacity="0.68">other/T7 · queued · unattended</text>
+<text x="16" y="222" font-size="13.5" fill="currentColor" font-weight="600">○ Not started · Bump the parser &amp; &lt;keep&gt; the tests</text>
+<text x="34" y="241" font-size="12.5" fill="currentColor" fill-opacity="0.68">other/T8 · running · unattended</text>
+<text x="16" y="271" font-size="13.5" fill="currentColor" font-weight="600">inbox: 2 blocking, 2 other</text>
+<text x="16" y="294" font-size="13.5" fill="currentColor" font-weight="600">
+<tspan fill="#d97706" fill-opacity="1" font-weight="700">!</tspan> other/b-1  blocked: Review stopped &lt;needs you&gt;</text>
+<text x="16" y="317" font-size="13.5" fill="currentColor" font-weight="600">
+<tspan fill="#d97706" fill-opacity="1" font-weight="700">!</tspan> demo/b-2  needs_interactive: Run in a session</text>
+<text x="16" y="340" font-size="13.5" fill="currentColor">· demo/q-1  question: Which cache key?</text>
+<text x="16" y="363" font-size="13.5" fill="currentColor">· demo/p-1  proposal: Add a rule &amp; a check</text>
 </svg>

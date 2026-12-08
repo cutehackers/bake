@@ -60,7 +60,8 @@ test('D128 A1: the first line under the header is the one thing, the same words 
     assert.equal(ls[2].text, '', c.name)
     assert.match(ls[3].text, c.you ? /^⏸ Your turn: / : /^[●○] /, c.name)
     const m = paneModel(BAKE_GRAPH, c.s, 'bake', c.ctx, 'feat/csv-export', c.spec ?? null)
-    const svg = renderSvg(m, 520).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    // Text elements joined by spaces, so a heading that wraps over two lines still reads as one.
+    const svg = [...renderSvg(m, 520).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((x) => x[1]).join(' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
     assert.ok(svg.includes(m.card.heading), `${c.name}: svg has "${m.card.heading}"`)
     if (m.context) assert.ok(svg.includes(m.context), `${c.name}: svg has the context line`)
   }
@@ -85,7 +86,7 @@ test('D128 A2: yellow only on the person\'s turn; the agent\'s turn has no yello
     for (const l of head(c).slice(4).filter((l) => !l.bold)) assert.equal(l.color, undefined, `${c.name}: ${l.text}`)
   }
   const svgNow = renderSvg(paneModel(BAKE_GRAPH, CASES[8].s, 'bake', CASES[8].ctx), 360)
-  assert.doesNotMatch(svgNow.slice(0, svgNow.indexOf('data-phase')), /#c27803|194,120,3/)
+  assert.doesNotMatch(svgNow.slice(0, svgNow.indexOf('data-phase')), /#d97706|217,119,6/)
 })
 
 test('D128 A3: no inside words on any default screen', () => {

@@ -15,7 +15,7 @@ A software factory. 내 Claude Code 작업에 붙는 플러그인으로, 세 가
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/pane-waiting.svg" alt="사람 차례의 Desktop pane: spec에 남은 결정 2개에 답하라는 카드, 첫 결정과 추천안, 그 결정 위치에서 HTML spec을 여는 버튼"></td>
-    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="implementer가 코드를 쓰는 동안의 Desktop pane: 회색 카드 아래 나를 기다리는 inbox 항목이 노란 버튼으로 보인다"></td>
+    <td width="50%" valign="top"><img src="docs/images/pane-working.svg" alt="implementer가 코드를 쓰는 동안의 Desktop pane: 파란 카드 아래 나를 기다리는 inbox 항목이 버튼으로 보인다"></td>
   </tr>
   <tr>
     <td valign="top"><b>내 차례.</b> 첫 줄이 지금 할 일 하나를 말한다. 이 그림은 spec에 남은 결정이 2개인 경우다. 카드에 첫 결정과 추천안이 나오고, 버튼을 누르면 spec이 그 결정 위치에서 열린다.</td>
