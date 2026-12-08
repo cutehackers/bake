@@ -43,7 +43,7 @@ test('D131, D136: /bake tries first, deletes the spike code, and writes a short 
   const skill = read('skills/bake/SKILL.md')
   assert.match(skill, /- \*\*spike-first\*\*:/)
   const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first'))
-  for (const part of ['clean working tree', 'restore .', 'clean -fd', 'bake spec skeleton', '`X` block', '`by: 시험 (X<n>)`', '`M` block', 'from, rel, to, at', 'always ask the plan gate', '`O` blocks', 'spec gate']) {
+  for (const part of ['bake spike start', 'bake spike drop', 'bake spec skeleton', '`X` block', '`by: 시험 (X<n>)`', '`M` block', 'from, rel, to, at', 'always ask the plan gate', '`O` blocks', 'spec gate']) {
     assert.ok(spike.includes(part), `spike-first misses "${part}"`)
   }
   for (const gone of ['spike.md', 'bake/spike-<slug>']) assert.ok(!spike.includes(gone), `spike-first still has "${gone}"`)
@@ -54,8 +54,8 @@ test('D136: the spike code goes before the spec folder is made, and the minimap 
   const skill = read('skills/bake/SKILL.md')
   const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first'))
   // In project mode `bake spec new` makes an untracked folder in the repository; `git clean -fd` would delete it.
-  assert.ok(spike.indexOf('clean -fd') >= 0 && spike.indexOf('clean -fd') < spike.indexOf('bake spec new'), 'spike-first deletes the spike code before `bake spec new`')
-  assert.match(spike, /git rev-parse --show-toplevel/, 'the spike is deleted from the repository root')
+  assert.ok(spike.indexOf('bake spike drop') >= 0 && spike.indexOf('bake spike drop') < spike.indexOf('bake spec new'), 'spike-first deletes the spike code before `bake spec new`')
+  assert.ok(!/git (?:-C \S+ )?clean|git restore/.test(spike), 'D138: the spike is deleted only through bake spike drop')
   // An `at` change is not an evidence-only commit: after the review it leaves HEAD without verify and review records.
   const deliver = skill.slice(skill.indexOf('`bake stage verify`: run `bake verify` once'), skill.indexOf('`bake stage review`: dispatch'))
   assert.match(deliver, /`at` of each `M` block/, 'the `at` is set in the commit step, before the review')
@@ -66,13 +66,26 @@ test('D136: the spike code goes before the spec folder is made, and the minimap 
 test('D137: /bake judges each spike question in one line and switches to design-first on a fixed criterion', () => {
   const skill = read('skills/bake/SKILL.md')
   const spike = skill.slice(skill.indexOf('### spike-first'), skill.indexOf('### design-first')).replace(/\s+/g, ' ')
-  for (const part of ['`시험 <n>/<N>: <질문> → 답: <결과>. 계속`', 'without asking', 'public contract, a module boundary, security, or a dependency', 'more than one module', 'twice', '`bake route design-first`', '`[확인]`', 'no time limit']) {
+  for (const part of ['`시험 <n>/<N>: <질문> → 답: <결과>. 계속`', 'without asking', 'public contract, a module boundary, security, or an existing dependency', 'more than one module', 'twice', '`bake route design-first`', '`[확인]`', 'no time limit']) {
     assert.ok(spike.includes(part), `spike-first misses "${part}"`)
   }
   // The spike code goes before the switch is announced.
   const sw = spike.slice(spike.indexOf('without asking'))
-  assert.ok(sw.indexOf('clean -fd') >= 0 && sw.indexOf('clean -fd') < sw.indexOf('`bake route design-first`'), 'the switch deletes the spike code first')
+  assert.ok(sw.indexOf('bake spike drop') >= 0 && sw.indexOf('bake spike drop') < sw.indexOf('`bake route design-first`'), 'the switch deletes the spike code first')
+  // A163: the brief carries the command and its result; a new library goes to research-first.
+  assert.match(spike, /`\[확인\]` items, each with the command it ran and what it printed/)
+  assert.match(spike, /new external library or technology[^.]*`bake route research-first`/)
   assert.match(spike, /not a reason to switch/, 'what the person chooses stays an `O` block')
+})
+
+test('D137 A163: the specifier writes an X block for each [확인] item of a switched spike', () => {
+  const spec = read('agents/bake-specifier.md').replace(/\s+/g, ' ')
+  assert.match(spec, /write an `X` block in Problem for each item \(source: its command and result\)/)
+})
+
+test('D137: a design gap found in plan or implement does not go to spike-first', () => {
+  const skill = read('skills/bake/SKILL.md').replace(/\s+/g, ' ')
+  assert.match(skill, /not to spike-first: `bake spike drop` would delete the implementation/)
 })
 
 test('D136: the specifier writes the minimap and knows by: 시험', () => {

@@ -12,6 +12,7 @@ import { usageText, type Command } from './types.ts'
 export { spendStop } from './types.ts'
 import * as diag from './diag.ts'
 import * as stage from './stage.ts'
+import * as spike from './spike.ts'
 import * as spec from './spec.ts'
 import * as task from './task.ts'
 import * as adapter from './adapter.ts'
@@ -36,7 +37,7 @@ const help: Command = { name: 'help', usage: 'bake help | -h | --help       this
 // HELP sections, in order, one per group of command files; a blank line separates them.
 const SECTIONS: Command[][] = [
   [...local, ...diag.commands, help],
-  [...stage.commands, ...spec.commands, ...task.commands, ...adapter.commands],
+  [...stage.commands, ...spike.commands, ...spec.commands, ...task.commands, ...adapter.commands],
   [...inbox.commands, ...notifier.commands, agent, ...delivery.commands],
   [...learn.commands, ...measure.commands, ...monitor.commands, arch],
 ]

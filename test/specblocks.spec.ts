@@ -861,6 +861,38 @@ test('D136 each M block violation is one error line', () => {
   }
 })
 
+test('D136 A163: concept names with dots or slashes pass; file paths and code file names do not', () => {
+  for (const name of ['Node.js', 'CI/CD', '입력/출력', 'API v1.2']) {
+    assert.deepEqual(errorsOf(checkAlpha(withMap(MAP.replace('- from: 주문', `- from: ${name}`)))), [], name)
+  }
+  for (const file of ['lib/order.ts', 'order.ts', 'lib/order/']) {
+    const r = checkAlpha(withMap(MAP.replace('- to: 환불 요청', `- to: ${file}`)))
+    assert.equal(r.errors.length, 1, file)
+    assert.match(errorsOf(r)[0], /개념 이름이 아니다/, file)
+  }
+})
+
+test('D136 A163: build files without an extension are code places; prose ending in a dot is not', () => {
+  assert.deepEqual(errorsOf(checkAlpha(withMap(MAP.replace(/- at: .*/, '- at: Makefile, Dockerfile, tools/BUILD')))), [])
+  const r = checkAlpha(withMap(MAP.replace(/- at: .*/, '- at: e.g.')))
+  assert.equal(r.errors.length, 1, errorsOf(r).join('\n'))
+  assert.match(errorsOf(r)[0], /모르는 값: at: e\.g\./)
+})
+
+test('D138 A163: check is test file paths, then optionally 수동: <할 일>; a shell command is an error', () => {
+  const first = alphaText.indexOf('- check: test/x.spec.ts')
+  assert.ok(first >= 0)
+  const withCheck = (v: string) => alphaText.slice(0, first) + `- check: ${v}` + alphaText.slice(first + '- check: test/x.spec.ts'.length)
+  for (const ok of ['test/a.spec.ts, mod/tests/b.test.ts', '수동: 그림 네 장을 직접 본다', 'test/a.spec.ts, 수동: diff에서 화면 코드를 본다']) {
+    assert.deepEqual(errorsOf(checkAlpha(withCheck(ok))), [], ok)
+  }
+  for (const bad of ['node --test test/a.spec.ts', 'claude plugin test (mod/tests/a.test.ts)']) {
+    const r = checkAlpha(withCheck(bad))
+    assert.equal(r.errors.length, 1, bad)
+    assert.match(errorsOf(r)[0], /check는 테스트 파일 경로나 수동: <할 일>이다/, bad)
+  }
+})
+
 test('D136 text on the at line is a code place, not a block reference', () => {
   assert.deepEqual(errorsOf(checkAlpha(withMap(MAP.replace(/- at: .*/, '- at: src/D9.ts, src/X3.ts#F7')))), [])
 })

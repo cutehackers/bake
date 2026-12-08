@@ -119,10 +119,11 @@ your own words, with secrets masked. Code goes in as references (`path:line-rang
   any code, or the person asks for a spec.
 - **research-first**: an external technology or dependency choice.
 
-A design gap promotes direct to spike-first (design-first when it is a new boundary or contract); an external
-choice promotes to research-first. The same
-holds when the gap shows up later, in plan or implement: run `bake route design-first` (or
-`research-first`), then continue that route from its first stage with `bake stage <id>`. Ask with
+A design gap found at triage promotes direct to spike-first (design-first when it is a new boundary or
+contract); an external choice promotes to research-first. A gap that shows up later, in plan or implement,
+goes to design-first (or research-first), not to spike-first: `bake spike drop` would delete the
+implementation too (D137). Run `bake route design-first` (or `research-first`), then continue that route from
+its first stage with `bake stage <id>`. Ask with
 a triage gate only when the case is genuinely unclear. Report `route: <route> — <one-line reason>`.
 
 ## 3. Routes
@@ -139,21 +140,23 @@ a triage gate only when the case is genuinely unclear. Report `route: <route> �
 
 Try the design before writing about it (D131), then keep only the answer, as a short spec (D136).
 
-1. `bake stage research`. Start only from a clean working tree (`git status --porcelain` empty; commit
-   first otherwise). Write at most three questions the spike must answer.
+1. `bake stage research`. Run `bake spike start` and keep the sha it prints (D138). When it stops on a
+   dirty tree, do not commit or delete the person's files: tell them which paths it named, run
+   `bake route design-first`, and go on with that route. Write at most three questions the spike must answer.
 2. For each question write the smallest code that runs and answers it, on the feature branch; no tests,
    nothing polished, no commit. Note the command you ran and what it printed. There is no time limit:
    after each question say one line, `시험 <n>/<N>: <질문> → 답: <결과>. 계속` (D137).
    Switch to design-first without asking when any of these holds: the answer needs a change to a public
-   contract, a module boundary, security, or a dependency; the smallest spike code spans more than one
-   module; the same question gave no answer after trying twice. Then delete the spike code with the two
-   commands of step 3 (`restore .`, `clean -fd`), say in one line which criterion hit and what the spike
-   found, run `bake route design-first`, and continue from design-first step 1 with what it found written in
-   the brief as `[확인]` items. What only the person can choose (look, feel, wording) is not a reason to
-   switch: it becomes an `O` block in step 4.
-3. Delete the spike first, from the repository root: `git -C "$(git rev-parse --show-toplevel)" restore .`
-   and `git -C "$(git rev-parse --show-toplevel)" clean -fd` (the tree was clean before it). In project mode
-   the spec folder is untracked too, so making it before would delete it. Then `bake stage spec`: run
+   contract, a module boundary, security, or an existing dependency; the smallest spike code spans more than
+   one module; the same question gave no answer after trying twice. Then delete the spike code with
+   `bake spike drop <sha>`, say in one line which criterion hit and what the spike found, run
+   `bake route design-first`, and continue from design-first step 1 with what it found written in the brief as
+   `[확인]` items, each with the command it ran and what it printed. When the answer needs a new external
+   library or technology, do the same but run `bake route research-first`. What only the person can choose
+   (look, feel, wording) is not a reason to switch: it becomes an `O` block in step 4.
+3. Delete the spike first: `bake spike drop <sha>` (the sha from step 1; it stops when a commit was made
+   during the spike). In project mode the spec folder is untracked too, so making it before would delete
+   it. Then `bake stage spec`: run
    `bake spec new <slug> --task <task-id>` and `bake spec skeleton <spec-id>` (unattended: the folder as in
    design-first step 2), and write the short spec in that file yourself, same form as any spec, other sections left
    empty: in Problem one `X` block per answer (source: the command and its result, never the code, D32); in

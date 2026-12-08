@@ -148,8 +148,9 @@ An `O` block is for what only the person can decide. Before you write one (D132)
 3. The brief's `지난 답` section holds the person's past answers that differed from a recommendation. When one
    of their directions applies (a wider scope, following an earlier implementation, a richer screen), make the
    option that follows it the recommended one, and say so in its `checked` line ("지난 답과 같은 방향: …").
-4. The brief's `[확인]` items from a spike that switched to design-first (D131, D137) are settled: write them as decisions with the spike's `X`
-   blocks in `basis`, not as `O` blocks.
+4. The brief's `[확인]` items from a spike that switched to design-first (D131, D137) are settled: write an `X`
+   block in Problem for each item (source: its command and result), then the decisions with those `X` blocks
+   in `basis`, not as `O` blocks.
 5. One `O` block per decision. Never write an `O` block that approves other decisions together.
 
 ## Interview answers
