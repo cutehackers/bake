@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Spec: export fixture</title>
+<style>
+.option { border: 1px solid; }
+</style>
+</head>
+<body>
+<h1>Spec: export fixture</h1>
+<!-- bake: index -->
+<!-- bake: index end -->
+<section data-section="1">
+<h2>1. Problem</h2>
+<p>환불 요청이 주문과 따로 논다.</p>
+<article class="block" id="X1"
+  data-source="src/order.rs:10-20@abc1234">
+<h3>X1. 주문은 환불 요청을 모른다</h3>
+<p>지금 &lt;Order&gt;에는 환불 칸이 없다.</p>
+</article>
+</section>
+<section data-section="2">
+<h2>2. Intent</h2>
+<p>환불을 주문에 붙인다.</p>
+</section>
+<section data-section="4">
+<h2>4. Design</h2>
+<article class="block" id="I1"
+  data-by="사람 (&quot;같은 결과&quot; &amp; 같은 바이트)"
+  data-area="global"
+  data-basis="D2">
+<h3>I1. 환불 합계는 주문 금액을 넘지 <b>않는다</b></h3>
+<p>합계 &amp;&amp; 금액을 비교한다.</p>
+<figure class="viz">
+<svg role="img" viewBox="0 0 100 40" xmlns="http://www.w3.org/2000/svg">
+<title>주문과 환불</title>
+<text x="10" y="20">주문</text>
+</svg>
+<figcaption>주문 하나에 환불 요청 여럿이 붙는다.</figcaption>
+</figure>
+</article>
+<article class="block" id="M1"
+  data-from="주문"
+  data-rel="hasRefund"
+  data-to="환불 요청"
+  data-at="src/order.rs#Order, src/refund.rs:1-9@abc1234">
+<h3>M1. 주문은 환불 요청을 가진다</h3>
+<p>코드 자리는 두 곳이다.</p>
+</article>
+</section>
+<section data-section="5">
+<h2>5. Decisions</h2>
+<article class="block" id="D1"
+  data-by="가정"
+  data-status="proposed">
+<h3>D1. 환불은 주문 안에 둔다</h3>
+<p>처음 안이다.</p>
+</article>
+<article class="block" id="D2"
+  data-by="사람 (brief)"
+  data-status="decided"
+  data-basis="X1"
+  data-replaces="D1">
+<h3>D2. 환불은 주문 옆 표에 둔다</h3>
+<p>표로 비교한다.</p>
+<table class="compare">
+<tr><th>안</th><th>잃는 것</th></tr>
+<tr><td>주문 안</td><td>주문 &lt;행&gt;이 커진다</td></tr>
+<tr><td>옆 표</td><td>join이 하나 는다</td></tr>
+</table>
+</article>
+</section>
+<section data-section="6">
+<h2>6. Failure modes</h2>
+<article class="block" id="F1"
+  data-basis="D2">
+<h3>F1. 환불 표가 비면 합계가 0이다</h3>
+<p>빈 표는 0으로 센다.</p>
+</article>
+</section>
+<section data-section="7">
+<h2>7. Risks</h2>
+<article class="block" id="R1"
+  data-basis="D2">
+<h3>R1. join이 느려질 수 있다</h3>
+</article>
+</section>
+<section data-section="8">
+<h2>8. Acceptance</h2>
+<article class="block" id="A1"
+  data-covers="D2, I1, F1"
+  data-check="test/refund.spec.ts"
+  data-evidence="">
+<h3>A1. 환불 합계가 금액을 넘지 않는다</h3>
+<p>세 경우를 돌린다.</p>
+</article>
+</section>
+<section data-section="9">
+<h2>9. Open questions</h2>
+<article class="block" id="O1"
+  data-decides="D2">
+<h3>O1. 환불 표 이름은 무엇으로 할까</h3>
+<div class="option recommended">
+<p><strong>refunds</strong>: 짧다.</p>
+<p class="loses">잃는 것: 다른 표와 이름이 겹칠 수 있다.</p>
+</div>
+<div class="option">
+<p><strong>order_refunds</strong>: 주문에 매인 것이 드러난다.</p>
+<p class="loses">잃는 것: 길다.</p>
+</div>
+</article>
+</section>
+</body>
+</html>

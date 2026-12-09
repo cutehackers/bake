@@ -1,0 +1,11 @@
+#!/bin/sh
+log="${FAKE_VG_LOG:?}"
+printf '%s\n' "$*" >> "$log.args"
+cat > "$log.stdin"
+pwd > "$log.cwd"
+if [ "${FAKE_VG_EXIT:-0}" = "signal" ]; then
+  kill -TERM $$
+fi
+if [ -n "${FAKE_VG_OUT:-}" ]; then printf '%s\n' "$FAKE_VG_OUT"; fi
+if [ -n "${FAKE_VG_ERR:-}" ]; then printf '%s\n' "$FAKE_VG_ERR" >&2; fi
+exit "${FAKE_VG_EXIT:-0}"
