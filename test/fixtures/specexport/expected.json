@@ -1,0 +1,197 @@
+{
+  "format": 1,
+  "spec": "2026-12-09-refund",
+  "file": "docs/specs/2026-12-09-refund/spec.html",
+  "blocks": [
+    {
+      "id": "X1",
+      "kind": "X",
+      "title": "주문은 환불 요청을 모른다",
+      "text": "지금 <Order>에는 환불 칸이 없다.",
+      "line": 17,
+      "hash": "0a5a0d88",
+      "fields": [
+        {
+          "name": "source",
+          "value": "src/order.rs:10-20@abc1234",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "id": "I1",
+      "kind": "I",
+      "title": "환불 합계는 주문 금액을 넘지 않는다",
+      "text": "합계 && 금액을 비교한다.\n\n(그림) 주문 하나에 환불 요청 여럿이 붙는다.",
+      "line": 29,
+      "hash": "21b589f5",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람 (\"같은 결과\" & 같은 바이트)",
+          "line": 30
+        },
+        {
+          "name": "area",
+          "value": "global",
+          "line": 31
+        },
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "kind": "M",
+      "title": "주문은 환불 요청을 가진다",
+      "text": "코드 자리는 두 곳이다.",
+      "line": 43,
+      "hash": "7aea416a",
+      "fields": [
+        {
+          "name": "from",
+          "value": "주문",
+          "line": 44
+        },
+        {
+          "name": "rel",
+          "value": "hasRefund",
+          "line": 45
+        },
+        {
+          "name": "to",
+          "value": "환불 요청",
+          "line": 46
+        },
+        {
+          "name": "at",
+          "value": "src/order.rs#Order, src/refund.rs:1-9@abc1234",
+          "line": 47
+        }
+      ]
+    },
+    {
+      "id": "D1",
+      "kind": "D",
+      "title": "환불은 주문 안에 둔다",
+      "text": "처음 안이다.",
+      "line": 54,
+      "hash": "093fbbb9",
+      "fields": [
+        {
+          "name": "by",
+          "value": "가정",
+          "line": 55
+        },
+        {
+          "name": "status",
+          "value": "proposed",
+          "line": 56
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "kind": "D",
+      "title": "환불은 주문 옆 표에 둔다",
+      "text": "표로 비교한다.\n\n|안 |잃는 것 |\n\n|주문 안 |주문 <행>이 커진다 |\n\n|옆 표 |join이 하나 는다 |",
+      "line": 60,
+      "hash": "a6fd2e82",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람 (brief)",
+          "line": 61
+        },
+        {
+          "name": "status",
+          "value": "decided",
+          "line": 62
+        },
+        {
+          "name": "basis",
+          "value": "X1",
+          "line": 63
+        },
+        {
+          "name": "replaces",
+          "value": "D1",
+          "line": 64
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "kind": "F",
+      "title": "환불 표가 비면 합계가 0이다",
+      "text": "빈 표는 0으로 센다.",
+      "line": 76,
+      "hash": "b2e42d3d",
+      "fields": [
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 77
+        }
+      ]
+    },
+    {
+      "id": "R1",
+      "kind": "R",
+      "title": "join이 느려질 수 있다",
+      "text": "",
+      "line": 84,
+      "hash": "e3132b21",
+      "fields": [
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 85
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "A",
+      "title": "환불 합계가 금액을 넘지 않는다",
+      "text": "세 경우를 돌린다.",
+      "line": 91,
+      "hash": "c202cfe2",
+      "fields": [
+        {
+          "name": "covers",
+          "value": "D2, I1, F1",
+          "line": 92
+        },
+        {
+          "name": "check",
+          "value": "test/refund.spec.ts",
+          "line": 93
+        },
+        {
+          "name": "evidence",
+          "value": "",
+          "line": 94
+        }
+      ]
+    },
+    {
+      "id": "O1",
+      "kind": "O",
+      "title": "환불 표 이름은 무엇으로 할까",
+      "text": "refunds: 짧다.\n\n잃는 것: 다른 표와 이름이 겹칠 수 있다.\n\norder_refunds: 주문에 매인 것이 드러난다.\n\n잃는 것: 길다.",
+      "line": 101,
+      "hash": "fd4f3019",
+      "fields": [
+        {
+          "name": "decides",
+          "value": "D2",
+          "line": 102
+        }
+      ]
+    }
+  ]
+}

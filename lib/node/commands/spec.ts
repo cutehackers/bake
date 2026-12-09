@@ -12,6 +12,7 @@ import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact,
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
 import { isFolderLayout } from '../../speclayout.ts'
 import { htmlToText, isHtmlSpec } from '../../spechtml.ts'
+import { renderSpecExport } from '../../specexport.ts'
 import { BAKE_ROOT } from '../home.ts'
 import { SPEC_STATUSES, isSpecId, isSpecStatus, specSlug, specStatus } from '../../spec.ts'
 import type { SpecStatusLine } from '../../spec.ts'
@@ -20,7 +21,7 @@ import type { Args } from '../cli.ts'
 import { requireOpenTask } from './task.ts'
 import { specLine } from '../../record/lines.ts'
 import { readReview } from '../reviews.ts'
-import { headSha } from '../git.ts'
+import { headSha, run } from '../git.ts'
 import { appendEvent } from '../tasks.ts'
 import { usageError, type Command } from './types.ts'
 
@@ -227,6 +228,61 @@ function evidenceFromReview(p: Project, spec: ParsedSpec, file: string, text: st
   return missing.length ? 1 : 0
 }
 
+const INTENT_ACTIONS = ['check', 'import'] as const
+type IntentAction = (typeof INTENT_ACTIONS)[number]
+const VG_TIMEOUT_MS = 30_000
+const OUTSIDE_REPO = 'spec outside the repository: Intent layer skipped'
+
+function insideRepo(p: Project, spec: ParsedSpec): string | null {
+  const repo = specRepo(p)
+  return repo && !path.isAbsolute(spec.file) ? repo : null
+}
+
+function intentToVg(p: Project, spec: ParsedSpec, action: IntentAction): void {
+  const repo = insideRepo(p, spec)
+  if (!repo) {
+    out(OUTSIDE_REPO)
+    return
+  }
+  const r = run('vg', ['intent', action, '-'], { cwd: repo, input: renderSpecExport(spec), timeoutMs: VG_TIMEOUT_MS })
+  if (r.code === 127) return out('vg not found: Intent layer skipped')
+  if (r.code === 124) return out('vg timed out: Intent layer skipped')
+  if (r.code !== 0) {
+    const first = (r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || `vg exited ${r.code}`
+    return out(`${first} (Intent layer skipped)`)
+  }
+  const shown = (r.stdout + r.stderr).replace(/\n+$/, '')
+  if (shown) out(shown)
+}
+
+async function specExport(p: Project, a: Args): Promise<number> {
+  const id = a._[1]
+  if (!id) throw new CliError('bake spec export <spec-id>')
+  const found = await findSpec(p, id)
+  if (!found) return specNotFound(p, id)
+  if (!insideRepo(p, found.spec)) {
+    out(`${id}: spec outside the repository: export needs a path from the repository root (${found.file})`)
+    return 1
+  }
+  process.stdout.write(renderSpecExport(found.spec))
+  return 0
+}
+
+async function specIntent(p: Project, a: Args): Promise<number> {
+  const [id, action] = [a._[1], a._[2]]
+  if (!id || !INTENT_ACTIONS.includes(action as IntentAction)) throw new CliError('bake spec intent <spec-id> check|import')
+  const found = await findSpec(p, id)
+  if (!found) return specNotFound(p, id)
+  intentToVg(p, found.spec, action as IntentAction)
+  return 0
+}
+
+async function importApproved(p: Project, id: string): Promise<void> {
+  const found = await findSpec(p, id)
+  if (!found) return out(`${id}: spec file not readable: Intent layer skipped`)
+  intentToVg(p, found.spec, 'import')
+}
+
 // main:D119 (2): the plugin's spec template with its stylesheet put in as one <style>.
 const KIT_DIR = path.join(BAKE_ROOT, 'skills', 'bake', 'kit')
 function skeletonText(id: string): string {
@@ -268,8 +324,11 @@ export async function spec(a: Args): Promise<number> {
     const line: SpecStatusLine = { at: new Date().toISOString(), status, ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) }
     appendJsonl(path.join(p.dirs.specs, id, 'status.jsonl'), line)
     out(`${id}: ${status}`)
+    if (status === 'approved') await importApproved(p, id)
     return 0
   }
+  if (sub === 'export') return specExport(p, a)
+  if (sub === 'intent') return specIntent(p, a)
   if (sub === 'list' || sub === undefined) return specList(p)
   if (sub === 'show' || sub === 'check' || sub === 'impact' || sub === 'index' || sub === 'evidence' || sub === 'text') return specRead(p, sub, a)
   throw usageError(specCommand)
@@ -281,6 +340,8 @@ export const specCommand: Command = {
     'bake spec new <slug> [--task id] | skeleton <spec-id> | mark <spec-id> <status> [--branch b] [--pr url] | list',
     'bake spec show <spec> <ref>... | text <spec> | check <spec> | impact [<spec>] <ref>... | index <spec>',
     'bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD\'s review record (or one by hand)',
+    'bake spec export <spec-id>   the spec blocks as SpecExport JSON',
+    'bake spec intent <spec-id> check|import   pass that JSON to vg intent check|import - (mark approved runs import)',
   ].join('\n'),
   booleans: [],
   run: spec,

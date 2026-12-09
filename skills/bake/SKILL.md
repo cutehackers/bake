@@ -212,8 +212,8 @@ Try the design before writing about it (D131), then keep only the answer, as a s
    prints `format: sections` and passes.
 3. `bake stage spec-review`: give the person the spec file path and tell them to open it in a browser
    (an HTML spec shows its summary, glossary, blocks and figures there; never paste its HTML into the chat).
-   Then the spec gate with the summary, the check warning lines, what could be wrong, and
-   each open decision. Rewrite the blocks the answers change (`by` with the person's answer, `status:
+   Then the spec gate with the summary, the check warning lines, the lines `bake spec intent <spec-id> check`
+   prints, what could be wrong, and each open decision. Rewrite the blocks the answers change (`by` with the person's answer, `status:
    decided`), then run `bake spec index <spec-id>` and `bake spec check <spec-id>` again and fix what it
    lists before you continue. Ask the approval itself with the header `Spec gate` and the options
    `Approve (Recommended)` and `Revise`: when the person approves, bake marks the spec approved itself and
