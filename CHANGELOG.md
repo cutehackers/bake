@@ -2,6 +2,13 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.9.1 (2026-12-10)
+
+- 추가: 새 명령 `bake spec export <spec-id>`. 스펙 블록을 JSON으로 찍는다. 스펙 파일의 블록 뒤에 research 파일의 블록이 오고, 블록마다 원문 파일과 줄을 가진다.
+- 추가: 새 명령 `bake spec intent <spec-id> check|import`. 그 JSON을 `vg intent check|import -`에 넘기고 vg가 찍은 줄을 그대로 보인다. 스펙 게이트 요약에 check 줄이 들어간다.
+- 추가: `bake spec mark <spec-id> approved`가 상태 줄을 쓴 뒤 vg Intent layer에 스펙을 넣는다. 설정은 없고, vg가 PATH에 있으면 언제나 부른다.
+- 그대로: vg가 없거나 실패하거나 30초를 넘기면 한 줄만 보이고 넘어간다. 승인과 게이트의 종료 코드는 바뀌지 않는다. 스펙이 저장소 밖에 있으면 vg를 부르지 않는다.
+
 ## 0.9.0 (2026-12-08)
 
 - 추가: `/bake`가 작은 설계는 먼저 버릴 코드로 해 본다(Try first). 질문을 3개까지 적고 질문마다 판정한 뒤, 기준에 걸리면 설계부터 하는 경로로 바꾼다. 결정이 남을 때만 짧은 spec을 쓴다.
