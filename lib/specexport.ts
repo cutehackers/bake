@@ -9,6 +9,7 @@ export interface SpecExportBlock {
   kind: BlockKind
   title: string
   text: string
+  file: string
   line: number
   hash: string
   fields: SpecExportField[]
@@ -30,6 +31,7 @@ function exportBlock(b: Block): SpecExportBlock {
     kind: b.kind,
     title: b.title,
     text: bodyText(b),
+    file: b.file,
     line: b.line,
     hash: blockHash(b),
     fields: b.fields.map((f) => ({ name: f.name, value: f.value, line: f.line })),
@@ -41,7 +43,9 @@ export function exportSpec(spec: ParsedSpec): SpecExport {
     format: SPEC_EXPORT_FORMAT,
     spec: spec.id,
     file: spec.file,
-    blocks: spec.blocks.filter((b) => b.file === spec.file).map(exportBlock),
+    // The spec file's blocks, then those of its research files: a decision's basis often names a fact (X) kept in a
+    // research file, and each block carries its own file so its line points into the right one.
+    blocks: [...spec.blocks.filter((b) => b.file === spec.file), ...spec.blocks.filter((b) => b.file !== spec.file)].map(exportBlock),
   }
 }
 

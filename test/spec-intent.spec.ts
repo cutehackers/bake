@@ -34,13 +34,17 @@ function world(where: 'repo' | 'user' = 'repo') {
   let specDir: string
   if (where === 'repo') {
     fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
-    fs.writeFileSync(path.join(home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, layout: { spec: 'docs/specs/{id}/spec.html' } }))
+    fs.writeFileSync(path.join(home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, layout: { spec: 'docs/specs/{id}/spec.html', research: 'docs/specs/{id}/research/{topic}.md' } }))
     specDir = path.join(repo, 'docs', 'specs', SPEC_ID)
   } else {
     specDir = path.join(home, 'tool', 'specs', SPEC_ID)
   }
   fs.mkdirSync(specDir, { recursive: true })
   fs.writeFileSync(path.join(specDir, 'spec.html'), SPEC_HTML)
+  if (where === 'repo') {
+    fs.mkdirSync(path.join(specDir, 'research'))
+    fs.writeFileSync(path.join(specDir, 'research', 'today.md'), '# today\n\n### X9. 다른 파일의 사실\n- source: a.ts:1-2@abc1234\n\n본문\n')
+  }
   const bake = (args: string[], vg: Record<string, string> = {}, withVg = true) =>
     spawnSync('node', [path.join(ROOT, 'bin', 'bake.ts'), ...args], {
       cwd: repo,
@@ -64,6 +68,9 @@ test('spec export prints the SpecExport JSON with the repository path of the spe
   assert.equal(json.spec, SPEC_ID)
   assert.equal(json.file, `docs/specs/${SPEC_ID}/spec.html`)
   assert.ok(json.blocks.length > 0)
+  const x9 = json.blocks.at(-1)
+  assert.deepEqual([x9.id, x9.file, x9.line], ['X9', `docs/specs/${SPEC_ID}/research/today.md`, 3])
+  assert.ok(json.blocks.slice(0, -1).every((b: { file: string }) => b.file === json.file))
   assert.equal(w.bake(['spec', 'export']).status, 1)
   assert.equal(w.bake(['spec', 'export', '2026-01-01-none']).status, 1)
 })

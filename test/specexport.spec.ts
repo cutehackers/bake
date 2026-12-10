@@ -77,16 +77,23 @@ test('the export has the contract keys and no time field', () => {
   assert.equal(out.spec, SPEC_ID)
   assert.equal(out.file, SPEC_FILE)
   for (const b of out.blocks) {
-    assert.deepEqual(Object.keys(b), ['id', 'kind', 'title', 'text', 'line', 'hash', 'fields'])
+    assert.deepEqual(Object.keys(b), ['id', 'kind', 'title', 'text', 'file', 'line', 'hash', 'fields'])
+    assert.equal(b.file, SPEC_FILE)
     for (const f of b.fields) assert.deepEqual(Object.keys(f), ['name', 'value', 'line'])
   }
   assert.doesNotMatch(renderSpecExport(parse()), /"(time|at_time|date|created|updated|exported)[a-z_]*"\s*:/i)
 })
 
-test('research blocks stay out: line and file must point into the one spec file', () => {
-  const research = { path: `docs/specs/${SPEC_ID}/research/today.md`, text: '# today\n\n### X9. 다른 파일의 사실\n- source: a.ts:1-2@abc1234\n\n본문\n' }
+test('research blocks follow the spec blocks, each with its own file and line, so a basis link to them resolves', () => {
+  const RESEARCH_FILE = `docs/specs/${SPEC_ID}/research/today.md`
+  const research = { path: RESEARCH_FILE, text: '# today\n\n### X9. 다른 파일의 사실\n- source: a.ts:1-2@abc1234\n\n본문\n' }
   const out = exportSpec(parseSpec(SPEC_ID, { path: SPEC_FILE, text: html }, [research]))
-  assert.ok(!out.blocks.some((b) => b.id === 'X9'))
+  assert.deepEqual(out.blocks.map((b) => b.id), ['X1', 'I1', 'M1', 'D1', 'D2', 'F1', 'R1', 'A1', 'O1', 'X9'])
+  assert.equal(out.file, SPEC_FILE)
+  const x9 = out.blocks.at(-1)!
+  assert.deepEqual({ kind: x9.kind, title: x9.title, file: x9.file, line: x9.line, text: x9.text }, { kind: 'X', title: '다른 파일의 사실', file: RESEARCH_FILE, line: 3, text: '본문' })
+  assert.deepEqual(x9.fields, [{ name: 'source', value: 'a.ts:1-2@abc1234', line: 4 }])
+  for (const b of out.blocks.slice(0, -1)) assert.equal(b.file, SPEC_FILE)
 })
 
 test('lib/specexport.ts uses no node built-in module', () => {
