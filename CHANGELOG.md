@@ -2,6 +2,10 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.9.2 (2026-12-10)
+
+- 수정: bake 명령의 출력을 파이프로 넘기면 64KiB에서 잘리던 문제. `bake spec export <spec-id> | vg intent import -`가 깨진 JSON을 넘겼고, `bake spec text`도 큰 스펙에서 뒷부분이 빠졌다. 이제 bake는 출력이 다 넘어간 뒤 끝난다.
+
 ## 0.9.1 (2026-12-10)
 
 - 추가: 새 명령 `bake spec export <spec-id>`. 스펙 블록을 JSON으로 찍는다. 스펙 파일의 블록 뒤에 research 파일의 블록이 오고, 블록마다 원문 파일과 줄을 가진다.
