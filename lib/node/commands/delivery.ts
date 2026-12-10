@@ -86,6 +86,7 @@ function runIntentLayer(cwd: string): IntentLayerResult {
   const output = r.stdout + r.stderr
   if (errorCode === 'ENOENT') return { failed: false, line: 'vg not found: Intent layer skipped', output }
   if (errorCode === 'ETIMEDOUT') return { failed: false, line: 'vg timed out: Intent layer skipped', output }
+  if (errorCode) return { failed: true, line: `vg verify could not start: ${errorCode}`, output }
   if (r.code === null) return { failed: true, line: `vg verify died on ${s.signal ?? 'a signal'}: ${(r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || 'no output'}`, output }
   if (r.code === 1) return { failed: true, line: `vg verify failed: ${findFirstFailingLine(r.stdout, r.stderr)}`, output }
   if (r.code !== 0) return { failed: true, line: `vg verify ended with exit ${r.code}: ${(r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || 'no output'}`, output }

@@ -68,10 +68,10 @@ function makeWorld(options: { command?: string; intent?: boolean } = {}) {
   const readCalls = () => (fs.existsSync(log + '.args') ? fs.readFileSync(log + '.args', 'utf8').trim().split('\n') : [])
   const readVgCwd = () => fs.readFileSync(log + '.cwd', 'utf8').trim()
   const readRecord = () => JSON.parse(fs.readFileSync(path.join(home, 'tool', 'verify', sha + '.json'), 'utf8')) as { code: number; tests: number }
-  return { repo, sha, bake, readCalls, readVgCwd, readRecord }
+  return { repo, bin, sha, bake, readCalls, readVgCwd, readRecord }
 }
 
-test('D17/A11: vg verify ending with 1 fails the verification, shows the first failing line and records the failure', () => {
+test('vg D17/A11: vg verify ending with 1 fails the verification, shows the first failing line and records the failure', () => {
   const w = makeWorld()
   const r = w.bake({ FAKE_VG_OUT: FAILED_REPORT, FAKE_VG_EXIT: '1', FAKE_VG_ERR: 'Error: 2 check(s) failed' })
   assert.equal(r.status, 1, r.stdout + r.stderr)
@@ -83,7 +83,7 @@ test('D17/A11: vg verify ending with 1 fails the verification, shows the first f
   assert.deepEqual([w.readRecord().code, w.readRecord().tests], [1, 3])
 })
 
-test('D17: vg verify runs from the repository top level even when bake verify starts in a subfolder', () => {
+test('vg D17: vg verify runs from the repository top level even when bake verify starts in a subfolder', () => {
   const w = makeWorld()
   const sub = path.join(w.repo, 'src')
   fs.mkdirSync(sub)
@@ -92,7 +92,7 @@ test('D17: vg verify runs from the repository top level even when bake verify st
   assert.equal(w.readVgCwd(), w.repo)
 })
 
-test('D17: a failure outside the Intent layer shows the first FAIL line, or the first line vg printed', () => {
+test('vg D17: a failure outside the Intent layer shows the first FAIL line, or the first line vg printed', () => {
   const w = makeWorld()
   const ontology = w.bake({ FAKE_VG_OUT: 'ok    a\nFAIL  ontology folder missing\n      fix: run vg init\n\n1 failed, 0 warning(s)', FAKE_VG_EXIT: '1' })
   assert.equal(ontology.status, 1)
@@ -102,7 +102,7 @@ test('D17: a failure outside the Intent layer shows the first FAIL line, or the 
   assert.match(bare.stdout, /^vg verify failed: Error: no project here$/m)
 })
 
-test('D17: vg verify ending with 0 keeps the verification passing and shows the Intent layer summary', () => {
+test('vg D17: vg verify ending with 0 keeps the verification passing and shows the Intent layer summary', () => {
   const w = makeWorld()
   const r = w.bake({ FAKE_VG_OUT: PASSED_REPORT })
   assert.equal(r.status, 0, r.stdout + r.stderr)
@@ -111,7 +111,7 @@ test('D17: vg verify ending with 0 keeps the verification passing and shows the 
   assert.equal(w.readRecord().code, 0)
 })
 
-test('F13: vg missing from PATH prints one line and the test command alone decides', () => {
+test('vg F13: vg missing from PATH prints one line and the test command alone decides', () => {
   const w = makeWorld()
   const r = w.bake({}, false)
   assert.equal(r.status, 0, r.stdout + r.stderr)
@@ -119,7 +119,7 @@ test('F13: vg missing from PATH prints one line and the test command alone decid
   assert.equal(w.readRecord().code, 0)
 })
 
-test('F13: no intent file prints one line and does not call vg', () => {
+test('vg F13: no intent file prints one line and does not call vg', () => {
   const w = makeWorld({ intent: false })
   const r = w.bake({ FAKE_VG_EXIT: '1', FAKE_VG_OUT: FAILED_REPORT })
   assert.equal(r.status, 0, r.stdout + r.stderr)
@@ -127,7 +127,7 @@ test('F13: no intent file prints one line and does not call vg', () => {
   assert.deepEqual(w.readCalls(), [])
 })
 
-test('D17: a vg that times out prints one line and the test command alone decides', () => {
+test('vg D17: a vg that times out prints one line and the test command alone decides', () => {
   const w = makeWorld()
   const r = w.bake({ FAKE_VG_EXIT: 'sleep', BAKE_VG_VERIFY_TIMEOUT_MS: '300' })
   assert.equal(r.status, 0, r.stdout + r.stderr)
@@ -135,7 +135,7 @@ test('D17: a vg that times out prints one line and the test command alone decide
   assert.equal(w.readRecord().code, 0)
 })
 
-test('D17: a vg that dies on a signal fails the verification', () => {
+test('vg D17: a vg that dies on a signal fails the verification', () => {
   const w = makeWorld()
   const r = w.bake({ FAKE_VG_EXIT: 'signal' })
   assert.equal(r.status, 1, r.stdout + r.stderr)
@@ -143,7 +143,7 @@ test('D17: a vg that dies on a signal fails the verification', () => {
   assert.equal(w.readRecord().code, 1)
 })
 
-test('D17: a failing test command stays failed whatever vg verify says', () => {
+test('vg D17: a failing test command stays failed whatever vg verify says', () => {
   const w = makeWorld({ command: 'echo "ℹ pass 3"; exit 4' })
   const r = w.bake({ FAKE_VG_OUT: PASSED_REPORT })
   assert.equal(r.status, 1)
@@ -151,10 +151,18 @@ test('D17: a failing test command stays failed whatever vg verify says', () => {
   assert.equal(w.readRecord().code, 4)
 })
 
-test('D17: vg verify crashing with another exit code fails the verification and records it', () => {
+test('vg D17: vg verify crashing with another exit code fails the verification and records it', () => {
   const w = makeWorld()
   const r = w.bake({ FAKE_VG_EXIT: '101', FAKE_VG_ERR: "thread 'main' panicked at src/main.rs" })
   assert.equal(r.status, 1, r.stdout + r.stderr)
   assert.match(r.stdout, /vg verify ended with exit 101: thread 'main' panicked/)
   assert.equal(w.readRecord().code, 1)
+})
+
+test('vg D17: a vg that cannot start fails the verification and names the error', () => {
+  const w = makeWorld()
+  fs.chmodSync(path.join(w.bin, 'vg'), 0o644)
+  const r = w.bake()
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.match(r.stdout + r.stderr, /vg verify could not start: EACCES/)
 })
