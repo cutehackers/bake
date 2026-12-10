@@ -55,6 +55,40 @@ export function countTests(output: string, pattern?: string): number {
   return best
 }
 
+const VG_VERIFY_TIMEOUT_MS = 5 * 60_000
+const PASSING_INTENT_RESULTS = new Set(['Convergence', 'Divergence', 'Unchecked'])
+
+type IntentLayerResult = { failed: boolean; line: string; output: string }
+
+function hasIntentFile(cwd: string): boolean {
+  try {
+    return fs.readdirSync(path.join(cwd, '.vg', 'ontology', 'intent')).some((name) => name.endsWith('.ttl'))
+  } catch {
+    return false
+  }
+}
+
+function findFirstFailingLine(stdout: string, stderr: string): string {
+  const lines = stdout.split('\n')
+  const sectionStart = lines.indexOf('## Intent layer')
+  const intentFailure = sectionStart < 0 ? undefined : lines.slice(sectionStart + 1).find((l) => l.includes('\t') && !PASSING_INTENT_RESULTS.has(l.split('\t')[0]))
+  const checkFailure = lines.find((l) => l.startsWith('FAIL '))
+  const firstPrinted = (stderr.trim() || stdout.trim()).split('\n')[0].trim()
+  return intentFailure ?? checkFailure ?? (firstPrinted || 'vg verify exited 1')
+}
+
+function runIntentLayer(cwd: string): IntentLayerResult {
+  if (!hasIntentFile(cwd)) return { failed: false, line: 'no intent file: Intent layer skipped', output: '' }
+  const r = run('vg', ['verify'], { cwd, timeoutMs: VG_VERIFY_TIMEOUT_MS })
+  const output = r.stdout + r.stderr
+  if (r.code === 127) return { failed: false, line: 'vg not found: Intent layer skipped', output }
+  if (r.code === 124) return { failed: false, line: 'vg timed out: Intent layer skipped', output }
+  if (r.code === 1) return { failed: true, line: `vg verify failed: ${findFirstFailingLine(r.stdout, r.stderr)}`, output }
+  if (r.code !== 0) return { failed: false, line: `${(r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || `vg exited ${r.code}`} (Intent layer skipped)`, output }
+  const summary = r.stdout.split('\n').find((l) => l.startsWith('Intent layer: '))
+  return { failed: false, line: summary ?? 'vg verify: no Intent layer', output }
+}
+
 export function verify(a: Args): number {
   const p = projectFor(a, { repo: true })
   // Always the repository's top level, so a nested folder with easy tests is not what gets verified.
@@ -62,16 +96,19 @@ export function verify(a: Args): number {
   const command = flag(a, 'command') ?? p.adapter.verify?.command
   if (!command) throw new CliError('no verify.command in the adapter; pass --command or set one with bake adapter infer')
   const r = run('/bin/sh', ['-c', command], { cwd, timeoutMs: 60 * 60_000 })
-  const output = r.stdout + '\n' + r.stderr
-  const tests = countTests(output, p.adapter.verify?.test_count)
+  const testOutput = r.stdout + '\n' + r.stderr
+  const tests = countTests(testOutput, p.adapter.verify?.test_count)
+  const intent = runIntentLayer(cwd)
+  const code = r.code === 0 && intent.failed ? 1 : r.code
+  const output = intent.output ? `${testOutput}\n${intent.output}` : testOutput
   const sha = headSha(cwd)
-  const rec: VerifyRecord = { sha, at: new Date().toISOString(), command, code: r.code, tests, approved: Boolean(p.adapter.verify?.approved), dirty: !isClean(cwd) }
+  const rec: VerifyRecord = { sha, at: new Date().toISOString(), command, code, tests, approved: Boolean(p.adapter.verify?.approved), dirty: !isClean(cwd) }
   // In an unattended (sandboxed) run the verify.record hook writes the record from this command's
   // output, outside the sandbox (D41); nothing the sandbox can write is trusted as a record.
   if (sha && process.env.BAKE_HEADLESS !== '1') {
     try {
       writeJsonAtomic(verifyFile(p, sha), rec)
-      if (process.env.BAKE_TASK_ID) appendEvent(p.key, process.env.BAKE_TASK_ID, verifyLine(Date.now(), r.code, tests))
+      if (process.env.BAKE_TASK_ID) appendEvent(p.key, process.env.BAKE_TASK_ID, verifyLine(Date.now(), code, tests))
     } catch {
       // sandboxed: handoff copies the record
     }
@@ -85,12 +122,13 @@ export function verify(a: Args): number {
       // no log
     }
   }
-  out(`verify: exit ${r.code}, ${tests} test(s) ran at ${sha ?? 'none'} ${rec.dirty ? 'dirty' : 'clean'}${rec.approved ? '' : ' (verify.approved is false)'}`)
+  out(intent.line)
+  out(`verify: exit ${code}, ${tests} test(s) ran at ${sha ?? 'none'} ${rec.dirty ? 'dirty' : 'clean'}${rec.approved ? '' : ' (verify.approved is false)'}`)
   // D126 (3): the review the handoff needs is checked here, before the handoff stops on it.
-  if (r.code === 0 && sha) {
+  if (code === 0 && sha) {
     out(readReview(p.dirs, sha)?.ready ? `review: bake-reviewer Ready record for ${sha.slice(0, 8)}` : `review: no bake-reviewer Ready record for ${sha.slice(0, 8)}: dispatch bake-reviewer on this commit before the handoff`)
   }
-  return r.code === 0 ? 0 : 1
+  return code === 0 ? 0 : 1
 }
 
 // ---------- push gate (D19 (2)) ----------
