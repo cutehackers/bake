@@ -8,6 +8,7 @@
       "kind": "X",
       "title": "주문은 환불 요청을 모른다",
       "text": "지금 <Order>에는 환불 칸이 없다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 17,
       "hash": "0a5a0d88",
       "fields": [
@@ -23,6 +24,7 @@
       "kind": "I",
       "title": "환불 합계는 주문 금액을 넘지 않는다",
       "text": "합계 && 금액을 비교한다.\n\n(그림) 주문 하나에 환불 요청 여럿이 붙는다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 29,
       "hash": "21b589f5",
       "fields": [
@@ -48,6 +50,7 @@
       "kind": "M",
       "title": "주문은 환불 요청을 가진다",
       "text": "코드 자리는 두 곳이다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 43,
       "hash": "7aea416a",
       "fields": [
@@ -78,6 +81,7 @@
       "kind": "D",
       "title": "환불은 주문 안에 둔다",
       "text": "처음 안이다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 54,
       "hash": "093fbbb9",
       "fields": [
@@ -98,6 +102,7 @@
       "kind": "D",
       "title": "환불은 주문 옆 표에 둔다",
       "text": "표로 비교한다.\n\n|안 |잃는 것 |\n\n|주문 안 |주문 <행>이 커진다 |\n\n|옆 표 |join이 하나 는다 |",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 60,
       "hash": "a6fd2e82",
       "fields": [
@@ -128,6 +133,7 @@
       "kind": "F",
       "title": "환불 표가 비면 합계가 0이다",
       "text": "빈 표는 0으로 센다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 76,
       "hash": "b2e42d3d",
       "fields": [
@@ -143,6 +149,7 @@
       "kind": "R",
       "title": "join이 느려질 수 있다",
       "text": "",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 84,
       "hash": "e3132b21",
       "fields": [
@@ -158,6 +165,7 @@
       "kind": "A",
       "title": "환불 합계가 금액을 넘지 않는다",
       "text": "세 경우를 돌린다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 91,
       "hash": "c202cfe2",
       "fields": [
@@ -183,6 +191,7 @@
       "kind": "O",
       "title": "환불 표 이름은 무엇으로 할까",
       "text": "refunds: 짧다.\n\n잃는 것: 다른 표와 이름이 겹칠 수 있다.\n\norder_refunds: 주문에 매인 것이 드러난다.\n\n잃는 것: 길다.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 101,
       "hash": "fd4f3019",
       "fields": [
