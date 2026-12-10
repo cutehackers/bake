@@ -17,6 +17,7 @@ const FAKE_VG_SCRIPT = [
   'printf "%s\\n" "$*" >> "$FAKE_VG_LOG.args"',
   'pwd > "$FAKE_VG_LOG.cwd"',
   'if [ "${FAKE_VG_EXIT:-0}" = "signal" ]; then kill -TERM $$; fi',
+  'if [ "${FAKE_VG_EXIT:-0}" = "sleep" ]; then sleep 5; fi',
   'if [ -n "${FAKE_VG_OUT:-}" ]; then printf "%s\\n" "$FAKE_VG_OUT"; fi',
   'if [ -n "${FAKE_VG_ERR:-}" ]; then printf "%s\\n" "$FAKE_VG_ERR" >&2; fi',
   'exit "${FAKE_VG_EXIT:-0}"',
@@ -126,12 +127,20 @@ test('F13: no intent file prints one line and does not call vg', () => {
   assert.deepEqual(w.readCalls(), [])
 })
 
-test('D17: a vg that is stopped or times out prints one line and the test command alone decides', () => {
+test('D17: a vg that times out prints one line and the test command alone decides', () => {
   const w = makeWorld()
-  const r = w.bake({ FAKE_VG_EXIT: 'signal' })
+  const r = w.bake({ FAKE_VG_EXIT: 'sleep', BAKE_VG_VERIFY_TIMEOUT_MS: '300' })
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stdout, /^vg timed out: Intent layer skipped$/m)
   assert.equal(w.readRecord().code, 0)
+})
+
+test('D17: a vg that dies on a signal fails the verification', () => {
+  const w = makeWorld()
+  const r = w.bake({ FAKE_VG_EXIT: 'signal' })
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.match(r.stdout, /vg verify died on SIGTERM/)
+  assert.equal(w.readRecord().code, 1)
 })
 
 test('D17: a failing test command stays failed whatever vg verify says', () => {
@@ -140,4 +149,12 @@ test('D17: a failing test command stays failed whatever vg verify says', () => {
   assert.equal(r.status, 1)
   assert.match(r.stdout, /^verify: exit 4, 3 test\(s\) ran/m)
   assert.equal(w.readRecord().code, 4)
+})
+
+test('D17: vg verify crashing with another exit code fails the verification and records it', () => {
+  const w = makeWorld()
+  const r = w.bake({ FAKE_VG_EXIT: '101', FAKE_VG_ERR: "thread 'main' panicked at src/main.rs" })
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.match(r.stdout, /vg verify ended with exit 101: thread 'main' panicked/)
+  assert.equal(w.readRecord().code, 1)
 })

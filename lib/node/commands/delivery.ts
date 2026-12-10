@@ -2,6 +2,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { BAKE_ROOT } from '../home.ts'
 import type { Project } from '../project.ts'
 import { readJson, writeJsonAtomic } from '../fsx.ts'
@@ -55,7 +56,7 @@ export function countTests(output: string, pattern?: string): number {
   return best
 }
 
-const VG_VERIFY_TIMEOUT_MS = 5 * 60_000
+const VG_VERIFY_TIMEOUT_MS = Number(process.env.BAKE_VG_VERIFY_TIMEOUT_MS) || 5 * 60_000
 const PASSING_INTENT_RESULTS = new Set(['Convergence', 'Divergence', 'Unchecked'])
 
 type IntentLayerResult = { failed: boolean; line: string; output: string }
@@ -79,12 +80,15 @@ function findFirstFailingLine(stdout: string, stderr: string): string {
 
 function runIntentLayer(cwd: string): IntentLayerResult {
   if (!hasIntentFile(cwd)) return { failed: false, line: 'no intent file: Intent layer skipped', output: '' }
-  const r = run('vg', ['verify'], { cwd, timeoutMs: VG_VERIFY_TIMEOUT_MS })
+  const s = spawnSync('vg', ['verify'], { cwd, encoding: 'utf8', timeout: VG_VERIFY_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 })
+  const errorCode = (s.error as NodeJS.ErrnoException | undefined)?.code
+  const r = { code: s.status, stdout: s.stdout ?? '', stderr: s.stderr ?? '' }
   const output = r.stdout + r.stderr
-  if (r.code === 127) return { failed: false, line: 'vg not found: Intent layer skipped', output }
-  if (r.code === 124) return { failed: false, line: 'vg timed out: Intent layer skipped', output }
+  if (errorCode === 'ENOENT') return { failed: false, line: 'vg not found: Intent layer skipped', output }
+  if (errorCode === 'ETIMEDOUT') return { failed: false, line: 'vg timed out: Intent layer skipped', output }
+  if (r.code === null) return { failed: true, line: `vg verify died on ${s.signal ?? 'a signal'}: ${(r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || 'no output'}`, output }
   if (r.code === 1) return { failed: true, line: `vg verify failed: ${findFirstFailingLine(r.stdout, r.stderr)}`, output }
-  if (r.code !== 0) return { failed: false, line: `${(r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || `vg exited ${r.code}`} (Intent layer skipped)`, output }
+  if (r.code !== 0) return { failed: true, line: `vg verify ended with exit ${r.code}: ${(r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || 'no output'}`, output }
   const summary = r.stdout.split('\n').find((l) => l.startsWith('Intent layer: '))
   return { failed: false, line: summary ?? 'vg verify: no Intent layer', output }
 }
