@@ -169,3 +169,16 @@ test('F10: run stops a command that outlives its timeout and returns 124, the co
   assert.equal(r.code, 124)
   assert.ok(Date.now() - started < 3000, 'run waited for the command instead of stopping it')
 })
+
+test('spec export piped to another program arrives whole, also over 64 KiB', () => {
+  const w = world()
+  const big = '# big\n\n### X10. 긴 사실\n- source: a.ts:1-2@abc1234\n\n' + '긴 본문 줄이다. '.repeat(12000) + '\n'
+  fs.writeFileSync(path.join(w.repo, 'docs', 'specs', SPEC_ID, 'research', 'big.md'), big)
+  const whole = w.bake(['spec', 'export', SPEC_ID]).stdout
+  assert.ok(Buffer.byteLength(whole) > 65536)
+  const env = { ...process.env, BAKE_HOME: w.home, BAKE_NO_NOTIFY: '1' }
+  const piped = spawnSync('sh', ['-c', `node "${path.join(ROOT, 'bin', 'bake.ts')}" spec export ${SPEC_ID} | cat`], { cwd: w.repo, encoding: 'utf8', env, maxBuffer: 16 * 1024 * 1024 })
+  assert.equal(piped.status, 0, piped.stderr)
+  assert.equal(piped.stdout, whole)
+  assert.ok(JSON.parse(piped.stdout).blocks.some((b: { id: string }) => b.id === 'X10'))
+})
