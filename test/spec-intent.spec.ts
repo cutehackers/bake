@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { run } from '../lib/node/git.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const FAKE_VG = path.join(ROOT, 'test/fixtures/fake-vg')
@@ -141,7 +142,23 @@ test('A19/F13: a spec outside the repository skips vg for intent and mark; expor
   assert.equal(w.called(), false)
 })
 
-test('D25: the commands add no adapter field', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'lib/node/commands/spec.ts'), 'utf8')
-  assert.doesNotMatch(src, /adapter\.(vg|intent)/i)
+test('D25: with an adapter that names no vg setting, approval calls vg and leaves the adapter file as it was', () => {
+  const w = world()
+  const adapterFile = path.join(w.home, 'adapters', 'tool.json')
+  const before = fs.readFileSync(adapterFile, 'utf8')
+  assert.doesNotMatch(before, /vg|intent/i)
+  for (const args of [['spec', 'export', SPEC_ID], ['spec', 'intent', SPEC_ID, 'check'], ['spec', 'mark', SPEC_ID, 'approved']]) {
+    const r = w.bake(args)
+    assert.equal(r.status, 0, r.stderr)
+  }
+  assert.deepEqual(w.args(), ['intent check -', 'intent import -'])
+  assert.equal(fs.readFileSync(adapterFile, 'utf8'), before)
+  assert.deepEqual(fs.readdirSync(path.join(w.home, 'adapters')), ['tool.json'])
+})
+
+test('F10: run stops a command that outlives its timeout and returns 124, the code bake reads as vg timed out', () => {
+  const started = Date.now()
+  const r = run('sh', ['-c', 'sleep 5'], { timeoutMs: 300 })
+  assert.equal(r.code, 124)
+  assert.ok(Date.now() - started < 3000, 'run waited for the command instead of stopping it')
 })
