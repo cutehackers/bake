@@ -30,14 +30,26 @@ async function main(): Promise<number> {
   return await command.run(args)
 }
 
+// process.exit drops output a pipe has not taken yet, so `bake spec export | vg intent import -` got the first
+// 64 KiB only. An empty write's callback runs after the writes before it: exit once both streams have handed theirs on.
+function exit(code: number): void {
+  let left = 2
+  const done = (): void => {
+    if (--left === 0) process.exit(code)
+  }
+  process.stdout.write('', done)
+  process.stderr.write('', done)
+}
+
 main().then(
-  (code) => process.exit(code),
+  (code) => exit(code),
   (e) => {
     if (e instanceof CliError) {
       err(e.message)
-      process.exit(e.code)
+      exit(e.code)
+      return
     }
     err(String((e as Error).stack ?? e))
-    process.exit(1)
+    exit(1)
   },
 )

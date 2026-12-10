@@ -264,9 +264,7 @@ async function specExport(p: Project, a: Args): Promise<number> {
     out(`${id}: spec outside the repository: export needs a path from the repository root (${found.file})`)
     return 1
   }
-  // Wait until the JSON is handed to the pipe: bake ends with process.exit, which drops what a pipe has not taken
-  // yet, and an export over 64 KiB piped to `vg intent import -` would arrive cut.
-  await new Promise<void>((resolve, reject) => process.stdout.write(renderSpecExport(found.spec), (e) => (e ? reject(e) : resolve())))
+  process.stdout.write(renderSpecExport(found.spec))
   return 0
 }
 
