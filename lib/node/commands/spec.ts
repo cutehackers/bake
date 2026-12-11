@@ -18,11 +18,13 @@ import { SPEC_STATUSES, isSpecId, isSpecStatus, specSlug, specStatus } from '../
 import type { SpecStatusLine } from '../../spec.ts'
 import { CliError, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
-import { requireOpenTask } from './task.ts'
+import { branchOf, existingTask, requireOpenTask } from './task.ts'
+import { isOpen } from '../../record/fold.ts'
+import type { TaskView } from '../../record/fold.ts'
 import { specLine } from '../../record/lines.ts'
 import { readReview } from '../reviews.ts'
-import { headSha, run } from '../git.ts'
-import { appendEvent } from '../tasks.ts'
+import { currentBranch, headSha, run } from '../git.ts'
+import { appendEvent, readRequest, taskIds } from '../tasks.ts'
 import { usageError, type Command } from './types.ts'
 import { amendText, fieldOf, nextMNumber, readAmendBlocks, type NumberedBlock } from './spec-amend.ts'
 
@@ -290,25 +292,66 @@ function readStdin(): string {
   }
 }
 
+type SpecRef = { id: string; repo: string | null }
+type AmendTarget = { task: string; spec: SpecRef; picked: string | null }
+
+function specStatusOf(p: Project, specId: string): string {
+  try {
+    return specStatus(fs.readFileSync(path.join(p.dirs.specs, specId, 'status.jsonl'), 'utf8'))
+  } catch {
+    return specStatus('')
+  }
+}
+
+function approvedSpecOf(p: Project, task: TaskView): SpecRef | string {
+  const lines = task.specs ?? (task.specId ? [{ id: task.specId, repo: task.repo ?? null }] : [])
+  if (!lines.length) return `task ${task.id} has no spec line (bake spec new --task ${task.id})`
+  const current = lines.toReversed().find((l) => specStatusOf(p, l.id) !== 'abandoned')
+  if (!current) return `task ${task.id} has no spec that is not abandoned`
+  const status = specStatusOf(p, current.id)
+  if (status !== 'approved') return `spec ${current.id} is ${status}, not approved`
+  return current
+}
+
+async function namedTarget(p: Project, taskId: string): Promise<AmendTarget> {
+  const spec = approvedSpecOf(p, await requireOpenTask(p.key, taskId, AMEND))
+  if (typeof spec === 'string') throw refuse(spec)
+  return { task: taskId, spec, picked: null }
+}
+
+async function openTaskOrNull(p: Project, id: string): Promise<TaskView | null> {
+  try {
+    const v = await existingTask(p.key, id, AMEND)
+    return isOpen(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+async function pickedTarget(p: Project): Promise<AmendTarget> {
+  const candidates: { task: string; spec: SpecRef }[] = []
+  for (const id of taskIds(p.key)) {
+    const v = await openTaskOrNull(p, id)
+    const spec = v && approvedSpecOf(p, v)
+    if (spec && typeof spec !== 'string') candidates.push({ task: id, spec })
+  }
+  if (!candidates.length) throw refuse('no task: pass --task <task-id> or run with BAKE_TASK_ID (no open task has an approved spec)')
+  const branch = currentBranch(p.cwd)
+  const onBranch: typeof candidates = []
+  if (branch) for (const c of candidates) if ((await branchOf(p, c.task, readRequest(p.key, c.task))) === branch) onBranch.push(c)
+  if (onBranch.length === 1) return { ...onBranch[0], picked: `current branch ${branch}` }
+  if (candidates.length === 1) return { ...candidates[0], picked: 'the only open task with an approved spec' }
+  const named = (onBranch.length ? onBranch : candidates).map((c) => c.task).join(', ')
+  throw refuse(`${candidates.length} open tasks have an approved spec; pass --task <id>: ${named}`)
+}
+
 async function specAmend(p: Project, a: Args): Promise<number> {
   if (has(a, 'task') && !flag(a, 'task')) throw new CliError(`${AMEND} [--task <task-id>]`)
-  const taskId = flag(a, 'task') || process.env.BAKE_TASK_ID || ''
-  if (!taskId) throw refuse('no task: pass --task <task-id> or run with BAKE_TASK_ID')
-  const task = await requireOpenTask(p.key, taskId, AMEND)
-  const lines = task.specs ?? (task.specId ? [{ id: task.specId, repo: task.repo ?? null }] : [])
-  if (!lines.length) throw refuse(`task ${taskId} has no spec line (bake spec new --task ${taskId})`)
-  const statusOf = (specId: string): string => {
-    try {
-      return specStatus(fs.readFileSync(path.join(p.dirs.specs, specId, 'status.jsonl'), 'utf8'))
-    } catch {
-      return specStatus('')
-    }
-  }
-  const current = lines.toReversed().find((l) => statusOf(l.id) !== 'abandoned')
-  if (!current) throw refuse(`task ${taskId} has no spec that is not abandoned`)
+  const named = flag(a, 'task') || process.env.BAKE_TASK_ID || ''
+  const target = named ? await namedTarget(p, named) : await pickedTarget(p)
+  const taskId = target.task
+  const current = target.spec
   const id = current.id
-  const status = statusOf(id)
-  if (status !== 'approved') throw refuse(`spec ${id} is ${status}, not approved`)
   p = { ...p, repoRoot: specRepo(p, current.repo) }
   const found = await findSpec(p, id)
   if (!found) throw refuse(`spec ${id} not found at ${specTemplate(p)}`)
@@ -340,6 +383,7 @@ async function specAmend(p: Project, a: Args): Promise<number> {
     out(checked.refused.join('\n'))
     return 1
   }
+  if (target.picked) out(`task ${taskId} (${target.picked})`)
   for (const b of numbered) {
     appendJsonl(path.join(p.dirs.specs, id, 'amendments.jsonl'), {
       at: new Date().toISOString(), task: taskId, block: b.id, from: fieldOf(b, 'from'), rel: fieldOf(b, 'rel'), to: fieldOf(b, 'to'), by: fieldOf(b, 'by'),
@@ -416,7 +460,7 @@ export const specCommand: Command = {
     'bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD\'s review record (or one by hand)',
     'bake spec export <spec-id>   the spec blocks as SpecExport JSON',
     'bake spec intent <spec-id> check|import   pass that JSON to vg intent check|import - (mark approved runs import)',
-    'bake spec amend [--task id]   M blocks (SpecBlock JSON array on stdin) into the task\'s approved spec, then vg intent import -',
+    'bake spec amend [--task id]   M blocks (SpecBlock JSON array on stdin) into the task\'s approved spec, then vg intent import -; no --task/BAKE_TASK_ID: the open task with an approved spec (current branch first)',
   ].join('\n'),
   booleans: [],
   run: spec,

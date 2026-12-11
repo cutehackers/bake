@@ -184,7 +184,6 @@ test('A10/F6: input amend cannot take prints one reason, exits 1 and writes noth
   const w = world('html')
   const ok = input(draft('결제', 'dependsOn', '환불 요청'))
   const cases: [string[], string, RegExp, Record<string, string>?][] = [
-    [['spec', 'amend'], ok, /task/],
     [['spec', 'amend', '--task', w.task], 'not json', /JSON/],
     [['spec', 'amend', '--task', w.task], '{"kind":"M"}', /array/],
     [['spec', 'amend', '--task', w.task], '[]', /no block/],
@@ -284,4 +283,69 @@ test('I4: amend writes only the spec file and amendments.jsonl, nothing under .v
   const g = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: w.repo, encoding: 'utf8' })
   assert.deepEqual(g.stdout.trim().split('\n').map((l) => l.slice(3)), [path.relative(w.repo, w.spec.file)])
   assert.deepEqual(fs.readdirSync(path.join(w.home, 'tool', 'specs', w.spec.id)).sort(), ['amendments.jsonl', 'status.jsonl'])
+})
+
+const pushed = (w: ReturnType<typeof world>, task: string, branch: string) =>
+  fs.appendFileSync(path.join(w.home, 'tool', 'tasks', task, 'events.jsonl'), JSON.stringify({ type: 'pushed', at: Date.now(), branch }) + '\n')
+const onBranch = (w: ReturnType<typeof world>, branch: string) => {
+  fs.writeFileSync(path.join(w.repo, 'README'), 'x\n')
+  spawnSync('git', ['add', 'README'], { cwd: w.repo })
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init'], { cwd: w.repo })
+  const r = spawnSync('git', ['checkout', '-q', '-b', branch], { cwd: w.repo, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+}
+
+test('D141: without --task or BAKE_TASK_ID amend picks the only open task with an approved spec and says so', () => {
+  const w = world('md')
+  w.newTask()
+  const drafting = w.newTask()
+  w.newSpec(drafting, 'drafting', MD_SPEC, null)
+  const ended = w.newTask()
+  w.newSpec(ended, 'ended', MD_SPEC, 'approved')
+  assert.equal(w.bake(['task', 'end', ended, 'abandoned']).status, 0)
+  const r = w.bake(['spec', 'amend'], { input: input(draft('결제', 'dependsOn', '환불 요청')) })
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  assert.match(w.read(), /### M4\. 결제 dependsOn 환불 요청/)
+  assert.equal(JSON.parse(fs.readFileSync(w.amendments(), 'utf8').trim()).task, w.task)
+  assert.equal(r.stdout.split('\n').filter((l) => l.startsWith(`task ${w.task}`)).length, 1)
+})
+
+test('D141: of two open tasks with approved specs, amend picks the one on the current branch', () => {
+  const w = world('md')
+  const other = w.newTask()
+  const o = w.newSpec(other, 'other', MD_SPEC, 'approved')
+  const oBefore = fs.readFileSync(o.file, 'utf8')
+  pushed(w, w.task, 'feat/other-work')
+  pushed(w, other, 'feat/refund')
+  onBranch(w, 'feat/refund')
+  const r = w.bake(['spec', 'amend'], { input: input(draft('결제', 'dependsOn', '환불 요청')) })
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  assert.match(fs.readFileSync(o.file, 'utf8'), /### M4\. 결제 dependsOn 환불 요청/)
+  assert.equal(w.read(), w.before)
+  assert.notEqual(fs.readFileSync(o.file, 'utf8'), oBefore)
+  assert.equal(JSON.parse(fs.readFileSync(w.amendments(o.id), 'utf8').trim()).task, other)
+  assert.equal(fs.existsSync(w.amendments()), false)
+  assert.match(r.stdout, new RegExp(`^task ${other} \\(current branch feat/refund\\)$`, 'm'))
+})
+
+test('D141: two open tasks with approved specs and none on the current branch are refused, naming both', () => {
+  const w = world('md')
+  const other = w.newTask()
+  const o = w.newSpec(other, 'other', MD_SPEC, 'approved')
+  const oBefore = fs.readFileSync(o.file, 'utf8')
+  onBranch(w, 'feat/unrelated')
+  const r = w.bake(['spec', 'amend'], { input: input(draft('결제', 'dependsOn', '환불 요청')) })
+  assertRejected(w, r, /pass --task <id>: /)
+  const said = (r.stdout + r.stderr).trim()
+  assert.ok(said.includes(w.task) && said.includes(other), said)
+  assert.equal(fs.readFileSync(o.file, 'utf8'), oBefore)
+  assert.equal(fs.existsSync(w.amendments(o.id)), false)
+})
+
+test('D141: with no open task that has an approved spec, amend without --task is refused', () => {
+  const w = world('md')
+  assert.equal(w.bake(['task', 'end', w.task, 'abandoned']).status, 0)
+  const drafting = w.newTask()
+  w.newSpec(drafting, 'drafting', MD_SPEC, null)
+  assertRejected(w, w.bake(['spec', 'amend'], { input: input(draft('결제', 'dependsOn', '환불 요청')) }), /no open task has an approved spec/)
 })
