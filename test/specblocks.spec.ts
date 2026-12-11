@@ -845,6 +845,18 @@ test('D136 an M block in Design with from, rel, to and code places passes and is
   assert.equal(m?.section, 4)
 })
 
+test('D141 an M block may carry by after at, and by out of place is an order error', () => {
+  const withBy = MAP.replace(/(- at: .*\n)/, '$1- by: 사람 (interview 답1: 3번은 결제의 다른 표기)\n')
+  assert.deepEqual(errorsOf(checkAlpha(withMap(withBy))), [])
+  const early = MAP.replace('- to: 환불 요청\n', '- to: 환불 요청\n- by: 가정\n')
+  const r = checkAlpha(withMap(early))
+  assert.equal(r.errors.length, 1, errorsOf(r).join('\n'))
+  assert.match(errorsOf(r)[0], /M1: 필드 순서가 어긋난다: at/)
+  const bad = checkAlpha(withMap(MAP.replace(/(- at: .*\n)/, '$1- by: 누군가\n')))
+  assert.equal(bad.errors.length, 1, errorsOf(bad).join('\n'))
+  assert.match(errorsOf(bad)[0], /M1: 모르는 값: by: 누군가/)
+})
+
 test('D136 each M block violation is one error line', () => {
   const cases: [string, string, RegExp][] = [
     ['자리', alphaText.replace('D1 본문 BODYD1.\n', `D1 본문 BODYD1.\n\n${MAP}`), /M1: 자리와 맞지 않는 종류: M는 §4/],

@@ -11,6 +11,7 @@
     "holder": null,
     "specId": null,
     "repo": null,
+    "specs": [],
     "specPath": null,
     "tasksDir": null,
     "branch": "bake/retry-cut",

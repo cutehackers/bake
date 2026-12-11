@@ -26,6 +26,7 @@
     "holder": null,
     "specId": null,
     "repo": null,
+    "specs": [],
     "specPath": null,
     "tasksDir": null,
     "branch": null,

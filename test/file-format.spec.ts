@@ -116,7 +116,7 @@ const KINDS = [
   'R | risk | What could be wrong | basis | basis',
   'X | fact | a research file of this spec or in Problem | source, basis | source',
   'O | open decision | Open decisions | decides | decides',
-  'M | map relation | Design | from, rel, to, at | from, rel, to',
+  'M | map relation | Design | from, rel, to, at, by | from, rel, to',
 ]
 // D85 (spec D8): `units` replaces `acceptance`.
 const FIELDS = ['id', 'title', 'goal', 'units', 'files', 'blockers', 'checks', 'done-when']

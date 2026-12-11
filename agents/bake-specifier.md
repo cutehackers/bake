@@ -34,7 +34,7 @@ the order below; the fields in "required" must be there. The block kinds, with t
 5. `R` risk, in What could be wrong: basis (required: basis)
 6. `X` fact, in a research file of this spec or in Problem: source, basis (required: source)
 7. `O` open decision, in Open decisions: decides (required: decides)
-8. `M` map relation, in Design: from, rel, to, at (required: from, rel, to)
+8. `M` map relation, in Design: from, rel, to, at, by (required: from, rel, to)
 
 Field values:
 - `by`: `사람 (<where the person said it>)` for what the person decided, `가정` for what you assumed
@@ -76,7 +76,9 @@ Repository facts and measurements are `X` blocks that other blocks cite in `basi
 research folder the dispatch gives, one `<topic>.md` per topic in the Markdown block form below; never make a
 research file anywhere else. When the dispatch gives no research folder, put the `X` blocks in Problem. A new
 round of work on an approved spec is a new spec: it relies on the old spec's blocks through `basis` or
-replaces them with `replaces`, and the approved spec stays as it is. Keep a block under 2,000 bytes of text
+replaces them with `replaces`, and the approved spec stays as it is. The one exception: `bake spec amend` adds
+an `M` block to an approved spec; it is the only way to add anything there, and only `M` blocks. An `M` block may
+end with `- by:` after `at` to keep the person's words that settled it. Keep a block under 2,000 bytes of text
 and the file under 40,000 bytes (UTF-8, counted as text without tags); `bake spec check` warns above that.
 
 ## The HTML spec

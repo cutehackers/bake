@@ -74,6 +74,7 @@ export interface TaskView {
   // spec 2026-11-24-pane-workflow-docs D3: the worktree root the last `spec` line was written in; null on lines
   // from before it. foldRecord always sets it; optional only so views built by hand stay valid.
   repo?: string | null
+  specs?: { id: string; repo: string | null }[]
   // D68: the last `artifact` line of each kind: a project skill's spec path and tasks folder.
   specPath: string | null
   tasksDir: string | null
@@ -102,7 +103,8 @@ function roundsOf(v: unknown): Record<string, number> {
 }
 
 export function foldRecord(id: string, events: TaskEvent[]): TaskView {
-  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, repo: null, specPath: null, tasksDir: null, branch: null, pr: null, ended: null, taskFiles: null, updatedAt: 0 }
+  const specs: { id: string; repo: string | null }[] = []
+  const view: TaskView = { id, title: null, mode: 'unattended', state: null, holder: null, specId: null, repo: null, specs, specPath: null, tasksDir: null, branch: null, pr: null, ended: null, taskFiles: null, updatedAt: 0 }
   let project = ''
   for (const e of events) {
     if (!e || typeof e !== 'object') continue
@@ -148,6 +150,7 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
         if (!isText(e.spec_id)) break
         view.specId = e.spec_id
         view.repo = isText(e.repo) ? e.repo : null
+        specs.push({ id: e.spec_id, repo: view.repo })
         break
       case 'artifact':
         if (!isText(e.path)) break

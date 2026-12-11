@@ -26,6 +26,7 @@
     "holder": "sess-auto-1",
     "specId": null,
     "repo": null,
+    "specs": [],
     "specPath": null,
     "tasksDir": null,
     "branch": "feat/auto-branch",

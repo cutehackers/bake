@@ -33,6 +33,12 @@
     "holder": "sess-ended-1",
     "specId": "2026-05-02-ended",
     "repo": "/work/tool",
+    "specs": [
+      {
+        "id": "2026-05-02-ended",
+        "repo": "/work/tool"
+      }
+    ],
     "specPath": null,
     "tasksDir": null,
     "branch": "feat/ended-branch",

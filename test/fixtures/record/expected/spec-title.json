@@ -31,6 +31,16 @@
     "holder": "sess-spec-1",
     "specId": "2026-05-04-spec-title",
     "repo": "/work/tool-wt",
+    "specs": [
+      {
+        "id": "2026-05-03-first-spec",
+        "repo": "/work/tool"
+      },
+      {
+        "id": "2026-05-04-spec-title",
+        "repo": "/work/tool-wt"
+      }
+    ],
     "specPath": "docs/specs/2026-05-04-spec-title/spec.md",
     "tasksDir": "docs/specs/2026-05-04-spec-title/tasks",
     "branch": null,

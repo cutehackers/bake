@@ -30,6 +30,12 @@
     "holder": "sess-old-1",
     "specId": "2026-05-01-old-spec",
     "repo": null,
+    "specs": [
+      {
+        "id": "2026-05-01-old-spec",
+        "repo": null
+      }
+    ],
     "specPath": "docs/specs/old.md",
     "tasksDir": null,
     "branch": null,

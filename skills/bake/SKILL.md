@@ -160,7 +160,7 @@ Try the design before writing about it (D131), then keep only the answer, as a s
    `bake spec new <slug> --task <task-id>` and `bake spec skeleton <spec-id>` (unattended: the folder as in
    design-first step 2), and write the short spec in that file yourself, same form as any spec, other sections left
    empty: in Problem one `X` block per answer (source: the command and its result, never the code, D32); in
-   Design one `M` block (fields from, rel, to, at) per concept the change adds or rewires, its title one
+   Design one `M` block (fields from, rel, to, at, by) per concept the change adds or rewires, its title one
    sentence like "주문은 환불 요청을 가진다", `at` where it will live; in Decisions one `D` block per thing the
    spike settled, `by: 시험 (X<n>)` with that `X` in `basis`; in Acceptance criteria `A` blocks covering them.
    `bake spec index <spec-id>`, `bake spec check <spec-id>`, fix until it passes.

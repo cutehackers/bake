@@ -39,6 +39,7 @@
     "holder": "sess-bound-b",
     "specId": null,
     "repo": null,
+    "specs": [],
     "specPath": null,
     "tasksDir": null,
     "branch": null,

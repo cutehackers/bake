@@ -106,7 +106,7 @@ export const FIELD_ORDER: Record<BlockKind, readonly string[]> = {
   R: ['basis'],
   X: ['source', 'basis'],
   O: ['decides'],
-  M: ['from', 'rel', 'to', 'at'],
+  M: ['from', 'rel', 'to', 'at', 'by'],
 }
 export const REQUIRED: Record<BlockKind, readonly string[]> = {
   D: ['by', 'status'], I: ['by'], A: ['covers', 'check'], F: ['basis'], R: ['basis'], X: ['source'], O: ['decides'], M: ['from', 'rel', 'to'],

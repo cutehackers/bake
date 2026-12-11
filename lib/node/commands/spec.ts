@@ -8,7 +8,7 @@ import type { Project } from '../project.ts'
 import { appendJsonl, writeTextAtomic } from '../fsx.ts'
 import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths, specRepo, specRoot, specTemplate, taskFileTemplate } from '../specs.ts'
 import type { LoadedSpecs } from '../specs.ts'
-import { checkSpec, closure, dependents, parseRef, renderFragment, renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
+import { checkSpec, closure, dependents, formatIssue, parseRef, renderFragment,renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
 import { isFolderLayout } from '../../speclayout.ts'
 import { htmlToText, isHtmlSpec } from '../../spechtml.ts'
@@ -24,6 +24,7 @@ import { readReview } from '../reviews.ts'
 import { headSha, run } from '../git.ts'
 import { appendEvent } from '../tasks.ts'
 import { usageError, type Command } from './types.ts'
+import { amendText, fieldOf, nextMNumber, readAmendBlocks, type NumberedBlock } from './spec-amend.ts'
 
 // F1: the layout found no such spec. Nothing is written; the template and the adapter files that were not
 // read (validation failed) are printed one per line.
@@ -277,6 +278,78 @@ async function specIntent(p: Project, a: Args): Promise<number> {
   return 0
 }
 
+const AMEND = 'bake spec amend'
+const refuse = (reason: string): CliError => new CliError(`${AMEND}: ${reason}`)
+
+function readStdin(): string {
+  if (process.stdin.isTTY) return ''
+  try {
+    return fs.readFileSync(0, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+async function specAmend(p: Project, a: Args): Promise<number> {
+  if (has(a, 'task') && !flag(a, 'task')) throw new CliError(`${AMEND} [--task <task-id>]`)
+  const taskId = flag(a, 'task') || process.env.BAKE_TASK_ID || ''
+  if (!taskId) throw refuse('no task: pass --task <task-id> or run with BAKE_TASK_ID')
+  const task = await requireOpenTask(p.key, taskId, AMEND)
+  const lines = task.specs ?? (task.specId ? [{ id: task.specId, repo: task.repo ?? null }] : [])
+  if (!lines.length) throw refuse(`task ${taskId} has no spec line (bake spec new --task ${taskId})`)
+  const statusOf = (specId: string): string => {
+    try {
+      return specStatus(fs.readFileSync(path.join(p.dirs.specs, specId, 'status.jsonl'), 'utf8'))
+    } catch {
+      return specStatus('')
+    }
+  }
+  const current = lines.toReversed().find((l) => statusOf(l.id) !== 'abandoned')
+  if (!current) throw refuse(`task ${taskId} has no spec that is not abandoned`)
+  const id = current.id
+  const status = statusOf(id)
+  if (status !== 'approved') throw refuse(`spec ${id} is ${status}, not approved`)
+  p = { ...p, repoRoot: specRepo(p, current.repo) }
+  const found = await findSpec(p, id)
+  if (!found) throw refuse(`spec ${id} not found at ${specTemplate(p)}`)
+  if (found.spec.format === 'sections') throw refuse(`spec ${id} is in format: sections; M blocks need the block format`)
+  const blocks = readAmendBlocks(readStdin(), found.spec.blocks.filter((b) => b.file === found.spec.file))
+  if (typeof blocks === 'string') throw refuse(blocks)
+  const first = nextMNumber(found.spec.blocks, found.spec.file)
+  const numbered: NumberedBlock[] = blocks.map((b, i) => ({ ...b, id: `M${first + i}` }))
+  const original = fs.readFileSync(found.file, 'utf8')
+  const amended = amendText(original, numbered, isHtmlSpec(original))
+  if (amended === null) throw refuse(`no Design section (§4) in ${found.spec.file}`)
+  const added = new Set(numbered.map((b) => b.id))
+  let checked: { spec: ParsedSpec; refused: string[] }
+  try {
+    writeTextAtomic(found.file, amended)
+    const reread = await findSpec(p, id)
+    const indexed = reread && replaceIndex(amended, renderIndex(reread.spec, reread.tasks))
+    if (indexed && indexed !== amended) writeTextAtomic(found.file, indexed)
+    const now = await findSpec(p, id)
+    if (!now) throw refuse(`spec ${id} could not be read again after the blocks were written`)
+    const r = checkSpec(now.spec, { others: now.loaded.specs, tasks: now.tasks, exists: (rel) => fs.existsSync(path.resolve(now.loaded.base, rel)) })
+    checked = { spec: now.spec, refused: r.errors.filter((e) => added.has(e.id)).map(formatIssue) }
+  } catch (e) {
+    writeTextAtomic(found.file, original)
+    throw e
+  }
+  if (checked.refused.length) {
+    writeTextAtomic(found.file, original)
+    out(checked.refused.join('\n'))
+    return 1
+  }
+  for (const b of numbered) {
+    appendJsonl(path.join(p.dirs.specs, id, 'amendments.jsonl'), {
+      at: new Date().toISOString(), task: taskId, block: b.id, from: fieldOf(b, 'from'), rel: fieldOf(b, 'rel'), to: fieldOf(b, 'to'), by: fieldOf(b, 'by'),
+    })
+    out(`${found.spec.file}: ${b.id} added (${fieldOf(b, 'from')} ${fieldOf(b, 'rel')} ${fieldOf(b, 'to')})`)
+  }
+  intentToVg(p, checked.spec, 'import')
+  return 0
+}
+
 async function importApproved(p: Project, id: string): Promise<void> {
   const found = await findSpec(p, id)
   if (!found) return out(`${id}: spec file not readable: Intent layer skipped`)
@@ -329,6 +402,7 @@ export async function spec(a: Args): Promise<number> {
   }
   if (sub === 'export') return specExport(p, a)
   if (sub === 'intent') return specIntent(p, a)
+  if (sub === 'amend') return specAmend(p, a)
   if (sub === 'list' || sub === undefined) return specList(p)
   if (sub === 'show' || sub === 'check' || sub === 'impact' || sub === 'index' || sub === 'evidence' || sub === 'text') return specRead(p, sub, a)
   throw usageError(specCommand)
@@ -342,6 +416,7 @@ export const specCommand: Command = {
     'bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD\'s review record (or one by hand)',
     'bake spec export <spec-id>   the spec blocks as SpecExport JSON',
     'bake spec intent <spec-id> check|import   pass that JSON to vg intent check|import - (mark approved runs import)',
+    'bake spec amend [--task id]   M blocks (SpecBlock JSON array on stdin) into the task\'s approved spec, then vg intent import -',
   ].join('\n'),
   booleans: [],
   run: spec,
