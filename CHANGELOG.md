@@ -2,6 +2,13 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.9.3 (2026-12-11)
+
+- 추가: 새 명령 `bake spec amend`. 표준 입력의 `M` 블록 JSON(`vg new-links draft`의 출력)을 지금 작업의 승인된 스펙에 다음 번호로 더하고, 색인과 check를 거쳐 `amendments.jsonl`에 기록한 뒤 vg Intent layer에 다시 넣는다. `--task`가 없으면 지금 브랜치의 열린 작업 중 승인된 스펙을 가진 하나를 고른다. 하나로 정해지지 않으면 후보를 보이고 멈춘다.
+- 추가: `M` 블록이 `at` 다음에 선택 필드 `by`를 받는다. 사람이 정한 관계를 그 말과 함께 남긴다.
+- 추가: `bake verify`가 테스트 다음에 `vg verify`를 부른다. Intent 파일이 있을 때만 부르고, vg가 실패하면 검증을 실패로 기록하며 첫 실패 줄을 보인다. vg가 없거나 5분을 넘기면 한 줄만 보이고 넘어간다.
+- 바뀜: 승인된 스펙은 그대로 둔다는 규칙에 예외 하나가 생겼다. `bake spec amend`로 `M` 블록만 더할 수 있다.
+
 ## 0.9.2 (2026-12-10)
 
 - 수정: bake 명령의 출력을 파이프로 넘기면 64KiB에서 잘리던 문제. `bake spec export <spec-id> | vg intent import -`가 깨진 JSON을 넘겼고, `bake spec text`도 큰 스펙에서 뒷부분이 빠졌다. 이제 bake는 출력이 다 넘어간 뒤 끝난다.
