@@ -6,8 +6,8 @@ import path from 'node:path'
 import { resolveProject } from '../project.ts'
 import type { Project } from '../project.ts'
 import { appendJsonl, writeTextAtomic } from '../fsx.ts'
-import { layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths, specRepo, specRoot, specTemplate, taskFileTemplate } from '../specs.ts'
-import type { LoadedSpecs } from '../specs.ts'
+import { findSpec, layoutOf, readSpecs, rejectedAdapters, specFiles, specIdPath, specPaths, specRepo, specRoot, specTemplate, taskFileTemplate } from '../specs.ts'
+import { INTENT_ACTIONS, importSpecToVg, insideRepo, intentToVg, specStatusOf, type IntentAction } from '../intent.ts'
 import { checkSpec, closure, dependents, formatIssue, parseRef, renderFragment,renderImpact, renderIndex, replaceIndex, setEvidence } from '../../specblocks.ts'
 import type { ParsedSpec, TaskFile as ParsedTask } from '../../specblocks.ts'
 import { isFolderLayout } from '../../speclayout.ts'
@@ -23,7 +23,7 @@ import { isOpen } from '../../record/fold.ts'
 import type { TaskView } from '../../record/fold.ts'
 import { specLine } from '../../record/lines.ts'
 import { readReview } from '../reviews.ts'
-import { currentBranch, headSha, run } from '../git.ts'
+import { currentBranch, headSha } from '../git.ts'
 import { appendEvent, readRequest, taskIds } from '../tasks.ts'
 import { usageError, type Command } from './types.ts'
 import { amendText, fieldOf, nextMNumber, readAmendBlocks, type NumberedBlock } from './spec-amend.ts'
@@ -35,16 +35,6 @@ function specNotFound(p: Project, id: string): number {
   out(`searched: ${specTemplate(p)}`)
   for (const r of rejectedAdapters()) out(`adapter not read (invalid): ${r.file}`)
   return 1
-}
-
-// The spec `id` among the parsed specs, its absolute file, and its task files (only with a task template).
-async function findSpec(p: Project, id: string): Promise<{ loaded: LoadedSpecs; spec: ParsedSpec; file: string; tasks: ParsedTask[] | undefined } | null> {
-  const loaded = await readSpecs(p)
-  const spec = loaded.specs.find((s) => s.id === id)
-  if (!spec) return null
-  const file = loaded.entries.find((e) => e.id === id)?.spec ?? path.resolve(loaded.base, spec.file)
-  const tasks = loaded.tasks && id in loaded.tasks ? loaded.tasks[id] : undefined
-  return { loaded, spec, file, tasks }
 }
 
 // `bake spec new <slug> [--task <task-id>]`: makes the folders the layout names for <YYYY-MM-DD>-<slug> (-2, -3
@@ -231,33 +221,6 @@ function evidenceFromReview(p: Project, spec: ParsedSpec, file: string, text: st
   return missing.length ? 1 : 0
 }
 
-const INTENT_ACTIONS = ['check', 'import'] as const
-type IntentAction = (typeof INTENT_ACTIONS)[number]
-const VG_TIMEOUT_MS = 30_000
-const OUTSIDE_REPO = 'spec outside the repository: Intent layer skipped'
-
-function insideRepo(p: Project, spec: ParsedSpec): string | null {
-  const repo = specRepo(p)
-  return repo && !path.isAbsolute(spec.file) ? repo : null
-}
-
-function intentToVg(p: Project, spec: ParsedSpec, action: IntentAction): void {
-  const repo = insideRepo(p, spec)
-  if (!repo) {
-    out(OUTSIDE_REPO)
-    return
-  }
-  const r = run('vg', ['intent', action, '-'], { cwd: repo, input: renderSpecExport(spec), timeoutMs: VG_TIMEOUT_MS })
-  if (r.code === 127) return out('vg not found: Intent layer skipped')
-  if (r.code === 124) return out('vg timed out: Intent layer skipped')
-  if (r.code !== 0) {
-    const first = (r.stderr.trim() || r.stdout.trim()).split('\n')[0].trim() || `vg exited ${r.code}`
-    return out(`${first} (Intent layer skipped)`)
-  }
-  const shown = (r.stdout + r.stderr).replace(/\n+$/, '')
-  if (shown) out(shown)
-}
-
 async function specExport(p: Project, a: Args): Promise<number> {
   const id = a._[1]
   if (!id) throw new CliError('bake spec export <spec-id>')
@@ -267,7 +230,7 @@ async function specExport(p: Project, a: Args): Promise<number> {
     out(`${id}: spec outside the repository: export needs a path from the repository root (${found.file})`)
     return 1
   }
-  process.stdout.write(renderSpecExport(found.spec))
+  process.stdout.write(renderSpecExport(found.spec, found.tasks))
   return 0
 }
 
@@ -276,7 +239,7 @@ async function specIntent(p: Project, a: Args): Promise<number> {
   if (!id || !INTENT_ACTIONS.includes(action as IntentAction)) throw new CliError('bake spec intent <spec-id> check|import')
   const found = await findSpec(p, id)
   if (!found) return specNotFound(p, id)
-  intentToVg(p, found.spec, action as IntentAction)
+  intentToVg(p, found, action as IntentAction)
   return 0
 }
 
@@ -294,14 +257,6 @@ function readStdin(): string {
 
 type SpecRef = { id: string; repo: string | null }
 type AmendTarget = { task: string; spec: SpecRef; picked: string | null }
-
-function specStatusOf(p: Project, specId: string): string {
-  try {
-    return specStatus(fs.readFileSync(path.join(p.dirs.specs, specId, 'status.jsonl'), 'utf8'))
-  } catch {
-    return specStatus('')
-  }
-}
 
 function approvedSpecOf(p: Project, task: TaskView): SpecRef | string {
   const lines = task.specs ?? (task.specId ? [{ id: task.specId, repo: task.repo ?? null }] : [])
@@ -364,7 +319,7 @@ async function specAmend(p: Project, a: Args): Promise<number> {
   const amended = amendText(original, numbered, isHtmlSpec(original))
   if (amended === null) throw refuse(`no Design section (§4) in ${found.spec.file}`)
   const added = new Set(numbered.map((b) => b.id))
-  let checked: { spec: ParsedSpec; refused: string[] }
+  let checked: { spec: ParsedSpec; tasks: ParsedTask[] | undefined; refused: string[] }
   try {
     writeTextAtomic(found.file, amended)
     const reread = await findSpec(p, id)
@@ -373,7 +328,7 @@ async function specAmend(p: Project, a: Args): Promise<number> {
     const now = await findSpec(p, id)
     if (!now) throw refuse(`spec ${id} could not be read again after the blocks were written`)
     const r = checkSpec(now.spec, { others: now.loaded.specs, tasks: now.tasks, exists: (rel) => fs.existsSync(path.resolve(now.loaded.base, rel)) })
-    checked = { spec: now.spec, refused: r.errors.filter((e) => added.has(e.id)).map(formatIssue) }
+    checked = { spec: now.spec, tasks: now.tasks, refused: r.errors.filter((e) => added.has(e.id)).map(formatIssue) }
   } catch (e) {
     writeTextAtomic(found.file, original)
     throw e
@@ -390,14 +345,8 @@ async function specAmend(p: Project, a: Args): Promise<number> {
     })
     out(`${found.spec.file}: ${b.id} added (${fieldOf(b, 'from')} ${fieldOf(b, 'rel')} ${fieldOf(b, 'to')})`)
   }
-  intentToVg(p, checked.spec, 'import')
+  intentToVg(p, checked, 'import')
   return 0
-}
-
-async function importApproved(p: Project, id: string): Promise<void> {
-  const found = await findSpec(p, id)
-  if (!found) return out(`${id}: spec file not readable: Intent layer skipped`)
-  intentToVg(p, found.spec, 'import')
 }
 
 // main:D119 (2): the plugin's spec template with its stylesheet put in as one <style>.
@@ -441,7 +390,7 @@ export async function spec(a: Args): Promise<number> {
     const line: SpecStatusLine = { at: new Date().toISOString(), status, ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) }
     appendJsonl(path.join(p.dirs.specs, id, 'status.jsonl'), line)
     out(`${id}: ${status}`)
-    if (status === 'approved') await importApproved(p, id)
+    if (status === 'approved') await importSpecToVg(p, id)
     return 0
   }
   if (sub === 'export') return specExport(p, a)
@@ -458,8 +407,8 @@ export const specCommand: Command = {
     'bake spec new <slug> [--task id] | skeleton <spec-id> | mark <spec-id> <status> [--branch b] [--pr url] | list',
     'bake spec show <spec> <ref>... | text <spec> | check <spec> | impact [<spec>] <ref>... | index <spec>',
     'bake spec evidence <spec> [<A-id> <text>]   evidence lines from HEAD\'s review record (or one by hand)',
-    'bake spec export <spec-id>   the spec blocks as SpecExport JSON',
-    'bake spec intent <spec-id> check|import   pass that JSON to vg intent check|import - (mark approved runs import)',
+    'bake spec export <spec-id>   the spec blocks as SpecExport JSON, with work (block ids and files of each task file)',
+    'bake spec intent <spec-id> check|import   pass that JSON to vg intent check|import - (mark approved runs import; bake task files runs it again)',
     'bake spec amend [--task id]   M blocks (SpecBlock JSON array on stdin) into the task\'s approved spec, then vg intent import -; no --task/BAKE_TASK_ID: the open task with an approved spec (current branch first)',
   ].join('\n'),
   booleans: [],

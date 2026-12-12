@@ -1,5 +1,5 @@
 import { BLOCK_START, htmlToText } from './spechtml.ts'
-import { blockHash, type Block, type BlockKind, type ParsedSpec } from './specblocks.ts'
+import { blockHash, resolveRef, type Block, type BlockKind, type ParsedSpec, type TaskFile } from './specblocks.ts'
 
 export const SPEC_EXPORT_FORMAT = 1
 
@@ -14,7 +14,8 @@ export interface SpecExportBlock {
   hash: string
   fields: SpecExportField[]
 }
-export interface SpecExport { format: number; spec: string; file: string; blocks: SpecExportBlock[] }
+export interface SpecExportWork { items: string[]; files: string[] }
+export interface SpecExport { format: number; spec: string; file: string; blocks: SpecExportBlock[]; work?: SpecExportWork[] }
 
 const TITLE_ELEMENT = /<h3\b[^>]*>[\s\S]*?<\/h3\s*>/i
 
@@ -38,7 +39,23 @@ function exportBlock(b: Block): SpecExportBlock {
   }
 }
 
-export function exportSpec(spec: ParsedSpec): SpecExport {
+const unique = (values: string[]): string[] => [...new Set(values)]
+
+function ownBlockIds(spec: ParsedSpec, task: TaskFile): string[] {
+  return (task.units ?? []).flatMap((u) => {
+    const block = resolveRef([spec], spec.id, u.ref)
+    return block ? [block.id] : []
+  })
+}
+
+function exportWork(spec: ParsedSpec, tasks: TaskFile[]): SpecExportWork[] {
+  return tasks
+    .map((t) => ({ items: unique(ownBlockIds(spec, t)), files: unique(t.files.filter((f) => !f.manual && f.path).map((f) => f.path)) }))
+    .filter((w) => w.items.length > 0 && w.files.length > 0)
+}
+
+export function exportSpec(spec: ParsedSpec, tasks: TaskFile[] = []): SpecExport {
+  const work = exportWork(spec, tasks)
   return {
     format: SPEC_EXPORT_FORMAT,
     spec: spec.id,
@@ -46,9 +63,10 @@ export function exportSpec(spec: ParsedSpec): SpecExport {
     // The spec file's blocks, then those of its research files: a decision's basis often names a fact (X) kept in a
     // research file, and each block carries its own file so its line points into the right one.
     blocks: [...spec.blocks.filter((b) => b.file === spec.file), ...spec.blocks.filter((b) => b.file !== spec.file)].map(exportBlock),
+    ...(work.length ? { work } : {}),
   }
 }
 
-export function renderSpecExport(spec: ParsedSpec): string {
-  return JSON.stringify(exportSpec(spec), null, 2) + '\n'
+export function renderSpecExport(spec: ParsedSpec, tasks: TaskFile[] = []): string {
+  return JSON.stringify(exportSpec(spec, tasks), null, 2) + '\n'
 }

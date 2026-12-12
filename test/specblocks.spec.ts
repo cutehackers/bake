@@ -919,3 +919,19 @@ test('D136 by: 시험 (X1) needs that fact in basis and must name a fact', () =>
   assert.equal(notFact.errors.length, 1, errorsOf(notFact).join('\n'))
   assert.match(errorsOf(notFact)[0], /D2: 시험의 근거가 X 블록이 아니다: D1/)
 })
+
+test('D142: a files or checks line that starts with a bare path keeps that path when a later note has backticks', () => {
+  const t = parseTask('t/1-a.md', [
+    '# 1', '', '## files',
+    '- src/lib.rs (one-line `pub mod` only)',
+    '- .vg/ (config, `at` fixed)',
+    '- `src/a.ts` (new)',
+    '- 새 파일 `src/b.ts`',
+    '- src/c.ts',
+    '', '## checks',
+    '- test/a.spec.ts (`npm test`로 돈다)',
+    '- `node --test test/b.spec.ts`',
+  ].join('\n'))
+  assert.deepEqual(t.files.map((f) => f.path), ['src/lib.rs', '.vg/', 'src/a.ts', 'src/b.ts', 'src/c.ts'])
+  assert.deepEqual(t.checks.map((c) => c.path), ['test/a.spec.ts', 'node --test test/b.spec.ts'])
+})

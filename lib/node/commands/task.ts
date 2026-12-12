@@ -49,6 +49,7 @@ import { GROUP_TITLE, shortPath } from '../../view/files.ts'
 import type { DocEntry, DocGroup } from '../../record/docs.ts'
 import { isSpecId } from '../../spec.ts'
 import { layoutOf, presentSpecFile, specFiles, specPaths, specRepo } from '../specs.ts'
+import { importTaskSpecToVg } from '../intent.ts'
 import { CliError, err, flag, has, out } from '../cli.ts'
 import type { Args } from '../cli.ts'
 
@@ -187,6 +188,7 @@ async function files(a: Args): Promise<number> {
   if (!v.specId) appendEvent(p.key, v.id, specLine(Date.now(), specId, repo))
   appendEvent(p.key, v.id, taskFilesLine(Date.now(), total, done))
   count(known.length + (done !== undefined && !known.includes(done) ? 1 : 0))
+  await importTaskSpecToVg(sp, specId)
   return 0
 }
 
@@ -826,7 +828,7 @@ export const taskCommand: Command = {
   usage: [
     '  bake task new <title> | bind <task-id> | unbind   task record of this /bake session (prints task: <id>)',
     '  bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list',
-    '  bake task files <task-id> [--done <file>] [--spec <spec-id>] | docs <task-id> [--json]   task files, workflow documents',
+    '  bake task files <task-id> [--done <file>] [--spec <spec-id>] | docs <task-id> [--json]   task files (an approved spec in the repository goes to vg intent import - again), workflow documents',
   ].join('\n'),
   booleans: ['json'],
   run: task,
