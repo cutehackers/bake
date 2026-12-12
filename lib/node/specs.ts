@@ -274,3 +274,19 @@ export async function readSpecs(p: SpecProject): Promise<LoadedSpecs> {
   }
   return { base, entries, specs, tasks }
 }
+
+export interface FoundSpec {
+  loaded: LoadedSpecs
+  spec: ParsedSpec
+  file: string
+  tasks: ParsedTask[] | undefined
+}
+
+export async function findSpec(p: SpecProject, id: string): Promise<FoundSpec | null> {
+  const loaded = await readSpecs(p)
+  const spec = loaded.specs.find((s) => s.id === id)
+  if (!spec) return null
+  const file = loaded.entries.find((e) => e.id === id)?.spec ?? path.resolve(loaded.base, spec.file)
+  const tasks = loaded.tasks && id in loaded.tasks ? loaded.tasks[id] : undefined
+  return { loaded, spec, file, tasks }
+}

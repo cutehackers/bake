@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { blockHash, parseSpec } from '../lib/specblocks.ts'
+import { blockHash, parseSpec, parseTask } from '../lib/specblocks.ts'
 import { exportSpec, renderSpecExport } from '../lib/specexport.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -94,6 +94,46 @@ test('research blocks follow the spec blocks, each with its own file and line, s
   assert.deepEqual({ kind: x9.kind, title: x9.title, file: x9.file, line: x9.line, text: x9.text }, { kind: 'X', title: '다른 파일의 사실', file: RESEARCH_FILE, line: 3, text: '본문' })
   assert.deepEqual(x9.fields, [{ name: 'source', value: 'a.ts:1-2@abc1234', line: 4 }])
   for (const b of out.blocks.slice(0, -1)) assert.equal(b.file, SPEC_FILE)
+})
+
+const task = (name: string, body: string) => parseTask(`docs/specs/${SPEC_ID}/tasks/${name}`, body)
+
+test('work: one record per task file in the given order, with the block ids of units and the paths of files', () => {
+  const tasks = [
+    task('1-order.md', '# 1\n\n## units\nD1, I1, A1\n\n## files\n- `src/order.rs`\n- test/order.spec.ts (새 파일)\n'),
+    task('2-refund.md', '# 2\n\n## units\nD2 (일부)\nF1\n\n## files\n- src/refund.rs\n'),
+  ]
+  const out = JSON.parse(renderSpecExport(parse(), tasks))
+  assert.deepEqual(Object.keys(out), ['format', 'spec', 'file', 'blocks', 'work'])
+  assert.equal(out.format, 1)
+  assert.deepEqual(out.work, [
+    { items: ['D1', 'I1', 'A1'], files: ['src/order.rs', 'test/order.spec.ts'] },
+    { items: ['D2', 'F1'], files: ['src/refund.rs'] },
+  ])
+  assert.deepEqual(out.blocks, exportSpec(parse()).blocks)
+})
+
+test('work: repeated ids and paths are listed once, and ids the spec does not have are dropped', () => {
+  const other = '2026-01-01-other'
+  const tasks = [task('1-order.md', `# 1\n\n## units\nD1, D99, D1, ${other}:D2, ${SPEC_ID}:I1, Z1\n\n## files\n- src/order.rs\n- \`src/order.rs\`\n- src/refund.rs\n`)]
+  assert.deepEqual(exportSpec(parse(), tasks).work, [{ items: ['D1', 'I1'], files: ['src/order.rs', 'src/refund.rs'] }])
+})
+
+test('work: a task without files, without units, or with only unknown ids gives no record', () => {
+  const tasks = [
+    task('1-no-files.md', '# 1\n\n## units\nD1\n'),
+    task('2-no-units.md', '# 2\n\n## files\n- src/order.rs\n'),
+    task('3-unknown.md', '# 3\n\n## units\nD99\n\n## files\n- src/order.rs\n'),
+    task('4-kept.md', '# 4\n\n## units\nA1\n\n## files\n- src/refund.rs\n'),
+  ]
+  assert.deepEqual(exportSpec(parse(), tasks).work, [{ items: ['A1'], files: ['src/refund.rs'] }])
+})
+
+test('work: with no task file, or none that gives a record, the export has no work key and the same bytes as before', () => {
+  const expected = fs.readFileSync(path.join(FIXTURE, 'expected.json'), 'utf8')
+  assert.equal(renderSpecExport(parse(), []), expected)
+  assert.equal(renderSpecExport(parse(), [task('1-no-files.md', '# 1\n\n## units\nD1\n')]), expected)
+  assert.ok(!('work' in exportSpec(parse())))
 })
 
 test('lib/specexport.ts uses no node built-in module', () => {

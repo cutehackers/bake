@@ -396,11 +396,14 @@ export function blockText(b: Block): string {
   return BLOCK_START.test(b.text.split('\n')[0]) ? htmlToText(b.text).trimEnd() : b.text
 }
 
+const startsWithBarePath = (token: string) => !token.includes('`') && /\/|\.\w+$/.test(token)
+
 function taskPath(text: string, line: number): TaskPath {
   const t = text.trim()
   if (/^수동:/.test(t)) return { path: '', text: t, line, manual: true }
   const tick = /`([^`]+)`/.exec(t)
-  const p = tick ? tick[1].trim() : t.split(/\s+/)[0]
+  const first = t.split(/\s+/)[0]
+  const p = tick && !startsWithBarePath(first) ? tick[1].trim() : first
   return { path: p, text: t, line, manual: false }
 }
 

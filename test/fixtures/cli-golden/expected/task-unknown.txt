@@ -6,4 +6,4 @@ exit: 1
 --- stderr
 bake task new <title> | bind <task-id> | unbind   task record of this /bake session (prints task: <id>)
 bake task end <task-id> pr|abandoned [--branch b] [--pr url] | list
-bake task files <task-id> [--done <file>] [--spec <spec-id>] | docs <task-id> [--json]   task files, workflow documents
+bake task files <task-id> [--done <file>] [--spec <spec-id>] | docs <task-id> [--json]   task files (an approved spec in the repository goes to vg intent import - again), workflow documents

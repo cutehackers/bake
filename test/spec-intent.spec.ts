@@ -34,7 +34,7 @@ function world(where: 'repo' | 'user' = 'repo') {
   let specDir: string
   if (where === 'repo') {
     fs.mkdirSync(path.join(home, 'adapters'), { recursive: true })
-    fs.writeFileSync(path.join(home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, layout: { spec: 'docs/specs/{id}/spec.html', research: 'docs/specs/{id}/research/{topic}.md' } }))
+    fs.writeFileSync(path.join(home, 'adapters', 'tool.json'), JSON.stringify({ project: 'tool', match: { remote: 'github.com/me/tool' }, status: 'approved', stage_map: [], graph: { nodes: [], routes: [] }, layout: { spec: 'docs/specs/{id}/spec.html', research: 'docs/specs/{id}/research/{topic}.md', tasks: 'docs/specs/{id}/tasks/{n}-{slug}.md' } }))
     specDir = path.join(repo, 'docs', 'specs', SPEC_ID)
   } else {
     specDir = path.join(home, 'tool', 'specs', SPEC_ID)
@@ -56,7 +56,18 @@ function world(where: 'repo' | 'user' = 'repo') {
   const stdin = () => fs.readFileSync(log + '.stdin', 'utf8')
   const vgCwd = () => fs.readFileSync(log + '.cwd', 'utf8').trim()
   const status = () => fs.readFileSync(path.join(home, 'tool', 'specs', SPEC_ID, 'status.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-  return { home, repo, bake, called, args, stdin, vgCwd, status }
+  const writeTask = (name: string, body: string) => {
+    fs.mkdirSync(path.join(specDir, 'tasks'), { recursive: true })
+    fs.writeFileSync(path.join(specDir, 'tasks', name), body)
+  }
+  const newTask = () => {
+    const r = bake(['task', 'new', 'reach the file'])
+    const id = /task: (\S+)/.exec(r.stdout)![1]
+    fs.appendFileSync(path.join(home, 'tool', 'tasks', id, 'events.jsonl'), JSON.stringify({ type: 'spec', at: Date.now(), spec_id: SPEC_ID, repo }) + '\n')
+    return id
+  }
+  const forgetVg = () => fs.rmSync(log + '.args', { force: true })
+  return { home, repo, bake, called, args, stdin, vgCwd, status, writeTask, newTask, forgetVg }
 }
 
 test('spec export prints the SpecExport JSON with the repository path of the spec', () => {
@@ -181,4 +192,92 @@ test('spec export piped to another program arrives whole, also over 64 KiB', () 
   assert.equal(piped.status, 0, piped.stderr)
   assert.equal(piped.stdout, whole)
   assert.ok(JSON.parse(piped.stdout).blocks.some((b: { id: string }) => b.id === 'X10'))
+})
+
+const TASK_ONE = '# 1\n\n## units\nD1, I1, D99, D1\n\n## files\n- `src/order.rs`\n- src/order.rs\n- test/order.spec.ts\n'
+const TASK_TWO = '# 2\n\n## units\nD2\n\n## files\n- src/refund.rs\n'
+const TASK_TEN = '# 10\n\n## units\nA1\n\n## files\n- docs/refund.md\n'
+const WORK = [
+  { items: ['D1', 'I1'], files: ['src/order.rs', 'test/order.spec.ts'] },
+  { items: ['D2'], files: ['src/refund.rs'] },
+  { items: ['A1'], files: ['docs/refund.md'] },
+]
+
+function withTaskFiles(where: 'repo' | 'user' = 'repo') {
+  const w = world(where)
+  w.writeTask('10-docs.md', TASK_TEN)
+  w.writeTask('2-refund.md', TASK_TWO)
+  w.writeTask('1-order.md', TASK_ONE)
+  w.writeTask('3-no-files.md', '# 3\n\n## units\nF1\n')
+  return w
+}
+
+test('D142: export and intent import carry work from the task files in the order of their numbers', () => {
+  const bare = world()
+  const before = bare.bake(['spec', 'export', SPEC_ID]).stdout
+  assert.deepEqual(Object.keys(JSON.parse(before)), ['format', 'spec', 'file', 'blocks'])
+  const w = withTaskFiles()
+  const exported = w.bake(['spec', 'export', SPEC_ID])
+  assert.equal(exported.status, 0, exported.stderr)
+  const json = JSON.parse(exported.stdout)
+  assert.equal(json.format, 1)
+  assert.deepEqual(json.work, WORK)
+  assert.equal(JSON.stringify({ ...json, work: undefined }, null, 2) + '\n', before)
+  assert.equal(w.bake(['spec', 'intent', SPEC_ID, 'import']).status, 0)
+  assert.equal(w.stdin(), exported.stdout)
+})
+
+test('D142: task files passes an approved spec to vg intent import - again, with and without --done', () => {
+  const w = withTaskFiles()
+  const id = w.newTask()
+  const draft = w.bake(['task', 'files', id])
+  assert.equal(draft.status, 0, draft.stderr)
+  assert.equal(draft.stdout, 'task-files: 0 of 4\n')
+  assert.equal(w.called(), false)
+  for (const status of ['approved', 'implemented']) {
+    assert.equal(w.bake(['spec', 'mark', SPEC_ID, status]).status, 0)
+    w.forgetVg()
+    const plain = w.bake(['task', 'files', id], { FAKE_VG_OUT: 'intent: 9 items, 3 work' })
+    assert.equal(plain.status, 0, plain.stderr)
+    assert.equal(plain.stdout, 'task-files: 0 of 4\nintent: 9 items, 3 work\n')
+    assert.deepEqual(w.args(), ['intent import -'])
+    assert.equal(w.vgCwd(), w.repo)
+    assert.deepEqual(JSON.parse(w.stdin()).work, WORK)
+    assert.equal(w.stdin(), w.bake(['spec', 'export', SPEC_ID]).stdout)
+  }
+  w.forgetVg()
+  const done = w.bake(['task', 'files', id, '--done', '1-order.md'])
+  assert.equal(done.status, 0, done.stderr)
+  assert.equal(done.stdout, 'task-files: 1 of 4\n')
+  assert.deepEqual(w.args(), ['intent import -'])
+  w.forgetVg()
+  const again = w.bake(['task', 'files', id, '--done', '1-order.md'])
+  assert.equal(again.stdout, 'task-files: 1 of 4\n')
+  assert.equal(w.called(), false)
+})
+
+test('D142: task files keeps its exit code and count line when vg fails, is missing, or times out', () => {
+  const w = withTaskFiles()
+  const id = w.newTask()
+  w.bake(['spec', 'mark', SPEC_ID, 'approved'])
+  const failing = w.bake(['task', 'files', id], { FAKE_VG_EXIT: '1', FAKE_VG_ERR: 'intent: work names D9, not in the spec' })
+  assert.equal(failing.status, 0, failing.stderr)
+  assert.equal(failing.stdout, 'task-files: 0 of 4\nintent: work names D9, not in the spec (Intent layer skipped)\n')
+  const missing = w.bake(['task', 'files', id], {}, false)
+  assert.equal(missing.status, 0, missing.stderr)
+  assert.equal(missing.stdout, 'task-files: 0 of 4\nvg not found: Intent layer skipped\n')
+  const killed = w.bake(['task', 'files', id, '--done', '2-refund.md'], { FAKE_VG_EXIT: 'signal' })
+  assert.equal(killed.status, 0, killed.stderr)
+  assert.equal(killed.stdout, 'task-files: 1 of 4\nvg timed out: Intent layer skipped\n')
+})
+
+test('D142: task files skips vg for an approved spec outside the repository', () => {
+  const w = world('user')
+  w.writeTask('1-order.md', TASK_ONE)
+  const id = w.newTask()
+  w.bake(['spec', 'mark', SPEC_ID, 'approved'])
+  const r = w.bake(['task', 'files', id])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stdout, 'task-files: 0 of 1\nspec outside the repository: Intent layer skipped\n')
+  assert.equal(w.called(), false)
 })
