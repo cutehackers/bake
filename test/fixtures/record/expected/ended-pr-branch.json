@@ -54,6 +54,7 @@
         "stage": "handoff",
         "start": 1779000120000,
         "end": 1779000240000,
+        "endedAs": "pr",
         "waitedMs": 0,
         "waitSince": null,
         "waiting": false,

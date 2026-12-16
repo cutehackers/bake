@@ -42,8 +42,6 @@ export interface Frame {
   surface: string
   // props.bodyColumns of the event.
   bodyColumns?: number
-  // When it is drawn (register.ts reads the clock), for `running 7m`.
-  now?: number
 }
 
 // A button's press: on a phone it says so.
@@ -82,7 +80,7 @@ function activityTree(el: El, dispatch: Dispatch, m: ActivityModel, terminal: bo
         ? el.Button({ key: `activity-${r.key}`, onPress, children: [title] })
         : el.Button({ key: `activity-${r.key}`, plain: true, label: title, onPress })
       : el.Text({ key: `activity-${r.key}`, children: [title], bold: running, ...(r.mark === 'waiting' ? { color: 'yellow' } : {}) })
-    const tailing = [r.dur, r.note].filter(Boolean).join(' · ')
+    const tailing = [r.since !== null ? `since ${clock(r.since)}` : r.dur, r.note].filter(Boolean).join(' · ')
     rows.push(el.Box({ key: `activity-row-${r.key}`, flexDirection: 'row', columnGap: 1, children: [head, ...(tailing ? [el.Text({ dimColor: true, wrap: 'truncate-end', children: [tailing] })] : [])] }))
     if (r.open) {
       if (r.hidden) rows.push(el.Text({ key: `activity-hidden-${r.key}`, dimColor: true, children: [`    + ${r.hidden} earlier`] }))
@@ -380,7 +378,6 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
     label: (id) => own.graph.nodes.find((n) => n.id === id)?.label ?? id,
     live: drawnLive(s),
     taskId: s.picked ? s.picked.id : own2,
-    now: f.now ?? 0,
     open: s.activityOpen,
     ended: Boolean(d.ctx?.ended),
   })

@@ -54,7 +54,7 @@ const edit = (at: number, path: string): LiveLine => ({ at: T0 + at * MIN, task:
 
 test('A2: finished rows are one line with a duration and a summary; the running row is open with its latest lines', () => {
   const live: LiveLine[] = [edit(14, 'a.ts'), edit(15, 'a.ts'), edit(16, 'b.ts'), ...[46, 47, 48, 49, 50, 51].map((m): LiveLine => ({ at: T0 + m * MIN, task: 't', stage: 'verify', kind: 'run' as const, text: 'Run npm test ' + m }))]
-  const m = activityModel({ spans: spans(), label, live, taskId: 't', now: T0 + 52 * MIN, open: [], ended: false })!
+  const m = activityModel({ spans: spans(), label, live, taskId: 't', open: [], ended: false })!
   assert.equal(m.rows.length, 7)
   const byLabel = (l: string, i = 0) => m.rows.filter((r) => r.label.startsWith(l))[i]
   assert.equal(byLabel('Spec review').dur, '5m')
@@ -67,7 +67,8 @@ test('A2: finished rows are one line with a duration and a summary; the running 
   assert.match(byLabel('Implement', 1).note, /again after Verification/)
   const run = m.rows[6]
   assert.equal(run.mark, 'current')
-  assert.equal(run.dur, 'running 7m')
+  assert.equal(run.dur, '')
+  assert.equal(run.since, T0 + 45 * MIN)
   assert.equal(run.open, true)
   assert.equal(run.detail.length, 5)
   assert.equal(run.hidden, 1)
@@ -76,19 +77,19 @@ test('A2: finished rows are one line with a duration and a summary; the running 
 
 test('A3: a finished row opens when its key is open, and shows its lines in time order with the notes', () => {
   const live = [edit(14, 'a.ts')]
-  const m = activityModel({ spans: spans(), label, live, taskId: 't', now: T0 + 52 * MIN, open: ['3'], ended: false })!
+  const m = activityModel({ spans: spans(), label, live, taskId: 't', open: ['3'], ended: false })!
   assert.equal(m.rows[3].open, true)
   assert.equal(m.rows[3].detail[0].text, 'Edit → a.ts')
-  const v = activityModel({ spans: spans(), label, live, taskId: 't', now: T0 + 52 * MIN, open: ['4'], ended: false })!
+  const v = activityModel({ spans: spans(), label, live, taskId: 't', open: ['4'], ended: false })!
   assert.deepEqual(v.rows[4].detail.map((d) => d.mark), ['fail'])
 })
 
 test('A3: live lines of another task are not counted, no spans means no model, rows beyond 8 fold into a count', () => {
-  const m = activityModel({ spans: spans(), label, live: [{ ...edit(14, 'a.ts'), task: 'other' }], taskId: 't', now: T0 + 52 * MIN, open: [], ended: false })!
+  const m = activityModel({ spans: spans(), label, live: [{ ...edit(14, 'a.ts'), task: 'other' }], taskId: 't', open: [], ended: false })!
   assert.equal(m.rows[3].note, '')
-  assert.equal(activityModel({ spans: [], label, live: [], taskId: 't', now: T0, open: [], ended: false }), null)
+  assert.equal(activityModel({ spans: [], label, live: [], taskId: 't', open: [], ended: false }), null)
   const many = buildTimeline(parseEvents(rec(Array.from({ length: 12 }, (_, i) => stage(i, i % 2 ? 'verify' : 'implement')))).events)
-  const f = activityModel({ spans: many, label, live: [], taskId: 't', now: T0 + 20 * MIN, open: [], ended: false })!
+  const f = activityModel({ spans: many, label, live: [], taskId: 't', open: [], ended: false })!
   assert.equal(f.rows.length, 8)
   assert.equal(f.hiddenRows, 4)
 })
@@ -113,7 +114,26 @@ test('A5: the layout class follows the pane width; the picture never grows past 
   assert.equal(paneLayout(20).imageWidth, 260)
   assert.deepEqual(paneLayout(48), { cls: 'regular', imageWidth: 384, columns: false })
   assert.equal(paneLayout(70).imageWidth, 520)
-  assert.deepEqual(paneLayout(100), { cls: 'wide', imageWidth: 480, columns: true })
+  assert.deepEqual(paneLayout(100), { cls: 'regular', imageWidth: 520, columns: false })
+  assert.deepEqual(paneLayout(120), { cls: 'wide', imageWidth: 480, columns: true })
   assert.equal(paneLayout(250).imageWidth, 480)
   assert.equal(paneLayout(undefined).cls, 'narrow')
+})
+
+test('review: an abandoned last stage is not drawn as finished; a run with no tests is not a failure; a wait says so', () => {
+  const gone = buildTimeline(parseEvents(rec([stage(0, 'implement'), { type: 'ended', at: T0 + 5 * MIN, reason: 'abandoned' }])).events)
+  const m = activityModel({ spans: gone, label, live: [], taskId: 't', open: [], ended: true })!
+  assert.equal(m.rows[0].mark, 'failed')
+  assert.match(m.rows[0].note, /abandoned/)
+  const pr = buildTimeline(parseEvents(rec([stage(0, 'handoff'), { type: 'ended', at: T0 + MIN, reason: 'pr' }])).events)
+  assert.equal(activityModel({ spans: pr, label, live: [], taskId: 't', open: [], ended: true })!.rows[0].mark, 'done')
+  const none = buildTimeline(parseEvents(rec([stage(0, 'implement'), { type: 'verify', at: T0 + MIN, code: 0, tests: 0 }, stage(2, 'verify')])).events)
+  const n = activityModel({ spans: none, label, live: [], taskId: 't', open: [], ended: false })!
+  assert.equal(n.rows[0].mark, 'done')
+  assert.match(n.rows[0].note, /Checks ran no tests/)
+  const wait = buildTimeline(parseEvents(rec([stage(0, 'spec-review', { waiting: true })])).events)
+  const w = activityModel({ spans: wait, label, live: [], taskId: 't', open: [], ended: false })!
+  assert.equal(w.rows[0].mark, 'waiting')
+  assert.equal(w.rows[0].since, T0)
+  assert.match(w.rows[0].note, /waiting for you/)
 })

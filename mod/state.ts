@@ -43,8 +43,10 @@ export const PANE = 'bake'
 export const FLOOR_MS = 10_000
 // The render log keeps this many lines (render.log gets the last ones).
 const LOG_LINES = 200
-// spec 2026-12-16-pane-activity D3: the in-memory activity ring keeps this many lines.
-const LIVE_MAX = 40
+// spec 2026-12-16-pane-activity D3: the in-memory activity ring keeps this many lines per stage of a task, and this
+// many in all, so a busy stage does not push an earlier stage's lines out.
+const LIVE_PER_STAGE = 30
+const LIVE_MAX = 300
 
 // spec 2026-11-24-arch-restructure I1, D3, D4: what mod's probe (mod/io.ts) gathered at start. `key` is set for an
 // unattended session (BAKE_PROJECT); `cwdGit` is probed only when the context is looked up by folder.
@@ -482,7 +484,12 @@ export function drawnLive(s: State): LiveLine[] {
 // The session's own tool call, as a line for the ring. Nothing is read or written.
 function withLive(s: State, ev: BakeEvent | null, now: number): State {
   const line = ev ? liveLine(ev, now, s.stage.stage, s.taskId) : null
-  return line ? { ...s, live: [...s.live, line].slice(-LIVE_MAX) } : s
+  if (!line) return s
+  const mine = (l: LiveLine) => l.task === line.task && l.stage === line.stage
+  const drop = s.live.filter(mine).length + 1 - LIVE_PER_STAGE
+  let skip = Math.max(0, drop)
+  const kept = s.live.filter((l) => !(mine(l) && skip-- > 0))
+  return { ...s, live: [...kept, line].slice(-LIVE_MAX) }
 }
 
 // What decides a redraw: the drawn stage, task facts, Files and the branch.
