@@ -2,6 +2,12 @@
 
 bake의 배포 기록이다. 버전 규칙과 배포 순서는 [docs/PUBLISH.md](docs/PUBLISH.md)에 있다.
 
+## 0.9.4 (2026-12-16)
+
+- 추가: pane에 `Activity`. 단계 하나가 한 줄이고 걸린 시간, 사람을 기다린 시간(`waited 4m for you`), 재작업(`again after …`, `2nd pass`), 검사 결과, 고친 파일 수를 보인다. 지금 단계는 열려 최근 Edit·Run·Agent 줄을 시각과 함께 보이고, 끝난 단계는 눌러서 펼친다. 작업 기록에서 단계를 읽으므로 다른 세션이 잡은 작업과 `/bake-pane`으로 고른 작업에도 나온다. 도구 호출 줄은 이 세션의 메모리에만 있어 pane을 다시 열면 비고, 거부한 Edit·Write도 줄에 센다.
+- 수정: 넓은 Desktop 창에서 단계 그림이 창 너비로 확대되던 문제. 그림은 자기 폭으로만 그리고, 960px 이상이면 왼쪽에 카드와 단계, 오른쪽에 Activity와 Files의 두 열로 나눈다. 실제 Desktop에서는 아직 확인하지 않았다.
+- 추가: `bake spec export`가 task 파일의 `work`를 싣고 다시 넣는다.
+
 ## 0.9.3 (2026-12-11)
 
 - 추가: 새 명령 `bake spec amend`. 표준 입력의 `M` 블록 JSON(`vg new-links draft`의 출력)을 지금 작업의 승인된 스펙에 다음 번호로 더하고, 색인과 check를 거쳐 `amendments.jsonl`에 기록한 뒤 vg Intent layer에 다시 넣는다. `--task`가 없으면 지금 브랜치의 열린 작업 중 승인된 스펙을 가진 하나를 고른다. 하나로 정해지지 않으면 후보를 보이고 멈춘다.
