@@ -35,7 +35,20 @@
       "reason": "abandoned"
     },
     "taskFiles": null,
-    "updatedAt": 1779000060000
+    "updatedAt": 1779000060000,
+    "timeline": [
+      {
+        "stage": "plan",
+        "start": 1779000000000,
+        "end": 1779000060000,
+        "waitedMs": 0,
+        "waitSince": null,
+        "waiting": false,
+        "pass": 1,
+        "backFrom": null,
+        "notes": []
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,

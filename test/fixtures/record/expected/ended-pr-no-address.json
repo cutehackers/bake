@@ -20,7 +20,8 @@
       "reason": "pr"
     },
     "taskFiles": null,
-    "updatedAt": 1779000120000
+    "updatedAt": 1779000120000,
+    "timeline": []
   },
   "lastSession": null,
   "stoppedSinceStart": false,

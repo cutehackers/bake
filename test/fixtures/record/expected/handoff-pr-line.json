@@ -49,7 +49,31 @@
       "reason": "pr"
     },
     "taskFiles": null,
-    "updatedAt": 1779000300000
+    "updatedAt": 1779000300000,
+    "timeline": [
+      {
+        "stage": "handoff",
+        "start": 1779000120000,
+        "end": 1779000300000,
+        "waitedMs": 0,
+        "waitSince": null,
+        "waiting": false,
+        "pass": 1,
+        "backFrom": null,
+        "notes": [
+          {
+            "at": 1779000180000,
+            "kind": "pushed",
+            "text": "Pushed feat/handoff-branch"
+          },
+          {
+            "at": 1779000240000,
+            "kind": "pr",
+            "text": "Pull request opened"
+          }
+        ]
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,

@@ -18,7 +18,8 @@
     "pr": null,
     "ended": null,
     "taskFiles": null,
-    "updatedAt": 1779000190000
+    "updatedAt": 1779000190000,
+    "timeline": []
   },
   "lastSession": "sess-stop-2",
   "stoppedSinceStart": true,
