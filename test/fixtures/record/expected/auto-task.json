@@ -33,7 +33,31 @@
     "pr": "https://github.com/me/tool/pull/13",
     "ended": null,
     "taskFiles": null,
-    "updatedAt": 1779000120000
+    "updatedAt": 1779000120000,
+    "timeline": [
+      {
+        "stage": "implement",
+        "start": 1779000000000,
+        "end": null,
+        "waitedMs": 0,
+        "waitSince": null,
+        "waiting": false,
+        "pass": 1,
+        "backFrom": null,
+        "notes": [
+          {
+            "at": 1779000120000,
+            "kind": "pushed",
+            "text": "Pushed feat/auto-branch"
+          },
+          {
+            "at": 1779000120000,
+            "kind": "pr",
+            "text": "Pull request opened"
+          }
+        ]
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,

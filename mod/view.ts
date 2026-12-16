@@ -15,9 +15,12 @@ import { renderFilesLines, renderFloorLines, renderInboxLines, renderLines, spec
 import type { TermLine } from '../lib/draw/term.ts'
 import { renderSvg, renderSvgSplit } from '../lib/draw/svg.ts'
 import { resourceChip } from '../lib/draw/chip.ts'
+import { activityModel } from '../lib/view/activity.ts'
+import type { ActivityModel, RowMark } from '../lib/view/activity.ts'
+import { paneLayout } from '../lib/view/layout.ts'
 import { answerArgs, itemPlan } from '../lib/inboxplan.ts'
 import type { ItemPlan } from '../lib/inboxplan.ts'
-import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder, drawnInbox, drawnSpec, firstInboxItem } from './state.ts'
+import { adapterOf, drawn, drawnBranch, drawnDocs, drawnFolder, drawnInbox, drawnLive, drawnSpec, drawnTimeline, firstInboxItem } from './state.ts'
 import type { Msg, OpenAction, State } from './state.ts'
 
 // One element maker: props in, an element out.
@@ -39,6 +42,8 @@ export interface Frame {
   surface: string
   // props.bodyColumns of the event.
   bodyColumns?: number
+  // When it is drawn (register.ts reads the clock), for `running 7m`.
+  now?: number
 }
 
 // A button's press: on a phone it says so.
@@ -53,6 +58,38 @@ function clock(ms: number): string {
 
 function graphicalOf(f: Frame, el: El): boolean {
   return (f.surface === 'desktop' || f.surface === 'vscode') && Boolean(el.Svg)
+}
+
+function clockSeconds(ms: number): string {
+  return clock(ms) + ':' + String(new Date(ms).getSeconds()).padStart(2, '0')
+}
+
+const ROW_MARK: Record<RowMark, string> = { done: '✓', current: '●', waiting: '⏸', failed: '✗' }
+const DETAIL_MARK = { dot: '·', ok: '✓', fail: '✗' }
+
+// spec 2026-12-16-pane-activity D2–D5: Activity, drawn as Text and Buttons on every surface so it never scales with
+// the pane. A finished row with lines is a Button that opens and closes it; the running row is open. The amber of a
+// row is the person's turn only (D128 D3).
+function activityTree(el: El, dispatch: Dispatch, m: ActivityModel, terminal: boolean): unknown[] {
+  const rows: unknown[] = [el.Text({ key: 'activity-head', bold: true, children: ['Activity'] })]
+  if (m.hiddenRows) rows.push(el.Text({ key: 'activity-earlier', dimColor: true, children: [`+ ${m.hiddenRows} earlier stage${m.hiddenRows === 1 ? '' : 's'}`] }))
+  for (const r of m.rows) {
+    const title = `${ROW_MARK[r.mark]} ${r.label}${r.expandable ? (r.open ? ' ▾' : ' ▸') : ''}`
+    const running = r.mark === 'current' || r.mark === 'waiting'
+    const onPress = () => dispatch({ kind: 'activity-toggle', key: r.key })
+    const head = r.expandable
+      ? terminal
+        ? el.Button({ key: `activity-${r.key}`, onPress, children: [title] })
+        : el.Button({ key: `activity-${r.key}`, plain: true, label: title, onPress })
+      : el.Text({ key: `activity-${r.key}`, children: [title], bold: running, ...(r.mark === 'waiting' ? { color: 'yellow' } : {}) })
+    const tailing = [r.dur, r.note].filter(Boolean).join(' · ')
+    rows.push(el.Box({ key: `activity-row-${r.key}`, flexDirection: 'row', columnGap: 1, children: [head, ...(tailing ? [el.Text({ dimColor: true, wrap: 'truncate-end', children: [tailing] })] : [])] }))
+    if (r.open) {
+      if (r.hidden) rows.push(el.Text({ key: `activity-hidden-${r.key}`, dimColor: true, children: [`    + ${r.hidden} earlier`] }))
+      r.detail.forEach((d, i) => rows.push(el.Text({ key: `activity-line-${r.key}-${i}`, dimColor: d.mark === 'dot', wrap: 'truncate-end', children: [`    ${clockSeconds(d.at)}  ${DETAIL_MARK[d.mark]} ${d.text}`] })))
+    }
+  }
+  return [el.Box({ key: 'activity', flexDirection: 'column', children: rows })]
 }
 
 function textLines(Text: Make, lines: TermLine[], truncate = true): unknown[] {
@@ -324,7 +361,9 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   if (s.view === 'floor' && !s.picked) return floorTree(s, el, dispatch, f.surface)
   if (!s.ctx) return Text({ children: ['bake: no project yet'] })
   const drawSvg = graphicalOf(f, el)
-  const width = Math.max(260, Math.min(520, (f.bodyColumns ?? 40) * 8))
+  // spec 2026-12-16-pane-activity D1: the picture is drawn at its own pixel width, never wider than its class allows.
+  const layout = paneLayout(f.bodyColumns)
+  const width = layout.imageWidth
   const d = drawn(s)
   // A task picked on the floor may be another project's: draw it with that project's graph.
   const own = s.picked && s.picked.project !== s.stage.project ? adapterOf(s, s.picked.project) : s.ctx.adapter
@@ -335,6 +374,17 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
   const groups = docs ? filesModel(docs.list, { surface: f.surface, stage: d.state.stage, exists: docs.exists, taskFiles: docs.taskFiles }) : []
   const files = groups.flatMap((g) => g.items.map((it) => it.resource))
   const lines = renderLines(model, cols)
+  const own2 = s.picked ? null : s.taskId
+  const activityOf = activityModel({
+    spans: drawnTimeline(s),
+    label: (id) => own.graph.nodes.find((n) => n.id === id)?.label ?? id,
+    live: drawnLive(s),
+    taskId: s.picked ? s.picked.id : own2,
+    now: f.now ?? 0,
+    open: s.activityOpen,
+    ended: Boolean(d.ctx?.ended),
+  })
+  const activity = activityOf ? activityTree(el, dispatch, activityOf, !drawSvg) : []
   const code = vscodeButton(el, dispatch, s, f, !drawSvg)
   // D73: a picked task gets a way back on top; the own view gets the pick list below.
   const top = s.picked ? [s.view === 'floor' ? floorBack(el, dispatch, !drawSvg) : backButton(el, dispatch, !drawSvg)] : []
@@ -349,10 +399,16 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
     let picture: unknown[]
     if (between.length) {
       const split = renderSvgSplit(model, width)
-      picture = [Svg({ key: 'pane-head', source: split.head, alt }), ...between, Svg({ key: 'pane-stages', source: split.stages, alt: 'Stages' })]
-    } else picture = [Svg({ source: renderSvg(model, width), alt })]
-    if (!files.length && !top.length && !below.length && !code && !between.length) return picture[0]
-    return Box({ flexDirection: 'column', children: [...top, ...picture, ...(code ? [code] : []), ...filesTree(el, dispatch, false, groups), ...below] })
+      picture = [Svg({ key: 'pane-head', source: split.head, alt, width }), ...between, Svg({ key: 'pane-stages', source: split.stages, alt: 'Stages', width })]
+    } else picture = [Svg({ source: renderSvg(model, width), alt, width })]
+    if (!files.length && !top.length && !below.length && !code && !between.length && !activity.length) return picture[0]
+    // D1: a wide pane puts the card and the stages on the left and Activity and Files on the right.
+    if (layout.columns) {
+      const left = Box({ key: 'pane-left', flexDirection: 'column', width: Math.ceil(width / 8) + 1, flexShrink: 0, children: [...top, ...picture, ...(code ? [code] : [])] })
+      const right = Box({ key: 'pane-right', flexDirection: 'column', flexGrow: 1, flexShrink: 1, gap: 'md', children: [...activity, ...filesTree(el, dispatch, false, groups), ...below] })
+      return Box({ flexDirection: 'row', columnGap: 'md', alignItems: 'flex-start', children: [left, right] })
+    }
+    return Box({ flexDirection: 'column', children: [...top, ...picture, ...(code ? [code] : []), ...(activity.length ? [Box({ key: 'activity-gap', marginTop: 'md', children: activity })] : []), ...filesTree(el, dispatch, false, groups), ...below] })
   }
   // D122: on the terminal the button sits beside the branch line, or beside the title when there is no branch.
   const head = textLines(Text, lines)
@@ -364,5 +420,5 @@ export function view(s: State, el: El, dispatch: Dispatch, f: Frame): unknown {
     const at = Math.max(0, lines.findIndex((l) => l.role === 'branch'))
     head[at] = Box({ key: 'head-row', flexDirection: 'row', gap: 1, children: [head[at], code] })
   }
-  return Box({ flexDirection: 'column', children: [...top, ...head, ...(files.length ? [Text({ children: [''] })] : []), ...filesTree(el, dispatch, true, groups), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
+  return Box({ flexDirection: 'column', children: [...top, ...head, ...(activity.length ? [Text({ children: [''] }), ...activity] : []), ...(files.length ? [Text({ children: [''] })] : []), ...filesTree(el, dispatch, true, groups), ...(below.length ? [Text({ children: [''] }), ...below] : [])] })
 }

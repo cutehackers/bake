@@ -42,7 +42,20 @@
     "pr": null,
     "ended": null,
     "taskFiles": null,
-    "updatedAt": 1779000240000
+    "updatedAt": 1779000240000,
+    "timeline": [
+      {
+        "stage": "implement",
+        "start": 1779000120000,
+        "end": null,
+        "waitedMs": 0,
+        "waitSince": null,
+        "waiting": false,
+        "pass": 1,
+        "backFrom": null,
+        "notes": []
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,

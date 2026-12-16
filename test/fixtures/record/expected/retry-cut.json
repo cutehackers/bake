@@ -18,7 +18,8 @@
     "pr": "https://github.com/me/tool/pull/7",
     "ended": null,
     "taskFiles": null,
-    "updatedAt": 1779000320000
+    "updatedAt": 1779000320000,
+    "timeline": []
   },
   "lastSession": "sess-retry-2",
   "stoppedSinceStart": false,

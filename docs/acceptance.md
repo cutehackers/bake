@@ -417,3 +417,11 @@ checkout을 실행하는 shim. 메인 세션을 `claude -p --plugin-dir <이 che
 - **Desktop pane**: Desktop 앱 세션은 설치된 bake 0.8.0을 싣는다. 그래서 이 checkout의 SVG pane은 앱에 띄우지 않았다. 대신 mod의 `view()`가
   Desktop surface에 만드는 실제 요소 트리를 HTML로 그려 보았다(agent 차례, 사람 차례에 접힌 inbox, inbox 항목을 눌러 펼친 화면).
   위 그림, spec 버튼과 inbox, 아래 단계 그림이 터미널과 같은 순서로 나왔다. 앱 안의 실제 모양(버튼 색, 두 그림 사이 간격)은 배포 뒤 사람이 본다.
+
+## D143·D144 pane 크기 구간과 Activity (2026-12-16)
+
+- **node·mod 테스트**: `npm run check`가 통과했다(`test/activity.spec.ts`, `test/pane-activity.spec.ts`, A164–A168). 작업 기록의 `timeline`이
+  `TaskView`에 늘어 `test/fixtures/record/expected` 17개를 `BAKE_GOLDEN_UPDATE=1`로 다시 썼다(`timeline` 필드 추가만 바뀜).
+- **아직 사람이 확인할 것(A169)**: 실제 Desktop과 `claude`는 이 변경으로 돌리지 않았다. `Svg`에 `width`를 준 그림이 넓은 창에서 늘지 않는지,
+  한 칸이 8px인지, `wide`의 두 열 폭, 그림 아래 Activity 모양을 `bin/bake dev`로 scratch 저장소에서 확인해 결과와 Claude Code 버전을
+  여기에 남긴다. 확인 전에는 SPEC §9의 [가정]이다.

@@ -3,6 +3,8 @@
 
 import { emptyState, isStageId } from '../types.ts'
 import type { Rework, StageId, StageState } from '../types.ts'
+import { buildTimeline } from './timeline.ts'
+import type { StageSpan } from './timeline.ts'
 
 export type TaskEvent =
   | { type: 'started'; at: number; session_id: string; answer_id?: string; reason?: 'new' | 'answer' | 'dead' }
@@ -86,6 +88,8 @@ export interface TaskView {
   taskFiles: { total: number; done: string[] } | null
   // `at` of the last line, 0 when there is none.
   updatedAt: number
+  // spec 2026-12-16-pane-activity D2: the stages as spans in time. Optional so views built by hand stay valid.
+  timeline?: StageSpan[]
 }
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0
@@ -172,6 +176,7 @@ export function foldRecord(id: string, events: TaskEvent[]): TaskView {
     }
   }
   if (view.state && !view.state.project) view.state.project = project
+  view.timeline = buildTimeline(events)
   return view
 }
 

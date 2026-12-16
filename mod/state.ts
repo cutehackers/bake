@@ -27,8 +27,11 @@ import { sortSummaries } from '../lib/view/summary.ts'
 import type { ProgressSummary } from '../lib/view/summary.ts'
 import { floorItemKey, waitingItems } from '../lib/view/floor.ts'
 import type { FloorItem, FloorModel } from '../lib/view/floor.ts'
+import { liveLine } from '../lib/view/activity.ts'
+import type { LiveLine } from '../lib/view/activity.ts'
 import { seedState } from '../lib/record/fold.ts'
 import type { TaskView } from '../lib/record/fold.ts'
+import type { StageSpan } from '../lib/record/timeline.ts'
 import { recordPath, taskFolder } from '../lib/record/files.ts'
 import type { ParsedRecord } from '../lib/record/record.ts'
 import { specLocation } from '../lib/speclayout.ts'
@@ -40,6 +43,8 @@ export const PANE = 'bake'
 export const FLOOR_MS = 10_000
 // The render log keeps this many lines (render.log gets the last ones).
 const LOG_LINES = 200
+// spec 2026-12-16-pane-activity D3: the in-memory activity ring keeps this many lines.
+const LIVE_MAX = 40
 
 // spec 2026-11-24-arch-restructure I1, D3, D4: what mod's probe (mod/io.ts) gathered at start. `key` is set for an
 // unattended session (BAKE_PROJECT); `cwdGit` is probed only when the context is looked up by folder.
@@ -123,6 +128,9 @@ export interface State {
   floorOpen: string | null
   floorChoices: Record<string, string>
   floorConfirm: { key: string; label: string; args: string[] } | null
+  // --- spec 2026-12-16-pane-activity D3, D4: what this session did (memory only) and the finished rows the person opened ---
+  live: LiveLine[]
+  activityOpen: string[]
   // --- drawing ---
   placed: boolean
   drawnSig: string
@@ -168,6 +176,8 @@ export function initialState(): State {
     floorOpen: null,
     floorChoices: {},
     floorConfirm: null,
+    live: [],
+    activityOpen: [],
     placed: false,
     drawnSig: '',
     forget: [],
@@ -312,6 +322,7 @@ export type Msg =
   | { kind: 'pick'; id: string; project?: string; spec?: string | null; now: number }
   | { kind: 'unpick'; now: number }
   | { kind: 'floor-back' }
+  | { kind: 'activity-toggle'; key: string }
   | { kind: 'floor-item'; key: string }
   | { kind: 'floor-choice'; item: FloorItem; question: string; option: string; questions: number; mobile: boolean }
   | { kind: 'floor-send'; item: FloorItem; mobile: boolean }
@@ -456,12 +467,30 @@ export function drawnFolder(s: State): string | null {
   return s.facts?.cwdGit?.topLevel || s.facts?.cwd || null
 }
 
+// spec 2026-12-16-pane-activity D2, D3: the stage spans the pane draws (a picked task's, the bound task's, none after
+// the task ended and this session moved on) and the session's own lines, which a picked task has none of.
+export function drawnTimeline(s: State): StageSpan[] {
+  if (s.picked) return s.picked.view?.timeline ?? []
+  if (!s.task || (!s.taskId && !s.taskArchived) || (s.task.ended && s.ownAfterEnd)) return []
+  return s.task.timeline ?? []
+}
+
+export function drawnLive(s: State): LiveLine[] {
+  return s.picked ? [] : s.live
+}
+
+// The session's own tool call, as a line for the ring. Nothing is read or written.
+function withLive(s: State, ev: BakeEvent | null, now: number): State {
+  const line = ev ? liveLine(ev, now, s.stage.stage, s.taskId) : null
+  return line ? { ...s, live: [...s.live, line].slice(-LIVE_MAX) } : s
+}
+
 // What decides a redraw: the drawn stage, task facts, Files and the branch.
 export function drawSig(s: State): string {
   const d = drawn(s)
   const st = d.state
   const docs = drawnDocs(s)
-  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s), drawnSpec(s), drawnInbox(s)])
+  return JSON.stringify([st.stage, st.route, st.done, st.waiting, st.uncertain, st.actor, st.project, st.rework ?? null, st.rounds ?? {}, st.blocked ?? null, d.ctx ?? null, docs?.list ?? [], docs?.exists ?? {}, drawnBranch(s), drawnSpec(s), drawnInbox(s), drawnTimeline(s).map((x) => [x.stage, x.start, x.end, x.waiting, x.waitedMs, x.notes.length]), drawnLive(s).length, drawnLive(s)[drawnLive(s).length - 1]?.at ?? 0, s.activityOpen])
 }
 
 // --- state changes ---
@@ -478,7 +507,7 @@ function takeForget(s: State, path: string): [State, boolean] {
 
 // D45: point at a task (or at none). A new pointer reads its record even when the mtime is the one read before.
 function point(s: State, id: string | null): State {
-  const next: State = { ...s, seed: false, taskId: id, taskMtime: -2, task: null, taskArchived: false, ownAfterEnd: false }
+  const next: State = { ...s, activityOpen: [], seed: false, taskId: id, taskMtime: -2, task: null, taskArchived: false, ownAfterEnd: false }
   return id ? forgetting(next, recordPath(homeOf(s), s.stage.project, id)) : next
 }
 
@@ -796,7 +825,7 @@ export function reduce(s: State, m: Msg): Out {
     case 'event':
       // A subagent's call is not this session's: nothing is read (D16).
       if (m.agentId) return { state: s, effects: [] }
-      return start(s, { kind: 'apply', ev: m.ev, now: m.now })
+      return start(withLive(s, m.ev, m.now), { kind: 'apply', ev: m.ev, now: m.now })
     case 'turn':
       if (s.view === 'floor') return start(s, { kind: 'floor', now: m.now, end: null })
       if (m.agentId) return { state: s, effects: [] }
@@ -813,13 +842,15 @@ export function reduce(s: State, m: Msg): Out {
       return { state: m.id === PANE ? { ...s, placed: false, view: 'session', picked: null } : s, effects: [] }
     case 'pick': {
       const project = m.project ?? s.stage.project
-      const n = forgetting({ ...s, picked: { id: m.id, project, view: null, archived: false, spec: m.spec ?? null }, pickedDocs: null }, recordPath(homeOf(s), project, m.id))
+      const n = forgetting({ ...s, picked: { id: m.id, project, view: null, archived: false, spec: m.spec ?? null }, pickedDocs: null, activityOpen: [] }, recordPath(homeOf(s), project, m.id))
       return start(n, { kind: 'pick', now: m.now })
     }
     case 'unpick':
-      return start({ ...s, picked: null }, { kind: 'pick', now: m.now })
+      return start({ ...s, picked: null, activityOpen: [] }, { kind: 'pick', now: m.now })
     case 'floor-back':
-      return { state: { ...s, picked: null }, effects: [{ kind: 'invalidate' }] }
+      return { state: { ...s, picked: null, activityOpen: [] }, effects: [{ kind: 'invalidate' }] }
+    case 'activity-toggle':
+      return { state: { ...s, activityOpen: s.activityOpen.includes(m.key) ? s.activityOpen.filter((k) => k !== m.key) : [...s.activityOpen, m.key] }, effects: [{ kind: 'invalidate' }] }
     case 'floor-item':
       return { state: { ...s, floorOpen: s.floorOpen === m.key ? null : m.key, floorChoices: {}, floorConfirm: null }, effects: [{ kind: 'invalidate' }] }
     case 'floor-choice': {

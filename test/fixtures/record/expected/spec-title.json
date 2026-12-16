@@ -47,7 +47,20 @@
     "pr": null,
     "ended": null,
     "taskFiles": null,
-    "updatedAt": 1779000420000
+    "updatedAt": 1779000420000,
+    "timeline": [
+      {
+        "stage": "spec-review",
+        "start": 1779000120000,
+        "end": null,
+        "waitedMs": 0,
+        "waitSince": 1779000120000,
+        "waiting": true,
+        "pass": 1,
+        "backFrom": null,
+        "notes": []
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,

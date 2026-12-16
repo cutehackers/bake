@@ -48,7 +48,20 @@
       "pr": "https://github.com/me/tool/pull/11"
     },
     "taskFiles": null,
-    "updatedAt": 1779000240000
+    "updatedAt": 1779000240000,
+    "timeline": [
+      {
+        "stage": "handoff",
+        "start": 1779000120000,
+        "end": 1779000240000,
+        "waitedMs": 0,
+        "waitSince": null,
+        "waiting": false,
+        "pass": 1,
+        "backFrom": null,
+        "notes": []
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,

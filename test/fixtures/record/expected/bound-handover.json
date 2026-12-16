@@ -52,7 +52,26 @@
         "20-second.md"
       ]
     },
-    "updatedAt": 1779000540000
+    "updatedAt": 1779000540000,
+    "timeline": [
+      {
+        "stage": "review",
+        "start": 1779000120000,
+        "end": null,
+        "waitedMs": 0,
+        "waitSince": 1779000120000,
+        "waiting": true,
+        "pass": 1,
+        "backFrom": "review",
+        "notes": [
+          {
+            "at": 1779000120000,
+            "kind": "blocked",
+            "text": "review found two problems"
+          }
+        ]
+      }
+    ]
   },
   "lastSession": null,
   "stoppedSinceStart": false,
