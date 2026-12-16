@@ -13,7 +13,7 @@ export interface PaneLayout {
 
 const PX_PER_COLUMN = 8
 export const NARROW_PX = 360
-export const WIDE_PX = 720
+export const WIDE_PX = 960
 export const IMAGE_MAX = 520
 export const COLUMN_IMAGE = 480
 

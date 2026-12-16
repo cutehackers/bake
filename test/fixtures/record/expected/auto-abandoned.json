@@ -41,6 +41,7 @@
         "stage": "plan",
         "start": 1779000000000,
         "end": 1779000060000,
+        "endedAs": "abandoned",
         "waitedMs": 0,
         "waitSince": null,
         "waiting": false,

@@ -39,6 +39,7 @@
         "stage": "implement",
         "start": 1779000000000,
         "end": null,
+        "endedAs": null,
         "waitedMs": 0,
         "waitSince": null,
         "waiting": false,

@@ -99,7 +99,7 @@ export function register(on: any): void {
   on('ui.render', { component: 'Pane' }, async ($: any, e: any, next: any) => {
     if (e.requestId !== PANE) return next(e)
     const el = elements($, e)
-    const frame: Frame = { surface: String(e.surface), bodyColumns: e.props?.bodyColumns as number | undefined, now: Date.now() }
+    const frame: Frame = { surface: String(e.surface), bodyColumns: e.props?.bodyColumns as number | undefined }
     const entry = renderEntry(rt.state, el, frame)
     if (entry) await send($, rt, { kind: 'log', entry, now: Date.now() })
     return view(rt.state, el, (m) => send($, rt, m), frame)

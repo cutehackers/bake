@@ -62,8 +62,10 @@ export interface ActivityRow {
   key: string
   label: string
   mark: RowMark
-  // `5m`, or `running 7m` for the running stage.
+  // `5m` for a finished stay; empty for the running one, which has `since`.
   dur: string
+  // When the running stay began (the pane has no timer, so it says `since 15:38`, not a growing count); else null.
+  since: number | null
   note: string
   open: boolean
   // A finished row with lines can be opened or closed by a press; the running row is always open.
@@ -104,7 +106,6 @@ export interface ActivityInput {
   live: LiveLine[]
   // Only the lines of this task are counted.
   taskId: string | null
-  now: number
   // Keys of finished rows the person opened.
   open: string[]
   ended: boolean
@@ -118,15 +119,16 @@ export function activityModel(o: ActivityInput): ActivityModel | null {
     const running = i === o.spans.length - 1 && sp.end === null && !o.ended
     const lines = mine.filter((l) => l.at >= sp.start && (sp.end === null || l.at < sp.end))
     const lastVerify = [...sp.notes].reverse().find((n) => n.kind === 'verify')
-    const mark: RowMark = running ? (sp.waiting ? 'waiting' : 'current') : lastVerify && lastVerify.ok === false ? 'failed' : 'done'
+    const abandoned = !running && sp.endedAs === 'abandoned'
+    const mark: RowMark = running ? (sp.waiting ? 'waiting' : 'current') : abandoned || (lastVerify && lastVerify.ok === false) ? 'failed' : 'done'
     const files = new Set(lines.filter((l) => l.kind === 'edit').map((l) => l.path ?? l.text)).size
     const parts: string[] = []
     if (sp.backFrom) parts.push(`again after ${o.label(sp.backFrom)}`)
     if (files) parts.push(`${files} file${files === 1 ? '' : 's'} edited`)
     if (lastVerify && !running) parts.push(lastVerify.text)
-    if (running && sp.waiting && sp.waitSince !== null) parts.push(`waiting for you ${fmtDur(o.now - sp.waitSince)}`)
+    if (abandoned) parts.push('abandoned')
+    if (running && sp.waiting) parts.push('waiting for you')
     else if (sp.waitedMs >= WAIT_NOTE_MS) parts.push(`waited ${fmtDur(sp.waitedMs)} for you`)
-    const end = sp.end ?? (o.ended ? sp.start : o.now)
     const merged: ActivityDetail[] = [
       ...sp.notes.map((n): ActivityDetail => ({ at: n.at, mark: n.kind === 'blocked' || n.ok === false ? 'fail' : 'ok', text: n.text })),
       ...lines.map((l): ActivityDetail => ({ at: l.at, mark: 'dot', text: l.text })),
@@ -138,7 +140,8 @@ export function activityModel(o: ActivityInput): ActivityModel | null {
       key,
       label: o.label(sp.stage) + (sp.pass > 1 ? ` · ${ordinal(sp.pass)} pass` : ''),
       mark,
-      dur: running ? `running ${fmtDur(end - sp.start)}` : sp.end === null ? '' : fmtDur(end - sp.start),
+      dur: running || sp.end === null ? '' : fmtDur(sp.end - sp.start),
+      since: running ? sp.start : null,
       note: parts.join(' · '),
       open,
       expandable: !running && merged.length > 0,

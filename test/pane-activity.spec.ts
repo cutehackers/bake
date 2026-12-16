@@ -54,7 +54,12 @@ test('A6: an own tool call is a line in memory, a bake command and a subagent ca
   s = reduce(s, { ...edit('/x/y.ts', T0), agentId: 'sub' }).state
   assert.equal(s.live.length, 1)
   for (let i = 0; i < 60; i++) s = reduce(s, edit(`/r/f${i}.ts`, T0 + i)).state
-  assert.equal(s.live.length, 40)
+  assert.equal(s.live.length, 30, 'a stage keeps its last 30')
+  // another stage's lines stay while this one is busy
+  const before = s.live.length
+  s = reduce({ ...s, stage: { ...s.stage, stage: 'verify' } }, edit('/r/v.ts', T0 + 100)).state
+  assert.equal(s.live.length, before + 1)
+  assert.equal(s.live.filter((l) => l.stage === 'implement').length, 30)
 })
 
 test('A6: a new line moves the redraw signature, and the toggle opens and closes a row and redraws', () => {
@@ -68,8 +73,8 @@ test('A6: a new line moves the redraw signature, and the toggle opens and closes
   assert.deepEqual(reduce(open.state, { kind: 'activity-toggle', key: '1' }).state.activityOpen, [])
 })
 
-const TERM: Frame = { surface: 'terminal', bodyColumns: 48, now: T0 + 30 * MIN }
-const DESK: Frame = { surface: 'desktop', bodyColumns: 48, now: T0 + 30 * MIN }
+const TERM: Frame = { surface: 'terminal', bodyColumns: 48 }
+const DESK: Frame = { surface: 'desktop', bodyColumns: 48 }
 
 test('A7: Activity lists the stays; the running one is open with its lines; a finished one with lines is a button', () => {
   let s = bound()
@@ -80,7 +85,7 @@ test('A7: Activity lists the stays; the running one is open with its lines; a fi
   const t = texts(tree)
   assert.ok(t.includes('Activity'))
   assert.ok(t.some((x) => /● Implementation · 2nd pass/.test(x)), 'the running row')
-  assert.ok(t.some((x) => /running 7m/.test(x) && /again after Verification/.test(x)))
+  assert.ok(t.some((x) => /since \d\d:\d\d/.test(x) && /again after Verification/.test(x)))
   assert.ok(t.some((x) => /✓ Intake/.test(x)))
   assert.ok(t.some((x) => /Edit → repo\/src\/c.ts/.test(x)), 'the running row shows its line')
   assert.ok(!t.some((x) => /Edit → repo\/src\/a.ts/.test(x)), 'a finished row is closed')
@@ -113,13 +118,14 @@ test('A8: the picture is drawn at a fixed width in px, and never past its class'
   assert.equal(w(30), 260)
   assert.equal(w(48), 384)
   assert.equal(w(70), 520)
-  assert.equal(w(100), 480)
+  assert.equal(w(100), 520)
+  assert.equal(w(120), 480)
   assert.equal(w(300), 480)
 })
 
 test('A9: a wide desktop pane has two columns: the card left, Activity right; narrower panes have one', () => {
   const s = bound()
-  const wide = view(s, EL, () => {}, { surface: 'desktop', bodyColumns: 110 })
+  const wide = view(s, EL, () => {}, { surface: 'desktop', bodyColumns: 130 })
   assert.equal((wide as Node).props.flexDirection, 'row')
   const left = byKey(wide, 'pane-left')!
   const right = byKey(wide, 'pane-right')!

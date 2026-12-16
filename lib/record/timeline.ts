@@ -21,6 +21,8 @@ export interface StageSpan {
   start: number
   // When the next stage began or the task ended; null while it runs.
   end: number | null
+  // Why the task ended in this span (an `ended` line), else null.
+  endedAs: 'pr' | 'abandoned' | null
   // Time this span waited for the person, up to `end` (a wait still open is `waitSince`).
   waitedMs: number
   waitSince: number | null
@@ -52,7 +54,7 @@ export function buildTimeline(events: TaskEvent[]): StageSpan[] {
           }
           const same = spans.filter((s) => s.stage === e.stage).length
           const back = e.rework && e.rework.kind === 'rework' && isStageId(e.rework.from) ? e.rework.from : null
-          cur = { stage: e.stage, start: e.at, end: null, waitedMs: 0, waitSince: null, waiting: false, pass: same + 1, backFrom: back, notes: [] }
+          cur = { stage: e.stage, start: e.at, end: null, endedAs: null, waitedMs: 0, waitSince: null, waiting: false, pass: same + 1, backFrom: back, notes: [] }
           spans.push(cur)
         }
         if (e.waiting === true) {
@@ -67,8 +69,9 @@ export function buildTimeline(events: TaskEvent[]): StageSpan[] {
       }
       case 'verify': {
         if (!cur) break
-        const ok = e.code === 0 && e.tests > 0
-        cur.notes.push({ at: e.at, kind: 'verify', ok, text: ok ? `Checks passed · ${e.tests} tests` : e.code === 0 ? 'Checks ran no tests' : `Checks failed (exit ${e.code})` })
+        // Only a non-zero exit is a failure; a run with no tests is said so and not marked.
+        const ok = e.code === 0
+        cur.notes.push({ at: e.at, kind: 'verify', ok, text: !ok ? `Checks failed (exit ${e.code})` : e.tests > 0 ? `Checks passed · ${e.tests} tests` : 'Checks ran no tests' })
         break
       }
       case 'pushed':
@@ -81,6 +84,7 @@ export function buildTimeline(events: TaskEvent[]): StageSpan[] {
         if (cur) {
           settle(e.at)
           cur.end = e.at
+          cur.endedAs = e.reason === 'abandoned' ? 'abandoned' : 'pr'
           cur.waiting = false
         }
         break
